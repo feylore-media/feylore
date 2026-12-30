@@ -16,6 +16,9 @@ export function MapViewerModal({ map, onClose }: MapViewerModalProps) {
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
   const dragOrigin = useRef({ x: 0, y: 0 });
+  const activePointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinchStartDist = useRef<number | null>(null);
+  const pinchStartScale = useRef(1);
 
   useEffect(() => {
     setScale(1);
@@ -73,36 +76,25 @@ export function MapViewerModal({ map, onClose }: MapViewerModalProps) {
           </div>
         </div>
         <div className={styles.heroActions}>
-          <Button
+          <button
             type="button"
-            size="sm"
-            onClick={() =>
-              setScale((s) => Math.max(0.5, Number((s - 0.25).toFixed(2))))
-            }
-          >
-            {t("world.zoomOut")}
-          </Button>
-          <Tag>{Math.round(scale * 100)}%</Tag>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() =>
-              setScale((s) => Math.min(4, Number((s + 0.25).toFixed(2))))
-            }
-          >
-            {t("world.zoomIn")}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
+            className={styles.zoomBadgeButton}
+            title={t("world.resetZoom")}
+            aria-label={`${Math.round(scale * 100)}% — ${t("world.resetZoom")}`}
             onClick={() => {
               setScale(1);
               setOffset({ x: 0, y: 0 });
             }}
           >
-            {t("world.resetZoom")}
-          </Button>
-          <Button type="button" variant="primary" size="sm" onClick={onClose}>
+            {Math.round(scale * 100)}%
+          </button>
+          <Button
+            type="button"
+            size="sm"
+            aria-label={t("world.closeViewer")}
+            title={t("world.closeViewer")}
+            onClick={onClose}
+          >
             {t("world.closeViewer")}
           </Button>
         </div>
@@ -110,6 +102,10 @@ export function MapViewerModal({ map, onClose }: MapViewerModalProps) {
 
       <div
         className={styles.mapViewerCanvas}
+        onDoubleClick={() => {
+          setScale(1);
+          setOffset({ x: 0, y: 0 });
+        }}
         onWheel={(event) => {
           event.preventDefault();
           const delta = event.deltaY < 0 ? 0.2 : -0.2;
@@ -118,21 +114,67 @@ export function MapViewerModal({ map, onClose }: MapViewerModalProps) {
           );
         }}
         onPointerDown={(event) => {
-          setDragging(true);
-          dragOrigin.current = {
-            x: event.clientX - offset.x,
-            y: event.clientY - offset.y,
-          };
+          activePointers.current.set(event.pointerId, {
+            x: event.clientX,
+            y: event.clientY,
+          });
+          if (activePointers.current.size === 2) {
+            const pts = [...activePointers.current.values()];
+            pinchStartDist.current = Math.hypot(
+              pts[1]!.x - pts[0]!.x,
+              pts[1]!.y - pts[0]!.y,
+            );
+            pinchStartScale.current = scale;
+            setDragging(false);
+          } else {
+            setDragging(true);
+            dragOrigin.current = {
+              x: event.clientX - offset.x,
+              y: event.clientY - offset.y,
+            };
+          }
+          event.currentTarget.setPointerCapture(event.pointerId);
         }}
         onPointerMove={(event) => {
+          if (activePointers.current.has(event.pointerId)) {
+            activePointers.current.set(event.pointerId, {
+              x: event.clientX,
+              y: event.clientY,
+            });
+          }
+          if (
+            activePointers.current.size === 2 &&
+            pinchStartDist.current &&
+            pinchStartDist.current > 0
+          ) {
+            const pts = [...activePointers.current.values()];
+            const dist = Math.hypot(
+              pts[1]!.x - pts[0]!.x,
+              pts[1]!.y - pts[0]!.y,
+            );
+            const next =
+              pinchStartScale.current * (dist / pinchStartDist.current);
+            setScale(Math.max(0.5, Math.min(4, Number(next.toFixed(2)))));
+            return;
+          }
           if (!dragging) return;
           setOffset({
             x: event.clientX - dragOrigin.current.x,
             y: event.clientY - dragOrigin.current.y,
           });
         }}
-        onPointerUp={() => setDragging(false)}
-        onPointerCancel={() => setDragging(false)}
+        onPointerUp={(event) => {
+          activePointers.current.delete(event.pointerId);
+          if (activePointers.current.size < 2) {
+            pinchStartDist.current = null;
+          }
+          setDragging(false);
+        }}
+        onPointerCancel={(event) => {
+          activePointers.current.delete(event.pointerId);
+          pinchStartDist.current = null;
+          setDragging(false);
+        }}
       >
         {map.fileId ? (
           <img

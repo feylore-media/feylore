@@ -65,6 +65,7 @@ import {
   type ShelfScopeId,
 } from "../../../shared/shelf-scopes.js";
 import type {
+  ShelfPublic,
   ShelfSortLevel,
   ShelfWorkSummary,
 } from "../../../shared/shelves.js";
@@ -551,21 +552,26 @@ export class UniverseService {
     shelfId: string,
   ): Promise<UniverseOverviewResponse> {
     const shelf = await this.shelves.requireView(user, shelfId);
+    const hierarchyAndProfilePromise = Promise.all([
+      this.getProfileRow(shelfId),
+      this.shelves.listHierarchy(user, shelfId),
+    ]);
+
     const [
       shelfPublicList,
       canEdit,
-      profileRow,
-      hierarchy,
+      [profileRow],
       itemsPage,
       associatedOrders,
       mapRows,
       resourceRows,
       contributionTotalRow,
+      thematicResult,
+      communityHighlights,
     ] = await Promise.all([
       this.shelves.toPublicMany(user, [shelf]),
       this.shelves.canEdit(user, shelf),
-      this.getProfileRow(shelfId),
-      this.shelves.listHierarchy(user, shelfId),
+      hierarchyAndProfilePromise,
       this.shelves.listItemsPage(user, shelfId, { limit: 60 }),
       this.orders.listAccessible(user, { shelfId }),
       this.db
@@ -593,6 +599,59 @@ export class UniverseService {
         .from(schema.universeContributions)
         .where(eq(schema.universeContributions.shelfId, shelfId))
         .then((rows) => rows[0]?.count ?? 0),
+      hierarchyAndProfilePromise.then(async ([pRow, hier]) => {
+        const prof = toProfilePublic(shelfId, pRow);
+        const childShelves = hier.children.map((c) => c.shelf);
+        const featuredShelfCandidates = new Map(
+          childShelves.map((c) => [c.id, c]),
+        );
+        const extraFeaturedIds = prof.featuredShelfIds.filter(
+          (id) => id !== shelfId && !featuredShelfCandidates.has(id),
+        );
+        if (extraFeaturedIds.length) {
+          const extraRows = await this.db
+            .select()
+            .from(schema.shelves)
+            .where(inArray(schema.shelves.id, extraFeaturedIds.slice(0, 12)));
+          const accessibleExtras = [];
+          for (const candidate of extraRows) {
+            if (await this.shelves.canView(user, candidate)) {
+              accessibleExtras.push(candidate);
+            }
+          }
+          if (accessibleExtras.length) {
+            const publics = await this.shelves.toPublicMany(
+              user,
+              accessibleExtras,
+            );
+            for (const pub of publics) featuredShelfCandidates.set(pub.id, pub);
+          }
+        }
+        const orderedSubShelfIds = prof.featuredShelfIds.length
+          ? [
+              ...prof.featuredShelfIds.filter((id) =>
+                featuredShelfCandidates.has(id),
+              ),
+              ...childShelves
+                .map((c) => c.id)
+                .filter((id) => !prof.featuredShelfIds.includes(id)),
+            ]
+          : childShelves.map((c) => c.id);
+        const visibleSubShelves = orderedSubShelfIds
+          .slice(0, 12)
+          .map((id) => featuredShelfCandidates.get(id)!)
+          .filter(Boolean);
+        const thematicTargetShelves = visibleSubShelves.slice(0, 6);
+        const thematicPages = await this.loadThematicPagesForShelves(
+          user,
+          thematicTargetShelves,
+        );
+        return {
+          visibleSubShelves,
+          thematicPages,
+        };
+      }),
+      this.listContributions(user, shelfId, { featuredOnly: false, limit: 6 }),
     ]);
 
     const shelfPublic = shelfPublicList[0]!;
@@ -628,217 +687,20 @@ export class UniverseService {
       }
     }
 
-    // Accessible featured/child sub-shelves & thematic rows (bounded: max 6 rows x 10 items)
-    const childShelves = hierarchy.children.map((c) => c.shelf);
-    const featuredShelfCandidates = new Map(childShelves.map((c) => [c.id, c]));
-    const extraFeaturedIds = profile.featuredShelfIds.filter(
-      (id) => id !== shelfId && !featuredShelfCandidates.has(id),
-    );
-    if (extraFeaturedIds.length) {
-      const extraRows = await this.db
-        .select()
-        .from(schema.shelves)
-        .where(inArray(schema.shelves.id, extraFeaturedIds.slice(0, 12)));
-      const accessibleExtras = [];
-      for (const candidate of extraRows) {
-        if (await this.shelves.canView(user, candidate)) {
-          accessibleExtras.push(candidate);
-        }
-      }
-      if (accessibleExtras.length) {
-        const publics = await this.shelves.toPublicMany(user, accessibleExtras);
-        for (const pub of publics) featuredShelfCandidates.set(pub.id, pub);
-      }
-    }
+    const { visibleSubShelves, thematicPages } = thematicResult;
 
-    const orderedSubShelfIds = profile.featuredShelfIds.length
-      ? [
-          ...profile.featuredShelfIds.filter((id) =>
-            featuredShelfCandidates.has(id),
-          ),
-          ...childShelves
-            .map((c) => c.id)
-            .filter((id) => !profile.featuredShelfIds.includes(id)),
-        ]
-      : childShelves.map((c) => c.id);
-
-    const visibleSubShelves = orderedSubShelfIds
-      .slice(0, 12)
-      .map((id) => featuredShelfCandidates.get(id)!)
-      .filter(Boolean);
-
-    const thematicTargetShelves = visibleSubShelves.slice(0, 6);
-
-    const loadThematicPages = async () => {
-      if (!thematicTargetShelves.length) {
-        return [] as Array<{
-          shelf: (typeof visibleSubShelves)[number];
-          total: number;
-          works: ShelfWorkSummary[];
-        }>;
-      }
-      const targetIds = thematicTargetShelves.map((s) => s.id);
-      const [rawMetaRows, childEdgeRows, mirrorEdgeRows] = await Promise.all([
-        this.db
-          .select({
-            id: schema.shelves.id,
-            hasRules: sql<boolean>`(${schema.shelves.membershipExpression} IS NOT NULL OR ${schema.shelves.rules} IS NOT NULL)`,
-          })
-          .from(schema.shelves)
-          .where(inArray(schema.shelves.id, targetIds)),
-        this.db
-          .select({ parentShelfId: schema.shelfRelationships.parentShelfId })
-          .from(schema.shelfRelationships)
-          .where(inArray(schema.shelfRelationships.parentShelfId, targetIds)),
-        this.db
-          .select({ shelfId: schema.shelfMirrors.shelfId })
-          .from(schema.shelfMirrors)
-          .where(inArray(schema.shelfMirrors.shelfId, targetIds)),
-      ]);
-      const complexIds = new Set<string>([
-        ...rawMetaRows.filter((r) => r.hasRules).map((r) => r.id),
-        ...childEdgeRows.map((r) => r.parentShelfId),
-        ...mirrorEdgeRows.map((r) => r.shelfId),
-      ]);
-      const simpleIds = targetIds.filter((id) => !complexIds.has(id));
-      const complexShelves = thematicTargetShelves.filter((s) =>
-        complexIds.has(s.id),
-      );
-
-      const [simpleTopRows, simpleCountRows, complexPages] = await Promise.all([
-        simpleIds.length
-          ? this.db.$client.query<{
-              shelf_id: string;
-              subject_type: string;
-              subject_id: string;
-            }>(
-              `SELECT shelf_id, subject_type, subject_id
-               FROM (
-                 SELECT si.shelf_id, si.subject_type, si.subject_id,
-                        ROW_NUMBER() OVER (
-                          PARTITION BY si.shelf_id
-                          ORDER BY si.sort_order ASC, si.added_at DESC, si.subject_id ASC
-                        ) AS rn
-                 FROM shelf_items si
-                 WHERE si.shelf_id = ANY($1::uuid[])
-               ) ranked
-               WHERE rn <= 10
-               ORDER BY shelf_id, rn`,
-              [simpleIds],
-            )
-          : Promise.resolve({ rows: [] }),
-        simpleIds.length
-          ? this.db
-              .select({
-                shelfId: schema.shelfItems.shelfId,
-                count: sql<number>`count(*)::int`,
-              })
-              .from(schema.shelfItems)
-              .where(inArray(schema.shelfItems.shelfId, simpleIds))
-              .groupBy(schema.shelfItems.shelfId)
-          : Promise.resolve([]),
-        Promise.all(
-          complexShelves.map(async (sub) => {
-            try {
-              const p = await this.shelves.listItemsPage(user, sub.id, {
-                limit: 10,
-              });
-              return {
-                shelf: sub,
-                total: p.total,
-                refs: p.items.map((i) => ({
-                  subjectType: i.subjectType,
-                  subjectId: i.subjectId,
-                })),
-              };
-            } catch {
-              return {
-                shelf: sub,
-                total: 0,
-                refs: [] as Array<{ subjectType: string; subjectId: string }>,
-              };
-            }
-          }),
+    // Run personal continue + orders + soundtracks + upcoming in parallel
+    const [continueItems, recommendedOrders, soundtracks, upcomingReleases] =
+      await Promise.all([
+        this.loadPersonalContinueForWorks(user.id, itemsPage.items),
+        this.loadRecommendedOrderSummaries(
+          user,
+          associatedOrders,
+          profile.defaultOrderId,
         ),
+        this.loadSoundtracks(user, profile.featuredPlaylists),
+        this.loadUpcomingReleasesForWorks(user, itemsPage.items),
       ]);
-
-      const allComplexRefs = complexPages.flatMap((p) => p.refs);
-      const [resolvedSimple, resolvedComplex] = await Promise.all([
-        simpleTopRows.rows.length
-          ? this.shelves.resolveWorkSummariesForUser(
-              user.id,
-              simpleTopRows.rows.map((r) => ({
-                subjectType: r.subject_type,
-                subjectId: r.subject_id,
-              })),
-            )
-          : Promise.resolve(new Map<string, ShelfWorkSummary>()),
-        allComplexRefs.length
-          ? this.shelves.resolveWorkSummariesForUser(user.id, allComplexRefs)
-          : Promise.resolve(new Map<string, ShelfWorkSummary>()),
-      ]);
-
-      const simpleCounts = new Map(
-        simpleCountRows.map((r) => [r.shelfId, r.count]),
-      );
-      const simpleRefsByShelf = new Map<string, ShelfWorkSummary[]>();
-      for (const row of simpleTopRows.rows) {
-        const work = resolvedSimple.get(
-          `${row.subject_type}:${row.subject_id}`,
-        );
-        if (!work) continue;
-        const list = simpleRefsByShelf.get(row.shelf_id) ?? [];
-        list.push(work);
-        simpleRefsByShelf.set(row.shelf_id, list);
-      }
-      const complexMap = new Map(
-        complexPages.map((p) => [
-          p.shelf.id,
-          {
-            shelf: p.shelf,
-            total: p.total,
-            works: p.refs
-              .map((r) =>
-                resolvedComplex.get(`${r.subjectType}:${r.subjectId}`),
-              )
-              .filter((w): w is ShelfWorkSummary => Boolean(w)),
-          },
-        ]),
-      );
-
-      return thematicTargetShelves.map((sub) => {
-        const complex = complexMap.get(sub.id);
-        if (complex) return complex;
-        const works = simpleRefsByShelf.get(sub.id) ?? [];
-        return {
-          shelf: sub,
-          total:
-            works.length > 0 ? (simpleCounts.get(sub.id) ?? works.length) : 0,
-          works,
-        };
-      });
-    };
-
-    // Run thematic rows + personal continue + orders + soundtracks + upcoming + community in parallel
-    const [
-      thematicPages,
-      continueItems,
-      recommendedOrders,
-      soundtracks,
-      upcomingReleases,
-      communityHighlights,
-    ] = await Promise.all([
-      loadThematicPages(),
-      this.loadPersonalContinueForWorks(user.id, itemsPage.items),
-      this.loadRecommendedOrderSummaries(
-        user,
-        associatedOrders,
-        profile.defaultOrderId,
-      ),
-      this.loadSoundtracks(user, profile.featuredPlaylists),
-      this.loadUpcomingReleasesForWorks(user, itemsPage.items),
-      this.listContributions(user, shelfId, { featuredOnly: false, limit: 6 }),
-    ]);
 
     const countBySubShelfId = new Map(
       thematicPages.map((entry) => [entry.shelf.id, entry.total]),
@@ -928,6 +790,157 @@ export class UniverseService {
       upcomingReleases,
       communityHighlights: communityHighlights.items,
     };
+  }
+
+  private async loadThematicPagesForShelves(
+    user: AuthUser,
+    thematicTargetShelves: ShelfPublic[],
+  ): Promise<
+    Array<{
+      shelf: ShelfPublic;
+      total: number;
+      works: ShelfWorkSummary[];
+    }>
+  > {
+    if (!thematicTargetShelves.length) {
+      return [];
+    }
+    const targetIds = thematicTargetShelves.map((s) => s.id);
+    const [rawMetaRows, childEdgeRows, mirrorEdgeRows] = await Promise.all([
+      this.db
+        .select({
+          id: schema.shelves.id,
+          hasRules: sql<boolean>`(${schema.shelves.membershipExpression} IS NOT NULL OR ${schema.shelves.rules} IS NOT NULL)`,
+        })
+        .from(schema.shelves)
+        .where(inArray(schema.shelves.id, targetIds)),
+      this.db
+        .select({ parentShelfId: schema.shelfRelationships.parentShelfId })
+        .from(schema.shelfRelationships)
+        .where(inArray(schema.shelfRelationships.parentShelfId, targetIds)),
+      this.db
+        .select({ shelfId: schema.shelfMirrors.shelfId })
+        .from(schema.shelfMirrors)
+        .where(inArray(schema.shelfMirrors.shelfId, targetIds)),
+    ]);
+    const complexIds = new Set<string>([
+      ...rawMetaRows.filter((r) => r.hasRules).map((r) => r.id),
+      ...childEdgeRows.map((r) => r.parentShelfId),
+      ...mirrorEdgeRows.map((r) => r.shelfId),
+    ]);
+    const simpleIds = targetIds.filter((id) => !complexIds.has(id));
+    const complexShelves = thematicTargetShelves.filter((s) =>
+      complexIds.has(s.id),
+    );
+
+    const [simpleTopRows, simpleCountRows, complexPages] = await Promise.all([
+      simpleIds.length
+        ? this.db.$client.query<{
+            shelf_id: string;
+            subject_type: string;
+            subject_id: string;
+          }>(
+            `SELECT shelf_id, subject_type, subject_id
+             FROM (
+               SELECT si.shelf_id, si.subject_type, si.subject_id,
+                      ROW_NUMBER() OVER (
+                        PARTITION BY si.shelf_id
+                        ORDER BY si.sort_order ASC, si.added_at DESC, si.subject_id ASC
+                      ) AS rn
+               FROM shelf_items si
+               WHERE si.shelf_id = ANY($1::uuid[])
+             ) ranked
+             WHERE rn <= 10
+             ORDER BY shelf_id, rn`,
+            [simpleIds],
+          )
+        : Promise.resolve({ rows: [] }),
+      simpleIds.length
+        ? this.db
+            .select({
+              shelfId: schema.shelfItems.shelfId,
+              count: sql<number>`count(*)::int`,
+            })
+            .from(schema.shelfItems)
+            .where(inArray(schema.shelfItems.shelfId, simpleIds))
+            .groupBy(schema.shelfItems.shelfId)
+        : Promise.resolve([]),
+      Promise.all(
+        complexShelves.map(async (sub) => {
+          try {
+            const p = await this.shelves.listItemsPage(user, sub.id, {
+              limit: 10,
+            });
+            return {
+              shelf: sub,
+              total: p.total,
+              refs: p.items.map((i) => ({
+                subjectType: i.subjectType,
+                subjectId: i.subjectId,
+              })),
+            };
+          } catch {
+            return {
+              shelf: sub,
+              total: 0,
+              refs: [] as Array<{ subjectType: string; subjectId: string }>,
+            };
+          }
+        }),
+      ),
+    ]);
+
+    const allComplexRefs = complexPages.flatMap((p) => p.refs);
+    const [resolvedSimple, resolvedComplex] = await Promise.all([
+      simpleTopRows.rows.length
+        ? this.shelves.resolveWorkSummariesForUser(
+            user.id,
+            simpleTopRows.rows.map((r) => ({
+              subjectType: r.subject_type,
+              subjectId: r.subject_id,
+            })),
+          )
+        : Promise.resolve(new Map<string, ShelfWorkSummary>()),
+      allComplexRefs.length
+        ? this.shelves.resolveWorkSummariesForUser(user.id, allComplexRefs)
+        : Promise.resolve(new Map<string, ShelfWorkSummary>()),
+    ]);
+
+    const simpleCounts = new Map(
+      simpleCountRows.map((r) => [r.shelfId, r.count]),
+    );
+    const simpleRefsByShelf = new Map<string, ShelfWorkSummary[]>();
+    for (const row of simpleTopRows.rows) {
+      const work = resolvedSimple.get(`${row.subject_type}:${row.subject_id}`);
+      if (!work) continue;
+      const list = simpleRefsByShelf.get(row.shelf_id) ?? [];
+      list.push(work);
+      simpleRefsByShelf.set(row.shelf_id, list);
+    }
+    const complexMap = new Map(
+      complexPages.map((p) => [
+        p.shelf.id,
+        {
+          shelf: p.shelf,
+          total: p.total,
+          works: p.refs
+            .map((r) => resolvedComplex.get(`${r.subjectType}:${r.subjectId}`))
+            .filter((w): w is ShelfWorkSummary => Boolean(w)),
+        },
+      ]),
+    );
+
+    return thematicTargetShelves.map((sub) => {
+      const complex = complexMap.get(sub.id);
+      if (complex) return complex;
+      const works = simpleRefsByShelf.get(sub.id) ?? [];
+      return {
+        shelf: sub,
+        total:
+          works.length > 0 ? (simpleCounts.get(sub.id) ?? works.length) : 0,
+        works,
+      };
+    });
   }
 
   private async loadPersonalContinueForWorks(

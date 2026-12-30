@@ -11,20 +11,55 @@
   position: relative;
   border-radius: var(--radius-lg);
   overflow: hidden;
-  border: 1px solid var(--color-border);
+  border: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
   background: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--universe-accent) 24%, var(--color-surface)) 0%,
-    var(--color-surface) 65%
+    color-mix(in srgb, var(--universe-accent) 28%, var(--color-surface)) 0%,
+    var(--color-surface) 75%
   );
-  min-height: 290px;
+  min-height: clamp(270px, 34vw, 390px);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
 }
 
+.heroWithArtwork {
+  color: #f8fafc;
+  background: #0b0d14;
+}
+
+.heroWithArtwork .heroBackLink {
+  color: rgba(248, 250, 252, 0.84);
+}
+
+.heroWithArtwork .heroBackLink:hover {
+  color: #ffffff;
+}
+
+.heroWithArtwork .heroTagline {
+  color: color-mix(in srgb, var(--universe-accent) 42%, #ffffff);
+}
+
+.heroWithArtwork .heroDescription {
+  color: rgba(241, 245, 249, 0.86);
+}
+
 .heroCompact {
-  min-height: 170px;
+  min-height: 112px;
+}
+
+.heroCompact .heroContent {
+  padding: var(--space-4) var(--space-5);
+  gap: var(--space-2);
+}
+
+.heroCompact .heroEmblem {
+  width: 52px;
+  height: 52px;
+}
+
+.heroCompact .heroTitle {
+  font-size: clamp(1.25rem, 2.2vw, 1.65rem);
 }
 
 .heroBackdrop {
@@ -33,7 +68,8 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  opacity: 0.45;
+  object-position: center 28%;
+  opacity: 0.92;
   pointer-events: none;
 }
 
@@ -42,11 +78,27 @@
   inset: 0;
   background: linear-gradient(
     to top,
-    var(--color-bg) 6%,
-    color-mix(in srgb, var(--color-bg) 72%, transparent) 48%,
-    color-mix(in srgb, var(--color-bg) 25%, transparent) 100%
+    var(--color-bg) 4%,
+    color-mix(in srgb, var(--color-bg) 70%, transparent) 48%,
+    color-mix(in srgb, var(--color-bg) 22%, transparent) 100%
   );
   pointer-events: none;
+}
+
+.heroWithArtwork .heroScrim {
+  background:
+    linear-gradient(
+      to top,
+      rgba(9, 11, 18, 0.94) 4%,
+      rgba(9, 11, 18, 0.72) 45%,
+      rgba(9, 11, 18, 0.25) 100%
+    ),
+    linear-gradient(
+      to right,
+      rgba(9, 11, 18, 0.82) 0%,
+      rgba(9, 11, 18, 0.35) 55%,
+      transparent 100%
+    );
 }
 
 .heroAccentBar {
@@ -282,21 +334,222 @@
 .horizontalRow {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(170px, 210px);
+  grid-auto-columns: minmax(145px, 175px);
   gap: var(--space-3);
   overflow-x: auto;
   padding-bottom: var(--space-2);
   scroll-snap-type: x proximity;
 }
 
+.horizontalRowSquare {
+  grid-auto-columns: minmax(150px, 185px);
+}
+
 .horizontalRowWide {
-  grid-auto-columns: minmax(250px, 310px);
+  grid-auto-columns: minmax(240px, 290px);
 }
 
 .cardGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: var(--space-4);
+}
+
+/* Editorial Spotlight */
+.spotlightGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: stretch;
+}
+
+.spotlightLead {
+  display: grid;
+  grid-template-columns: minmax(150px, 210px) minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  border: 1px solid
+    color-mix(in srgb, var(--universe-accent) 32%, var(--color-border));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--universe-accent) 14%, var(--color-surface)) 0%,
+    var(--color-surface) 72%
+  );
+  text-decoration: none;
+  color: inherit;
+  align-items: center;
+  transition:
+    border-color 160ms ease,
+    transform 160ms ease;
+}
+
+.spotlightLead:hover,
+.spotlightLead:focus-visible {
+  border-color: var(--universe-accent);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.spotlightLeadArt {
+  aspect-ratio: 2 / 3;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--color-surface-elevated);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.spotlightLeadArtLandscape {
+  aspect-ratio: 16 / 10;
+}
+
+.spotlightLeadArtSquare {
+  aspect-ratio: 1 / 1;
+}
+
+.spotlightLeadBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.spotlightLeadTitle {
+  margin: 0;
+  font-size: clamp(1.15rem, 2vw, 1.5rem);
+  line-height: 1.2;
+}
+
+.spotlightCaption {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.spotlightRail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.spotlightRailCard {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid color-mix(in srgb, var(--color-border) 65%, transparent);
+  background: var(--color-surface);
+  text-decoration: none;
+  color: inherit;
+  flex: 1;
+  transition: border-color 150ms ease;
+}
+
+.spotlightRailCard:hover,
+.spotlightRailCard:focus-visible {
+  border-color: var(--universe-accent);
+  outline: none;
+}
+
+.spotlightRailThumb {
+  width: 48px;
+  height: 68px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--color-surface-elevated);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Featured Destination Sub-Shelves */
+.shelfDestinationGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-4);
+}
+
+.shelfDestinationCard {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--color-border) 65%, transparent);
+  background: var(--color-surface);
+  text-decoration: none;
+  color: inherit;
+  transition:
+    border-color 160ms ease,
+    transform 160ms ease;
+}
+
+.shelfDestinationCard:hover,
+.shelfDestinationCard:focus-visible {
+  border-color: var(--universe-accent);
+  transform: translateY(-2px);
+  outline: none;
+}
+
+.shelfDestinationArt {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: linear-gradient(
+    135deg,
+    color-mix(
+        in srgb,
+        var(--universe-accent) 26%,
+        var(--color-surface-elevated)
+      )
+      0%,
+    var(--color-surface) 100%
+  );
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  padding: var(--space-3);
+}
+
+.shelfDestinationArtImg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.shelfDestinationScrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    rgba(9, 11, 18, 0.85) 0%,
+    rgba(9, 11, 18, 0.2) 60%,
+    transparent 100%
+  );
+}
+
+.shelfDestinationBadge {
+  position: relative;
+  z-index: 1;
+  font-size: var(--font-size-xs);
+  color: rgba(248, 250, 252, 0.92);
+  font-weight: 600;
+}
+
+.shelfDestinationBody {
+  padding: var(--space-3) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
 }
 
 .workCard {
@@ -304,20 +557,35 @@
   flex-direction: column;
   border-radius: var(--radius-md);
   overflow: hidden;
-  border: 1px solid var(--color-border);
+  border: 1px solid color-mix(in srgb, var(--color-border) 55%, transparent);
   background: var(--color-surface);
   text-decoration: none;
   color: inherit;
   scroll-snap-align: start;
+  transition:
+    border-color 150ms ease,
+    transform 150ms ease;
 }
 
-.workCard:hover {
+.workCard:hover,
+.workCard:focus-visible {
   border-color: var(--universe-accent);
+  transform: translateY(-2px);
+  outline: none;
 }
 
 .workArtPortrait {
   aspect-ratio: 2 / 3;
-  background: var(--color-surface-elevated);
+  background: linear-gradient(
+    145deg,
+    color-mix(
+        in srgb,
+        var(--universe-accent) 16%,
+        var(--color-surface-elevated)
+      )
+      0%,
+    var(--color-surface-elevated) 100%
+  );
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -326,7 +594,16 @@
 
 .workArtLandscape {
   aspect-ratio: 16 / 9;
-  background: var(--color-surface-elevated);
+  background: linear-gradient(
+    145deg,
+    color-mix(
+        in srgb,
+        var(--universe-accent) 16%,
+        var(--color-surface-elevated)
+      )
+      0%,
+    var(--color-surface-elevated) 100%
+  );
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -335,11 +612,35 @@
 
 .workArtSquare {
   aspect-ratio: 1 / 1;
-  background: var(--color-surface-elevated);
+  background: linear-gradient(
+    145deg,
+    color-mix(
+        in srgb,
+        var(--universe-accent) 16%,
+        var(--color-surface-elevated)
+      )
+      0%,
+    var(--color-surface-elevated) 100%
+  );
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* Editorial Quotes */
+.quoteBlock {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--universe-accent);
+  background: color-mix(
+    in srgb,
+    var(--universe-accent) 6%,
+    var(--color-surface-elevated)
+  );
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  font-style: italic;
+  line-height: 1.55;
 }
 
 .workArtImg {
@@ -464,6 +765,21 @@
   cursor: grabbing;
 }
 
+.zoomBadgeButton {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-elevated);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.zoomBadgeButton:hover {
+  border-color: var(--universe-accent);
+}
+
 .mapViewerImg {
   max-width: 100%;
   max-height: 100%;
@@ -550,6 +866,12 @@
   align-items: flex-start;
 }
 
+@media (max-width: 900px) {
+  .spotlightGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 720px) {
   .hero {
     min-height: 220px;
@@ -558,13 +880,34 @@
     padding: var(--space-4);
   }
   .heroEmblem {
-    width: 60px;
-    height: 60px;
+    width: 56px;
+    height: 56px;
+  }
+  .spotlightLead {
+    grid-template-columns: 110px minmax(0, 1fr);
+    gap: var(--space-3);
+    padding: var(--space-3);
   }
   .horizontalRow {
-    grid-auto-columns: minmax(145px, 175px);
+    grid-auto-columns: minmax(130px, 155px);
+  }
+  .horizontalRowSquare {
+    grid-auto-columns: minmax(135px, 165px);
   }
   .horizontalRowWide {
-    grid-auto-columns: minmax(220px, 260px);
+    grid-auto-columns: minmax(210px, 250px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spotlightLead,
+  .shelfDestinationCard,
+  .workCard {
+    transition: none;
+  }
+  .spotlightLead:hover,
+  .shelfDestinationCard:hover,
+  .workCard:hover {
+    transform: none;
   }
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { PenIcon } from "@solar-icons/react/outline/pen";
 import type {
   UniverseCardAspect,
   UniverseDirectoryCard,
@@ -13,7 +14,15 @@ import type {
 import type { ShelfWorkSummary } from "@shared/shelves";
 import { Button, Input } from "../../components/primitives";
 import { EmptyState, LoadingState } from "../../components/states";
-import { Tab, TabList, TabPanel, Tabs, Tag } from "../../components/ui";
+import {
+  CompactMenuItem,
+  OverflowMenu,
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
+  Tag,
+} from "../../components/ui";
 import { ProgressBar } from "../../components/ui/ProgressBar";
 import { useLibraryLayoutPreference } from "../../hooks/useLibraryViewDefaults";
 import {
@@ -31,6 +40,8 @@ import { UniverseWorldTab } from "../../components/universes/UniverseWorldTab";
 import { UniverseCommunityTab } from "../../components/universes/UniverseCommunityTab";
 import { UniversePortabilityModal } from "../../components/universes/UniversePortabilityModal";
 import { MapViewerModal } from "../../components/universes/MapViewerModal";
+import { Icon } from "../../components/icons/Icon";
+import { MediaTypeIcon } from "../../components/universes/MediaTypeIcon";
 import pageStyles from "./pages.module.css";
 import styles from "../../components/universes/universes.module.css";
 
@@ -74,14 +85,16 @@ function WorkCard({
         )}
       </div>
       <div className={styles.workBody}>
-        <span className={styles.workTitle}>{work.title}</span>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+          <MediaTypeIcon subjectType={work.subjectType} />
+          <span className={styles.workTitle}>{work.title}</span>
+        </div>
         {caption && <span className={styles.workMeta}>{caption}</span>}
         {work.creatorNames && work.creatorNames.length > 0 && (
           <span className={styles.workMeta}>
             {work.creatorNames.join(", ")}
           </span>
         )}
-        <span className={styles.workMeta}>{work.subjectType}</span>
       </div>
     </Link>
   );
@@ -143,9 +156,11 @@ export function UniversesPage() {
         <Link to="/shelves/new?kind=universe">
           <Button variant="primary">{t("universes:createUniverse")}</Button>
         </Link>
-        <Button type="button" onClick={() => setImportOpen(true)}>
-          {t("universes:importYaml")}
-        </Button>
+        <OverflowMenu label={t("universes:manageMenu")}>
+          <CompactMenuItem onClick={() => setImportOpen(true)}>
+            {t("universes:importYaml")}
+          </CompactMenuItem>
+        </OverflowMenu>
         <LibraryLayoutControl
           value={layout}
           onChange={setLayout}
@@ -414,13 +429,111 @@ export function UniverseDetailPage() {
           </section>
         );
 
-      case "featured_media":
+      case "featured_media": {
         if (!overview.featuredItems.length) return null;
+        const featured = overview.featuredItems.slice(0, section.maxItems);
+        if (section.style === "spotlight") {
+          const [lead, ...rest] = featured;
+          if (!lead) return null;
+          const leadArtClass =
+            lead.aspectRatio === "landscape"
+              ? `${styles.spotlightLeadArt} ${styles.spotlightLeadArtLandscape}`
+              : lead.aspectRatio === "square" ||
+                  lead.subjectType === "album" ||
+                  lead.subjectType === "podcast"
+                ? `${styles.spotlightLeadArt} ${styles.spotlightLeadArtSquare}`
+                : styles.spotlightLeadArt;
+          return (
+            <section key={section.id} className={styles.section}>
+              <h2 className={styles.sectionTitle}>{title}</h2>
+              <div className={styles.spotlightGrid}>
+                <Link to={lead.href ?? "#"} className={styles.spotlightLead}>
+                  <div className={leadArtClass}>
+                    {lead.coverFileId ? (
+                      <img
+                        src={`/api/v1/files/${lead.coverFileId}/content`}
+                        alt={lead.title}
+                        className={styles.workArtImg}
+                        loading="lazy"
+                      />
+                    ) : (
+                      <span className={styles.workArtFallback}>
+                        {lead.title.slice(0, 1).toUpperCase()}
+                      </span>
+                    )}
+                  </div>
+                  <div className={styles.spotlightLeadBody}>
+                    <div className={styles.heroMetaRow}>
+                      <MediaTypeIcon subjectType={lead.subjectType} />
+                      <h3 className={styles.spotlightLeadTitle}>
+                        {lead.title}
+                      </h3>
+                    </div>
+                    {lead.creatorNames && lead.creatorNames.length > 0 && (
+                      <span className={styles.workMeta}>
+                        {lead.creatorNames.join(", ")}
+                      </span>
+                    )}
+                    {lead.caption && (
+                      <p className={styles.spotlightCaption}>{lead.caption}</p>
+                    )}
+                  </div>
+                </Link>
+                {rest.length > 0 && (
+                  <div className={styles.spotlightRail}>
+                    {rest.slice(0, 4).map((item) => (
+                      <Link
+                        key={`${item.subjectType}:${item.subjectId}`}
+                        to={item.href ?? "#"}
+                        className={styles.spotlightRailCard}
+                      >
+                        <div className={styles.spotlightRailThumb}>
+                          {item.coverFileId ? (
+                            <img
+                              src={`/api/v1/files/${item.coverFileId}/content`}
+                              alt={item.title}
+                              className={styles.workArtImg}
+                              loading="lazy"
+                            />
+                          ) : (
+                            <span className={styles.workArtFallback}>
+                              {item.title.slice(0, 1).toUpperCase()}
+                            </span>
+                          )}
+                        </div>
+                        <div className={styles.workBody}>
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: "0.35rem",
+                            }}
+                          >
+                            <MediaTypeIcon subjectType={item.subjectType} />
+                            <span className={styles.workTitle}>
+                              {item.title}
+                            </span>
+                          </div>
+                          {item.creatorNames &&
+                            item.creatorNames.length > 0 && (
+                              <span className={styles.workMeta}>
+                                {item.creatorNames.join(", ")}
+                              </span>
+                            )}
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
+          );
+        }
         return (
           <section key={section.id} className={styles.section}>
             <h2 className={styles.sectionTitle}>{title}</h2>
             <div className={rowClass}>
-              {overview.featuredItems.slice(0, section.maxItems).map((item) => (
+              {featured.map((item) => (
                 <WorkCard
                   key={`${item.subjectType}:${item.subjectId}`}
                   work={item}
@@ -431,15 +544,14 @@ export function UniverseDetailPage() {
             </div>
           </section>
         );
+      }
 
       case "featured_shelves":
         if (!overview.featuredShelves.length) return null;
         return (
           <section key={section.id} className={styles.section}>
             <h2 className={styles.sectionTitle}>{title}</h2>
-            <div
-              className={`${styles.horizontalRow} ${styles.horizontalRowWide}`}
-            >
+            <div className={styles.shelfDestinationGrid}>
               {overview.featuredShelves
                 .slice(0, section.maxItems)
                 .map((sub) => (
@@ -450,18 +562,29 @@ export function UniverseDetailPage() {
                         ? `/universes/${sub.id}`
                         : `/shelves/${sub.id}`
                     }
-                    className={styles.orderCard}
-                    style={{ textDecoration: "none", color: "inherit" }}
+                    className={styles.shelfDestinationCard}
                   >
-                    <strong>{sub.name}</strong>
-                    {sub.description && (
-                      <span className={styles.workMeta}>{sub.description}</span>
-                    )}
-                    <div className={styles.heroMetaRow}>
-                      <Tag>
+                    <div className={styles.shelfDestinationArt}>
+                      {sub.artworkFileId && (
+                        <img
+                          src={`/api/v1/files/${sub.artworkFileId}/content`}
+                          alt=""
+                          className={styles.shelfDestinationArtImg}
+                          loading="lazy"
+                        />
+                      )}
+                      <div className={styles.shelfDestinationScrim} />
+                      <span className={styles.shelfDestinationBadge}>
                         {t("universes:itemsCount", { count: sub.itemCount })}
-                      </Tag>
-                      <Tag>{sub.scope}</Tag>
+                      </span>
+                    </div>
+                    <div className={styles.shelfDestinationBody}>
+                      <strong>{sub.name}</strong>
+                      {sub.description && (
+                        <span className={styles.workMeta}>
+                          {sub.description}
+                        </span>
+                      )}
                     </div>
                   </Link>
                 ))}
@@ -763,6 +886,10 @@ export function UniverseDetailPage() {
                         {c.spoilerWarning ||
                           t("universes:community.spoilerHidden")}
                       </span>
+                    ) : c.kind === "quote" ? (
+                      <blockquote className={styles.quoteBlock}>
+                        {c.body}
+                      </blockquote>
                     ) : (
                       <p style={{ margin: 0 }}>{c.body}</p>
                     )}
@@ -794,11 +921,16 @@ export function UniverseDetailPage() {
     >
       {/* Immersive Hero Banner */}
       <header
-        className={`${styles.hero} ${
-          profile.overviewConfig.heroStyle === "compact"
+        className={[
+          styles.hero,
+          heroSrc ? styles.heroWithArtwork : "",
+          profile.overviewConfig.heroStyle === "compact" ||
+          activeTab !== "overview"
             ? styles.heroCompact
-            : ""
-        }`}
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
       >
         <div className={styles.heroAccentBar} />
         {heroSrc && (
@@ -812,31 +944,26 @@ export function UniverseDetailPage() {
             </Link>
             <div className={styles.heroActions}>
               {overview.canEdit && (
-                <>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="primary"
-                    onClick={() => setManageOpen(true)}
-                  >
-                    {t("universes:customize")}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => setPortabilityMode("import")}
-                  >
-                    {t("universes:importYaml")}
-                  </Button>
-                </>
+                <Button
+                  type="button"
+                  size="sm"
+                  aria-label={t("universes:customize")}
+                  title={t("universes:customize")}
+                  onClick={() => setManageOpen(true)}
+                >
+                  <Icon icon={PenIcon} size="sm" />
+                </Button>
               )}
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => setPortabilityMode("export")}
-              >
-                {t("universes:exportYaml")}
-              </Button>
+              <OverflowMenu label={t("universes:manageMenu")}>
+                {overview.canEdit && (
+                  <CompactMenuItem onClick={() => setPortabilityMode("import")}>
+                    {t("universes:importYaml")}
+                  </CompactMenuItem>
+                )}
+                <CompactMenuItem onClick={() => setPortabilityMode("export")}>
+                  {t("universes:exportYaml")}
+                </CompactMenuItem>
+              </OverflowMenu>
             </div>
           </div>
 
@@ -853,30 +980,53 @@ export function UniverseDetailPage() {
               {profile.tagline && (
                 <p className={styles.heroTagline}>{profile.tagline}</p>
               )}
-              {shelf.description && (
+              {activeTab === "overview" && shelf.description && (
                 <p className={styles.heroDescription}>{shelf.description}</p>
               )}
-              <div className={styles.heroMetaRow}>
-                <Tag>
-                  {t("universes:itemsCount", {
-                    count: overview.totalItemCount,
-                  })}
-                </Tag>
-                {Object.entries(overview.domainCounts).map(
-                  ([domain, count]) => (
-                    <Tag key={domain}>
-                      {domain}: {count}
+              {activeTab === "overview" && (
+                <>
+                  <div className={styles.heroMetaRow}>
+                    <Tag>
+                      {t("universes:itemsCount", {
+                        count: overview.totalItemCount,
+                      })}
                     </Tag>
-                  ),
-                )}
-                {overview.featuredShelves.length > 0 && (
-                  <Tag>
-                    {t("universes:subShelvesCount", {
-                      count: overview.featuredShelves.length,
-                    })}
-                  </Tag>
-                )}
-              </div>
+                    {overview.featuredShelves.length > 0 && (
+                      <Tag>
+                        {t("universes:subShelvesCount", {
+                          count: overview.featuredShelves.length,
+                        })}
+                      </Tag>
+                    )}
+                    {overview.recommendedOrders.length > 0 && (
+                      <Tag>
+                        {t("universes:ordersCount", {
+                          count: overview.recommendedOrders.length,
+                        })}
+                      </Tag>
+                    )}
+                  </div>
+                  <div className={styles.heroActions}>
+                    {overview.continueItems[0] && (
+                      <Link to={overview.continueItems[0].href}>
+                        <Button type="button" size="sm" variant="primary">
+                          {t("universes:continueJourneyAction")}
+                        </Button>
+                      </Link>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={
+                        overview.continueItems[0] ? "default" : "primary"
+                      }
+                      onClick={() => setActiveTab("collection")}
+                    >
+                      {t("universes:exploreCollection")}
+                    </Button>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>

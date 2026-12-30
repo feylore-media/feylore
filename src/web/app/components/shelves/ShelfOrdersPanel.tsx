@@ -22,6 +22,7 @@ import {
 } from "../../../components/primitives";
 import { Tag } from "../../../components/ui";
 import { ProgressBar } from "../../../components/ui/ProgressBar";
+import { MediaTypeIcon } from "../../../components/universes/MediaTypeIcon";
 import styles from "./ShelfOrdersPanel.module.css";
 
 type OrderListItem = { order: OrderPublic; associations: OrderAssociation[] };
@@ -230,6 +231,7 @@ export function ShelfOrdersPanel({
   >(new Map());
   const [newName, setNewName] = useState("");
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -254,6 +256,7 @@ export function ShelfOrdersPanel({
   const openOrder = useCallback(
     async (orderId: string, offset = 0) => {
       setSelectedId(orderId);
+      setEditing(false);
       setPageOffset(offset);
       setDetail(null);
       setProgressSummary(null);
@@ -289,12 +292,11 @@ export function ShelfOrdersPanel({
   );
 
   useEffect(() => {
-    if (
-      initialOrderId &&
-      !selectedId &&
-      orders.some((o) => o.order.id === initialOrderId)
-    ) {
+    if (selectedId || orders.length === 0) return;
+    if (initialOrderId && orders.some((o) => o.order.id === initialOrderId)) {
       void openOrder(initialOrderId);
+    } else if (orders.length === 1) {
+      void openOrder(orders[0]!.order.id);
     }
   }, [initialOrderId, selectedId, orders, openOrder]);
 
@@ -825,7 +827,7 @@ export function ShelfOrdersPanel({
 
       {orders.length === 0 ? (
         <p className={styles.muted}>{t("noOrders")}</p>
-      ) : (
+      ) : orders.length > 1 ? (
         <ul className={styles.orderList}>
           {orders.map(({ order }) => (
             <li key={order.id}>
@@ -840,27 +842,49 @@ export function ShelfOrdersPanel({
                 onClick={() => void openOrder(order.id)}
               >
                 <span>{order.name}</span>
-                <small>
-                  {t("orderRevision", { revision: order.currentRevision })}
-                </small>
+                {order.type && <small>{order.type}</small>}
               </button>
             </li>
           ))}
         </ul>
-      )}
+      ) : null}
 
       {selectedId && detail && (
         <div className={styles.editor}>
           <div className={styles.editorHeader}>
             <div>
               <h3>{detail.revision.name}</h3>
+              {detail.revision.description && (
+                <p className={styles.muted} style={{ margin: "0.25rem 0 0" }}>
+                  {detail.revision.description}
+                </p>
+              )}
               {detail.revision.continuity && (
                 <Tag>{detail.revision.continuity}</Tag>
               )}
             </div>
-            <span>
-              {t("shelves:orderRevision", { revision: detail.revision.number })}
-            </span>
+            <div
+              style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}
+            >
+              {editing && (
+                <span>
+                  {t("shelves:orderRevision", {
+                    revision: detail.revision.number,
+                  })}
+                </span>
+              )}
+              {detail.order.canEdit && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setEditing((v) => !v)}
+                >
+                  {editing
+                    ? t("universes:order.readingView")
+                    : t("universes:order.editOrder")}
+                </Button>
+              )}
+            </div>
           </div>
           {progressSummary && (
             <div
@@ -952,383 +976,536 @@ export function ShelfOrdersPanel({
               </Button>
             </div>
           )}
-          <nav
-            className={styles.modes}
-            role="tablist"
-            aria-label={t("orderEditorModes")}
-          >
-            {(["visual", "text", "yaml"] as const).map((editorMode) => (
-              <button
-                key={editorMode}
-                type="button"
-                role="tab"
-                aria-selected={mode === editorMode}
-                className={
-                  mode === editorMode ? styles.modeActive : styles.mode
+          {!editing ? (
+            (() => {
+              type Bucket =
+                | { kind: "single"; entry: OrderEntry; index: number }
+                | {
+                    kind: "group";
+                    id: string;
+                    name: string;
+                    mode: string;
+                    items: Array<{ entry: OrderEntry; index: number }>;
+                  };
+              const buckets: Bucket[] = [];
+              for (let idx = 0; idx < detail.entries.length; idx++) {
+                const entry = detail.entries[idx]!;
+                if (entry.group) {
+                  const last = buckets.at(-1);
+                  if (
+                    last &&
+                    last.kind === "group" &&
+                    last.id === entry.group.id
+                  ) {
+                    last.items.push({ entry, index: idx });
+                  } else {
+                    buckets.push({
+                      kind: "group",
+                      id: entry.group.id,
+                      name: entry.group.name,
+                      mode: entry.group.mode,
+                      items: [{ entry, index: idx }],
+                    });
+                  }
+                } else {
+                  buckets.push({ kind: "single", entry, index: idx });
                 }
-                onClick={() => void changeMode(editorMode)}
-              >
-                {t(`orderEditor.${editorMode}`)}
-              </button>
-            ))}
-          </nav>
+              }
 
-          {mode === "visual" && (
-            <div className={styles.entries}>
-              {detail.order.canEdit && (
-                <section className={styles.searchSection}>
-                  <form
-                    className={styles.searchForm}
-                    onSubmit={(event) => void searchMedia(event)}
+              const renderConsumerEntry = (entry: OrderEntry, idx: number) => {
+                const isCurrent =
+                  progressSummary?.nextEntry?.entryId === entry.id;
+                return (
+                  <li
+                    key={entry.id}
+                    className={`${styles.consumerItem} ${
+                      isCurrent ? styles.consumerItemCurrent : ""
+                    }`}
                   >
-                    <label htmlFor="order-media-search">
-                      {t("searchOrderMedia")}
-                    </label>
-                    <Input
-                      id="order-media-search"
-                      value={mediaQuery}
-                      onChange={(event) => setMediaQuery(event.target.value)}
-                    />
-                    <Button type="submit" disabled={busy || !mediaQuery.trim()}>
-                      {t("searchOrder")}
-                    </Button>
-                  </form>
-                  {mediaResults.length > 0 && (
-                    <ul className={styles.searchResults}>
-                      {mediaResults.map((candidate) => (
-                        <li key={`${candidate.type}:${candidate.id}`}>
-                          <span>{candidate.title}</span>
-                          <Button
-                            type="button"
-                            onClick={() => addSearchResult(candidate)}
+                    <span className={styles.consumerIndex}>
+                      {pageOffset + idx + 1}
+                    </span>
+                    <div className={styles.consumerThumb}>
+                      <MediaTypeIcon subjectType={entry.domain} size="md" />
+                    </div>
+                    <div className={styles.consumerBody}>
+                      <div className={styles.consumerTitleRow}>
+                        {entry.completion?.href ? (
+                          <Link
+                            to={entry.completion.href}
+                            className={styles.consumerTitle}
                           >
-                            {t("addToOrder")}
-                          </Button>
+                            {entry.title}
+                          </Link>
+                        ) : (
+                          <span className={styles.consumerTitle}>
+                            {entry.title}
+                          </span>
+                        )}
+                        {isCurrent && (
+                          <Tag role="accent">
+                            {t("universes:order.currentBadge")}
+                          </Tag>
+                        )}
+                      </div>
+                      <span className={styles.consumerMeta}>
+                        {[
+                          entry.creator,
+                          entry.releaseYear,
+                          entry.seasonNumber != null
+                            ? `S${entry.seasonNumber}`
+                            : null,
+                          entry.episodeNumber != null
+                            ? `E${entry.episodeNumber}`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                      <OrderEntryState entry={entry} />
+                      {entry.note && (
+                        <details className={styles.consumerNoteDetails}>
+                          <summary>{t("universes:order.curatorNote")}</summary>
+                          <p className={styles.consumerNote}>{entry.note}</p>
+                        </details>
+                      )}
+                    </div>
+                  </li>
+                );
+              };
+
+              return (
+                <ol className={styles.consumerList}>
+                  {buckets.map((bucket) => {
+                    if (bucket.kind === "single") {
+                      return renderConsumerEntry(bucket.entry, bucket.index);
+                    }
+                    const completedInGroup = bucket.items.filter(
+                      (i) => i.entry.completion?.status === "completed",
+                    ).length;
+                    return (
+                      <li key={`grp-${bucket.id}-${bucket.items[0]?.index}`}>
+                        <details open className={styles.consumerGroup}>
+                          <summary className={styles.consumerGroupSummary}>
+                            <span>
+                              <strong>{bucket.name}</strong>{" "}
+                              <small className={styles.muted}>
+                                ({bucket.mode})
+                              </small>
+                            </span>
+                            <span className={styles.muted}>
+                              {completedInGroup} / {bucket.items.length}
+                            </span>
+                          </summary>
+                          <ol className={styles.consumerList}>
+                            {bucket.items.map((item) =>
+                              renderConsumerEntry(item.entry, item.index),
+                            )}
+                          </ol>
+                        </details>
+                      </li>
+                    );
+                  })}
+                </ol>
+              );
+            })()
+          ) : (
+            <>
+              <nav
+                className={styles.modes}
+                role="tablist"
+                aria-label={t("orderEditorModes")}
+              >
+                {(["visual", "text", "yaml"] as const).map((editorMode) => (
+                  <button
+                    key={editorMode}
+                    type="button"
+                    role="tab"
+                    aria-selected={mode === editorMode}
+                    className={
+                      mode === editorMode ? styles.modeActive : styles.mode
+                    }
+                    onClick={() => void changeMode(editorMode)}
+                  >
+                    {t(`orderEditor.${editorMode}`)}
+                  </button>
+                ))}
+              </nav>
+
+              {mode === "visual" && (
+                <div className={styles.entries}>
+                  {detail.order.canEdit && (
+                    <section className={styles.searchSection}>
+                      <form
+                        className={styles.searchForm}
+                        onSubmit={(event) => void searchMedia(event)}
+                      >
+                        <label htmlFor="order-media-search">
+                          {t("searchOrderMedia")}
+                        </label>
+                        <Input
+                          id="order-media-search"
+                          value={mediaQuery}
+                          onChange={(event) =>
+                            setMediaQuery(event.target.value)
+                          }
+                        />
+                        <Button
+                          type="submit"
+                          disabled={busy || !mediaQuery.trim()}
+                        >
+                          {t("searchOrder")}
+                        </Button>
+                      </form>
+                      {mediaResults.length > 0 && (
+                        <ul className={styles.searchResults}>
+                          {mediaResults.map((candidate) => (
+                            <li key={`${candidate.type}:${candidate.id}`}>
+                              <span>{candidate.title}</span>
+                              <Button
+                                type="button"
+                                onClick={() => addSearchResult(candidate)}
+                              >
+                                {t("addToOrder")}
+                              </Button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </section>
+                  )}
+                  {draft.map((entry, index) => (
+                    <fieldset
+                      className={styles.entry}
+                      key={entry.id ?? `new-${index}`}
+                    >
+                      <legend>{t("orderEntry", { number: index + 1 })}</legend>
+                      <OrderEntryState
+                        entry={
+                          entry.id
+                            ? detail.entries.find(
+                                (saved) => saved.id === entry.id,
+                              )
+                            : undefined
+                        }
+                      />
+                      <label>
+                        {t("orderEntryTitle")}
+                        <Input
+                          value={entry.title}
+                          maxLength={500}
+                          disabled={!detail.order.canEdit}
+                          onChange={(event) =>
+                            updateEntry(index, { title: event.target.value })
+                          }
+                        />
+                      </label>
+                      <label>
+                        {t("orderEntryCreator")}
+                        <Input
+                          value={entry.creator ?? ""}
+                          maxLength={300}
+                          disabled={!detail.order.canEdit}
+                          onChange={(event) =>
+                            updateEntry(index, {
+                              creator: event.target.value || undefined,
+                            })
+                          }
+                        />
+                      </label>
+                      <div className={styles.entryMeta}>
+                        <label>
+                          {t("orderEntryDomain")}
+                          <Select
+                            value={entry.domain ?? ""}
+                            disabled={!detail.order.canEdit}
+                            onChange={(event) =>
+                              updateEntry(index, {
+                                domain: WORK_SUBJECT_TYPES.find(
+                                  (domain) => domain === event.target.value,
+                                ),
+                              })
+                            }
+                          >
+                            <option value="">{t("orderDomainAny")}</option>
+                            {WORK_SUBJECT_TYPES.map((domain) => (
+                              <option key={domain} value={domain}>
+                                {t(`orderDomains.${domain}`)}
+                              </option>
+                            ))}
+                          </Select>
+                        </label>
+                        <label>
+                          {t("orderEntryYear")}
+                          <Input
+                            type="number"
+                            min={1}
+                            max={9999}
+                            disabled={!detail.order.canEdit}
+                            value={entry.releaseYear ?? ""}
+                            onChange={(event) =>
+                              updateEntry(index, {
+                                releaseYear: event.target.value
+                                  ? Number(event.target.value)
+                                  : undefined,
+                              })
+                            }
+                          />
+                        </label>
+                      </div>
+                      {entry.domain === "tv_episode" && (
+                        <div className={styles.entryMeta}>
+                          <label>
+                            {t("orderSeasonNumber")}
+                            <Input
+                              type="number"
+                              min={1}
+                              max={999}
+                              disabled={!detail.order.canEdit}
+                              value={entry.seasonNumber ?? ""}
+                              onChange={(event) =>
+                                updateEntry(index, {
+                                  seasonNumber: event.target.value
+                                    ? Number(event.target.value)
+                                    : undefined,
+                                })
+                              }
+                            />
+                          </label>
+                          <label>
+                            {t("orderEpisodeNumber")}
+                            <Input
+                              type="number"
+                              min={1}
+                              max={9999}
+                              disabled={!detail.order.canEdit}
+                              value={entry.episodeNumber ?? ""}
+                              onChange={(event) =>
+                                updateEntry(index, {
+                                  episodeNumber: event.target.value
+                                    ? Number(event.target.value)
+                                    : undefined,
+                                })
+                              }
+                            />
+                          </label>
+                        </div>
+                      )}
+                      <label>
+                        {t("orderEntryNote")}
+                        <Input
+                          value={entry.note ?? ""}
+                          maxLength={4000}
+                          disabled={!detail.order.canEdit}
+                          onChange={(event) =>
+                            updateEntry(index, {
+                              note: event.target.value || undefined,
+                            })
+                          }
+                        />
+                      </label>
+                      <label className={styles.optional}>
+                        <input
+                          type="checkbox"
+                          checked={entry.optional ?? false}
+                          disabled={!detail.order.canEdit}
+                          onChange={(event) =>
+                            updateEntry(index, {
+                              optional: event.target.checked,
+                            })
+                          }
+                        />
+                        {t("optionalOrderEntry")}
+                      </label>
+                      <div className={styles.entryActions}>
+                        <Button
+                          type="button"
+                          disabled={!detail.order.canEdit || index === 0}
+                          onClick={() => moveEntry(index, -1)}
+                        >
+                          {t("moveOrderEntryUp")}
+                        </Button>
+                        <Button
+                          type="button"
+                          disabled={
+                            !detail.order.canEdit || index === draft.length - 1
+                          }
+                          onClick={() => moveEntry(index, 1)}
+                        >
+                          {t("moveOrderEntryDown")}
+                        </Button>
+                        <Button
+                          type="button"
+                          disabled={!detail.order.canEdit}
+                          onClick={() =>
+                            setDraft((current) =>
+                              current.filter((_, i) => i !== index),
+                            )
+                          }
+                        >
+                          {t("removeOrderEntry")}
+                        </Button>
+                      </div>
+                      {matchPreview
+                        .filter((match) => match.entryId === entry.id)
+                        .map((match) => (
+                          <div
+                            className={styles.matchState}
+                            key={match.entryId}
+                          >
+                            <strong>{t(`orderMatch.${match.state}`)}</strong>
+                            {match.candidates.length === 0 && (
+                              <span>{t("noAccessibleOrderMatch")}</span>
+                            )}
+                            {match.candidates.map((candidate) => (
+                              <Button
+                                key={`${candidate.type}:${candidate.id}`}
+                                type="button"
+                                disabled={!detail.order.canEdit || busy}
+                                onClick={() =>
+                                  void resolveMatch(match.entryId, candidate)
+                                }
+                              >
+                                {t("linkOrderMedia", {
+                                  title: candidate.title,
+                                })}
+                              </Button>
+                            ))}
+                          </div>
+                        ))}
+                    </fieldset>
+                  ))}
+                  {detail.order.canEdit && (
+                    <Button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void findMatches()}
+                    >
+                      {t("findOrderMatches")}
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    disabled={!detail.order.canEdit}
+                    onClick={() =>
+                      setDraft((current) => [
+                        ...current,
+                        {
+                          title: "",
+                          optional: false,
+                          identifiers: [],
+                          alternatives: [],
+                        },
+                      ])
+                    }
+                  >
+                    {t("addOrderEntry")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    disabled={!detail.order.canEdit || busy}
+                    onClick={() => void saveEntries()}
+                  >
+                    {t("saveOrder")}
+                  </Button>
+                </div>
+              )}
+
+              {mode === "text" && (
+                <div className={styles.editorContent}>
+                  <label htmlFor="order-plain-text">
+                    {t("plainTextEditor")}
+                  </label>
+                  <TextArea
+                    id="order-plain-text"
+                    className={styles.textarea}
+                    value={textDraft}
+                    readOnly={!detail.order.canEdit}
+                    onChange={(event) => {
+                      setTextDraft(event.target.value);
+                      setTextDirty(true);
+                    }}
+                  />
+                  {textIssues.map((issue) => (
+                    <p className={styles.error} key={issue}>
+                      {issue}
+                    </p>
+                  ))}
+                  <div className={styles.entryActions}>
+                    <Button
+                      type="button"
+                      disabled={!detail.order.canEdit}
+                      onClick={applyText}
+                    >
+                      {t("previewPlainText")}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      disabled={!detail.order.canEdit || busy}
+                      onClick={() => void saveEntries()}
+                    >
+                      {t("saveOrder")}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {mode === "yaml" && (
+                <div className={styles.editorContent}>
+                  <label htmlFor="order-yaml">{t("yamlEditor")}</label>
+                  <TextArea
+                    id="order-yaml"
+                    className={`${styles.textarea} ${styles.yaml}`}
+                    value={yamlDraft}
+                    readOnly={!detail.order.canEdit}
+                    onChange={(event) => {
+                      setYamlDraft(event.target.value);
+                      setYamlDirty(true);
+                      setPreview([]);
+                    }}
+                  />
+                  <div className={styles.entryActions}>
+                    <Button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void previewYaml()}
+                    >
+                      {t("previewYaml")}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      disabled={!detail.order.canEdit || busy}
+                      onClick={() => void saveYaml()}
+                    >
+                      {t("saveOrder")}
+                    </Button>
+                  </div>
+                  {preview.length > 0 && (
+                    <ul
+                      className={styles.previewList}
+                      aria-label={t("orderMatchPreview")}
+                    >
+                      {preview.map(({ title, position, match }) => (
+                        <li key={`${position}-${match.entryId}`}>
+                          <span>{title}</span>
+                          <strong>{t(`orderMatch.${match.state}`)}</strong>
+                          {match.candidates.length > 1 && (
+                            <small>
+                              {t("ambiguousOrderMatches", {
+                                count: match.candidates.length,
+                              })}
+                            </small>
+                          )}
                         </li>
                       ))}
                     </ul>
                   )}
-                </section>
+                </div>
               )}
-              {draft.map((entry, index) => (
-                <fieldset
-                  className={styles.entry}
-                  key={entry.id ?? `new-${index}`}
-                >
-                  <legend>{t("orderEntry", { number: index + 1 })}</legend>
-                  <OrderEntryState
-                    entry={
-                      entry.id
-                        ? detail.entries.find((saved) => saved.id === entry.id)
-                        : undefined
-                    }
-                  />
-                  <label>
-                    {t("orderEntryTitle")}
-                    <Input
-                      value={entry.title}
-                      maxLength={500}
-                      disabled={!detail.order.canEdit}
-                      onChange={(event) =>
-                        updateEntry(index, { title: event.target.value })
-                      }
-                    />
-                  </label>
-                  <label>
-                    {t("orderEntryCreator")}
-                    <Input
-                      value={entry.creator ?? ""}
-                      maxLength={300}
-                      disabled={!detail.order.canEdit}
-                      onChange={(event) =>
-                        updateEntry(index, {
-                          creator: event.target.value || undefined,
-                        })
-                      }
-                    />
-                  </label>
-                  <div className={styles.entryMeta}>
-                    <label>
-                      {t("orderEntryDomain")}
-                      <Select
-                        value={entry.domain ?? ""}
-                        disabled={!detail.order.canEdit}
-                        onChange={(event) =>
-                          updateEntry(index, {
-                            domain: WORK_SUBJECT_TYPES.find(
-                              (domain) => domain === event.target.value,
-                            ),
-                          })
-                        }
-                      >
-                        <option value="">{t("orderDomainAny")}</option>
-                        {WORK_SUBJECT_TYPES.map((domain) => (
-                          <option key={domain} value={domain}>
-                            {t(`orderDomains.${domain}`)}
-                          </option>
-                        ))}
-                      </Select>
-                    </label>
-                    <label>
-                      {t("orderEntryYear")}
-                      <Input
-                        type="number"
-                        min={1}
-                        max={9999}
-                        disabled={!detail.order.canEdit}
-                        value={entry.releaseYear ?? ""}
-                        onChange={(event) =>
-                          updateEntry(index, {
-                            releaseYear: event.target.value
-                              ? Number(event.target.value)
-                              : undefined,
-                          })
-                        }
-                      />
-                    </label>
-                  </div>
-                  {entry.domain === "tv_episode" && (
-                    <div className={styles.entryMeta}>
-                      <label>
-                        {t("orderSeasonNumber")}
-                        <Input
-                          type="number"
-                          min={1}
-                          max={999}
-                          disabled={!detail.order.canEdit}
-                          value={entry.seasonNumber ?? ""}
-                          onChange={(event) =>
-                            updateEntry(index, {
-                              seasonNumber: event.target.value
-                                ? Number(event.target.value)
-                                : undefined,
-                            })
-                          }
-                        />
-                      </label>
-                      <label>
-                        {t("orderEpisodeNumber")}
-                        <Input
-                          type="number"
-                          min={1}
-                          max={9999}
-                          disabled={!detail.order.canEdit}
-                          value={entry.episodeNumber ?? ""}
-                          onChange={(event) =>
-                            updateEntry(index, {
-                              episodeNumber: event.target.value
-                                ? Number(event.target.value)
-                                : undefined,
-                            })
-                          }
-                        />
-                      </label>
-                    </div>
-                  )}
-                  <label>
-                    {t("orderEntryNote")}
-                    <Input
-                      value={entry.note ?? ""}
-                      maxLength={4000}
-                      disabled={!detail.order.canEdit}
-                      onChange={(event) =>
-                        updateEntry(index, {
-                          note: event.target.value || undefined,
-                        })
-                      }
-                    />
-                  </label>
-                  <label className={styles.optional}>
-                    <input
-                      type="checkbox"
-                      checked={entry.optional ?? false}
-                      disabled={!detail.order.canEdit}
-                      onChange={(event) =>
-                        updateEntry(index, { optional: event.target.checked })
-                      }
-                    />
-                    {t("optionalOrderEntry")}
-                  </label>
-                  <div className={styles.entryActions}>
-                    <Button
-                      type="button"
-                      disabled={!detail.order.canEdit || index === 0}
-                      onClick={() => moveEntry(index, -1)}
-                    >
-                      {t("moveOrderEntryUp")}
-                    </Button>
-                    <Button
-                      type="button"
-                      disabled={
-                        !detail.order.canEdit || index === draft.length - 1
-                      }
-                      onClick={() => moveEntry(index, 1)}
-                    >
-                      {t("moveOrderEntryDown")}
-                    </Button>
-                    <Button
-                      type="button"
-                      disabled={!detail.order.canEdit}
-                      onClick={() =>
-                        setDraft((current) =>
-                          current.filter((_, i) => i !== index),
-                        )
-                      }
-                    >
-                      {t("removeOrderEntry")}
-                    </Button>
-                  </div>
-                  {matchPreview
-                    .filter((match) => match.entryId === entry.id)
-                    .map((match) => (
-                      <div className={styles.matchState} key={match.entryId}>
-                        <strong>{t(`orderMatch.${match.state}`)}</strong>
-                        {match.candidates.length === 0 && (
-                          <span>{t("noAccessibleOrderMatch")}</span>
-                        )}
-                        {match.candidates.map((candidate) => (
-                          <Button
-                            key={`${candidate.type}:${candidate.id}`}
-                            type="button"
-                            disabled={!detail.order.canEdit || busy}
-                            onClick={() =>
-                              void resolveMatch(match.entryId, candidate)
-                            }
-                          >
-                            {t("linkOrderMedia", { title: candidate.title })}
-                          </Button>
-                        ))}
-                      </div>
-                    ))}
-                </fieldset>
-              ))}
-              {detail.order.canEdit && (
-                <Button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void findMatches()}
-                >
-                  {t("findOrderMatches")}
-                </Button>
-              )}
-              <Button
-                type="button"
-                disabled={!detail.order.canEdit}
-                onClick={() =>
-                  setDraft((current) => [
-                    ...current,
-                    {
-                      title: "",
-                      optional: false,
-                      identifiers: [],
-                      alternatives: [],
-                    },
-                  ])
-                }
-              >
-                {t("addOrderEntry")}
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                disabled={!detail.order.canEdit || busy}
-                onClick={() => void saveEntries()}
-              >
-                {t("saveOrder")}
-              </Button>
-            </div>
-          )}
-
-          {mode === "text" && (
-            <div className={styles.editorContent}>
-              <label htmlFor="order-plain-text">{t("plainTextEditor")}</label>
-              <TextArea
-                id="order-plain-text"
-                className={styles.textarea}
-                value={textDraft}
-                readOnly={!detail.order.canEdit}
-                onChange={(event) => {
-                  setTextDraft(event.target.value);
-                  setTextDirty(true);
-                }}
-              />
-              {textIssues.map((issue) => (
-                <p className={styles.error} key={issue}>
-                  {issue}
-                </p>
-              ))}
-              <div className={styles.entryActions}>
-                <Button
-                  type="button"
-                  disabled={!detail.order.canEdit}
-                  onClick={applyText}
-                >
-                  {t("previewPlainText")}
-                </Button>
-                <Button
-                  type="button"
-                  variant="primary"
-                  disabled={!detail.order.canEdit || busy}
-                  onClick={() => void saveEntries()}
-                >
-                  {t("saveOrder")}
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {mode === "yaml" && (
-            <div className={styles.editorContent}>
-              <label htmlFor="order-yaml">{t("yamlEditor")}</label>
-              <TextArea
-                id="order-yaml"
-                className={`${styles.textarea} ${styles.yaml}`}
-                value={yamlDraft}
-                readOnly={!detail.order.canEdit}
-                onChange={(event) => {
-                  setYamlDraft(event.target.value);
-                  setYamlDirty(true);
-                  setPreview([]);
-                }}
-              />
-              <div className={styles.entryActions}>
-                <Button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void previewYaml()}
-                >
-                  {t("previewYaml")}
-                </Button>
-                <Button
-                  type="button"
-                  variant="primary"
-                  disabled={!detail.order.canEdit || busy}
-                  onClick={() => void saveYaml()}
-                >
-                  {t("saveOrder")}
-                </Button>
-              </div>
-              {preview.length > 0 && (
-                <ul
-                  className={styles.previewList}
-                  aria-label={t("orderMatchPreview")}
-                >
-                  {preview.map(({ title, position, match }) => (
-                    <li key={`${position}-${match.entryId}`}>
-                      <span>{title}</span>
-                      <strong>{t(`orderMatch.${match.state}`)}</strong>
-                      {match.candidates.length > 1 && (
-                        <small>
-                          {t("ambiguousOrderMatches", {
-                            count: match.candidates.length,
-                          })}
-                        </small>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+            </>
           )}
         </div>
       )}

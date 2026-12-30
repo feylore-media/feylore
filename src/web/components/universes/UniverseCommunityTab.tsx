@@ -309,6 +309,13 @@ export function UniverseCommunityTab({
                         {t("community.revealSpoiler")}
                       </Button>
                     </div>
+                  ) : item.kind === "quote" ? (
+                    <blockquote
+                      className={styles.quoteBlock}
+                      style={{ whiteSpace: "pre-wrap" }}
+                    >
+                      {item.body}
+                    </blockquote>
                   ) : (
                     <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>
                       {item.body}
