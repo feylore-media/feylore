@@ -404,4 +404,60 @@ describe("People final acceptance: jobs, following/calendar, and populated pre-0
     expect(migratedCreator.rows[0].target_type).toBe("tvShow");
     expect(migratedCreator.rows[0].credit_group).toBe("directors_creators");
   });
+
+  it("searches alternate names/pen names via indexed search_names and supports A-Z letter navigation", async () => {
+    const user = await createUserAndLogin(
+      "alias-az@test.local",
+      "aliasaz",
+      ROLE_NAMES.CURATOR,
+    );
+    const author = await ctx.people.createPeopleEntity({
+      name: "Stephen King",
+    });
+    await ctx.people.updatePersonFields(author.id, {
+      alternateNames: ["Richard Bachman"],
+    });
+    const bookId = await ctx.books.createBook({ title: "The Running Man" });
+    await ctx.libraryMembership.ensureWorkMembership(user.id, "book", bookId);
+    await ctx.people.syncTargetCredits("book", bookId, [
+      { name: "Stephen King", role: "author", sortOrder: 0 },
+    ]);
+
+    // Search by pen name / alias
+    const aliasRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/people?scope=all&q=Richard%20Bachman",
+      headers: { cookie: user.cookie },
+    });
+    expect(aliasRes.statusCode).toBe(200);
+    expect(
+      aliasRes.json().data.items.map((i: { name: string }) => i.name),
+    ).toEqual(["Stephen King"]);
+
+    // A-Z letter filter (sortName = "Stephen King" -> starts with S)
+    const letterS = await app.inject({
+      method: "GET",
+      url: "/api/v1/people?scope=all&letter=S",
+      headers: { cookie: user.cookie },
+    });
+    expect(letterS.statusCode).toBe(200);
+    expect(
+      letterS
+        .json()
+        .data.items.some((i: { name: string }) => i.name === "Stephen King"),
+    ).toBe(true);
+    expect(letterS.json().data.availableLetters).toContain("S");
+
+    const letterZ = await app.inject({
+      method: "GET",
+      url: "/api/v1/people?scope=all&letter=Z",
+      headers: { cookie: user.cookie },
+    });
+    expect(letterZ.statusCode).toBe(200);
+    expect(
+      letterZ
+        .json()
+        .data.items.some((i: { name: string }) => i.name === "Stephen King"),
+    ).toBe(false);
+  });
 });

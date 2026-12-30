@@ -6014,6 +6014,7 @@ export const people = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
+    searchNames: text("search_names").notNull().default(""),
     bio: text("bio"),
     pronouns: text("pronouns"),
     personalUrl: text("personal_url"),

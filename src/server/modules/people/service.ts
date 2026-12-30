@@ -193,9 +193,7 @@ export class PeopleService {
     }
     if (q) {
       const pattern = `%${q}%`;
-      conditions.push(
-        sql`(${schema.people.name} ILIKE ${pattern} OR ${schema.people.sortName} ILIKE ${pattern})`,
-      );
+      conditions.push(ilike(schema.people.searchNames, pattern));
     }
 
     if (scope === "favorites" && viewerId) {
