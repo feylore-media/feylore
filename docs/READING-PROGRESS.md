@@ -349,11 +349,17 @@ Personal progress synchronization controls live at `/settings/progress-sync` und
 
 The current foundation includes representation-scoped progress, progress events, reading activity, qualified sessions, Work-level reading records, reading occurrences, source-specific positions, journal entries and URI fragment normalization.
 
-The source-position service provides a foundation for future adapters.
+### Supported conversion capabilities & remaining limitations
 
-The generalized synchronization engine, external synchronization endpoints, KOSync compatibility, Kobo synchronization, expanded Hardcover reading synchronization and general position conversion are not yet implemented.
+**Supported today:**
+- **Readium locators & Storyteller URI fragments:** Native EPUB Readium locators (`href`, `cfi`, `progression`, `totalProgression`) and `@storyteller-platform/uri-fragment` fragments (`#epubcfi(...)`, `#t=...`, etc.) are parsed, normalized, and preserved without lossy conversion.
+- **Representation-scoped positions:** Each Representation (EPUB, PDF, Audiobook M4B/multi-file, Comic archive/PDF) retains its own authoritative `reading_progress` row and `reading_positions` anchor within the active `reading_occurrence`.
+- **Coexistence without silent overwrite:** Native reader/player positions, external positions, and manual physical page positions coexist on the same occurrence with explicit `mappingQuality` (`exact | mapped | approximate | independent`).
+- **Temporal & chapter/track preservation:** Audiobook playback positions remain temporal (`seconds` / `positionSeconds`) and chapter-aware; verified representation lineage (such as Comics CBZ write-back/conversion) shares canonical progress only when exact equivalence is established.
 
-These are architectural targets rather than claims of current functionality.
+**Remaining limitations (deferred outside this cycle):**
+- **No automatic cross-format or cross-edition position conversion:** Switching from an EPUB to a PDF, from one EPUB edition to another, or from a Book to an Audiobook does **not** automatically convert or overwrite the target representation's position; approximate percentage alignment is never promoted to an exact resume position.
+- **External synchronization connectors:** The generalized synchronization engine, KOReader KOSync endpoints, Kobo device sync, and expanded Hardcover reading-sync connectors remain architectural targets rather than active endpoints.
 
 ## Deferred and optional capabilities
 
