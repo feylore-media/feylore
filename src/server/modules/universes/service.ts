@@ -65,39 +65,10 @@ import {
   type ShelfScopeId,
 } from "../../../shared/shelf-scopes.js";
 import type {
-  ResolvedShelfItem,
   ShelfSortLevel,
   ShelfWorkSummary,
 } from "../../../shared/shelves.js";
 import type { ShelfExpression } from "../../../shared/shelf-expression.js";
-
-function toShelfWorkSummary(item: ResolvedShelfItem): ShelfWorkSummary | null {
-  if (!item.work) return null;
-  const w = item.work;
-  const creatorNames =
-    "creatorNames" in w
-      ? w.creatorNames
-      : "authors" in w && Array.isArray(w.authors)
-        ? w.authors.map((a) => (typeof a === "string" ? a : String(a)))
-        : undefined;
-  const href =
-    "href" in w && w.href
-      ? w.href
-      : item.subjectType === "book"
-        ? `/books/${w.slug ?? item.subjectId}`
-        : item.subjectType === "movie"
-          ? `/movies/${w.slug ?? item.subjectId}`
-          : `/${item.subjectType}/${w.slug ?? item.subjectId}`;
-  return {
-    subjectType: item.subjectType,
-    subjectId: item.subjectId,
-    title: w.title,
-    coverFileId: w.coverFileId ?? null,
-    slug: w.slug ?? null,
-    creatorNames,
-    href,
-  };
-}
 
 type ProfileRow = typeof schema.universeProfiles.$inferSelect;
 type MapRow = typeof schema.universeMaps.$inferSelect;
@@ -769,32 +740,43 @@ export class UniverseService {
         Promise.all(
           complexShelves.map(async (sub) => {
             try {
-              const p = await this.shelves.listResolvedItemsPage(user, sub.id, {
+              const p = await this.shelves.listItemsPage(user, sub.id, {
                 limit: 10,
               });
               return {
                 shelf: sub,
                 total: p.total,
-                works: p.items
-                  .map(toShelfWorkSummary)
-                  .filter((w): w is ShelfWorkSummary => Boolean(w)),
+                refs: p.items.map((i) => ({
+                  subjectType: i.subjectType,
+                  subjectId: i.subjectId,
+                })),
               };
             } catch {
-              return { shelf: sub, total: 0, works: [] };
+              return {
+                shelf: sub,
+                total: 0,
+                refs: [] as Array<{ subjectType: string; subjectId: string }>,
+              };
             }
           }),
         ),
       ]);
 
-      const resolvedSimple = simpleTopRows.rows.length
-        ? await this.shelves.resolveWorkSummariesForUser(
-            user.id,
-            simpleTopRows.rows.map((r) => ({
-              subjectType: r.subject_type,
-              subjectId: r.subject_id,
-            })),
-          )
-        : new Map<string, ShelfWorkSummary>();
+      const allComplexRefs = complexPages.flatMap((p) => p.refs);
+      const [resolvedSimple, resolvedComplex] = await Promise.all([
+        simpleTopRows.rows.length
+          ? this.shelves.resolveWorkSummariesForUser(
+              user.id,
+              simpleTopRows.rows.map((r) => ({
+                subjectType: r.subject_type,
+                subjectId: r.subject_id,
+              })),
+            )
+          : Promise.resolve(new Map<string, ShelfWorkSummary>()),
+        allComplexRefs.length
+          ? this.shelves.resolveWorkSummariesForUser(user.id, allComplexRefs)
+          : Promise.resolve(new Map<string, ShelfWorkSummary>()),
+      ]);
 
       const simpleCounts = new Map(
         simpleCountRows.map((r) => [r.shelfId, r.count]),
@@ -809,7 +791,20 @@ export class UniverseService {
         list.push(work);
         simpleRefsByShelf.set(row.shelf_id, list);
       }
-      const complexMap = new Map(complexPages.map((p) => [p.shelf.id, p]));
+      const complexMap = new Map(
+        complexPages.map((p) => [
+          p.shelf.id,
+          {
+            shelf: p.shelf,
+            total: p.total,
+            works: p.refs
+              .map((r) =>
+                resolvedComplex.get(`${r.subjectType}:${r.subjectId}`),
+              )
+              .filter((w): w is ShelfWorkSummary => Boolean(w)),
+          },
+        ]),
+      );
 
       return thematicTargetShelves.map((sub) => {
         const complex = complexMap.get(sub.id);
