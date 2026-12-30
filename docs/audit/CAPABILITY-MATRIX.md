@@ -1,6 +1,19 @@
 # Capability Matrix
 
-This matrix tracks implementation and acceptance evidence for the approved Comics maturity cycle. `Partial` means a foundation exists but user-facing behavior or required validation is incomplete.
+This matrix tracks implementation and acceptance evidence across the Feylore module maturity initiative. `Partial` means a foundation exists but user-facing behavior or required validation is incomplete.
+
+## Module Maturity Roadmap Order
+
+1–6. Core Platform, Comics, Music, Podcasts, Movies, Television (completed / prior cycles)
+7. **TTRPG** — Deferred as an independent media domain (future support retained through Books publication metadata, specialized metadata parsers, System-associated Shelves, Campaign Clubs, and eventual Esiana integration; no destructive removal or schema drops).
+8. **Books** — Active joint maturity & acceptance cycle ([BOOKS-MATURITY-TRACKER.md](BOOKS-MATURITY-TRACKER.md))
+9. **Audiobooks** — Active joint maturity & acceptance cycle ([AUDIOBOOKS-MATURITY-TRACKER.md](AUDIOBOOKS-MATURITY-TRACKER.md))
+10. **People**
+11. **Shelves**
+12. **Universes**
+13. **Clubs**
+
+## Comics Maturity Capabilities
 
 | Capability | Status | Evidence |
 |---|---|---|

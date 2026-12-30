@@ -576,7 +576,9 @@ When implemented, support photo ingestion, albums, timeline browsing, thumbnails
 
 # 14. TTRPG
 
-## V1
+## V1 (Deferred as an independent media domain)
+
+> **Roadmap Adjustment (2026-12-29):** TTRPG is deferred as an independent media domain. Future TTRPG support is retained through Books publication metadata, specialized metadata parsers, System-associated Shelves, Campaign Clubs, and eventual Esiana integration. No destructive TTRPG removal or schema drops are undertaken.
 
 TTRPG is a specialized library domain/sidebar collection.
 

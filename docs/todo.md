@@ -30,7 +30,17 @@ The numbered UI foundation and source adoption Waves A?E are substantially imple
 
 
 
-Current module order (2026-12-14): Books/Audiobooks, Music/Podcasts, Movies/TV, Shelves/Universes/TTRPG, personal/social, Settings/Administration, then Home. The Home density control is retired; grid scale is deferred. Keep all earlier Wave A validation gaps open until demonstrated.
+Current module maturity roadmap order (2026-12-29):
+1–6. Core Platform, Comics, Music, Podcasts, Movies, Television (prior cycles).
+7. TTRPG — Deferred as an independent media domain (future support retained via Books publication metadata, specialized metadata parsers, System-associated Shelves, Campaign Clubs, and eventual Esiana integration; no destructive removal or schema drops).
+8. Books — Active joint maturity & acceptance cycle ([BOOKS-MATURITY-TRACKER.md](audit/BOOKS-MATURITY-TRACKER.md)).
+9. Audiobooks — Active joint maturity & acceptance cycle ([AUDIOBOOKS-MATURITY-TRACKER.md](audit/AUDIOBOOKS-MATURITY-TRACKER.md)).
+10. People
+11. Shelves
+12. Universes
+13. Clubs
+
+Historical UI 1.0 module order (2026-12-14): Books/Audiobooks, Music/Podcasts, Movies/TV, Shelves/Universes/TTRPG, personal/social, Settings/Administration, then Home. The Home density control is retired; grid scale is deferred. Keep all earlier Wave A validation gaps open until demonstrated.
 
 
 
