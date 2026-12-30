@@ -10,14 +10,14 @@ export const productionContentSecurityPolicy = {
   },
 };
 
-// Scoped CSP for the isolated /readium-host.html iframe only. Readium Web
-// injects its own navigator/selector-generator scripts as blob: URLs inside
-// readium-navigator-iframe; isolating that frame keeps the main application's
+// Scoped CSP for /read/* reader document routes only. Readium Web injects its
+// own navigator/selector-generator scripts as blob: URLs inside
+// readium-navigator-iframe and sets a <base> element inside blob chapter
+// frames; scoping this policy to /read/* keeps the main application's
 // script-src strictly 'self' while retaining script-src-attr 'none' and
 // blocking inline/eval publication scripts.
 export const readerHostContentSecurityPolicyHeader = [
   "default-src 'self'",
-  "base-uri 'self'",
   "script-src 'self' blob:",
   "script-src-attr 'none'",
   "style-src 'self' https: 'unsafe-inline' blob:",

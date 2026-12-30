@@ -49,7 +49,6 @@ it("scopes blob script execution strictly to the isolated reader host frame with
   expect(directives.get("script-src-attr")).toEqual(["'none'"]);
   expect(directives.get("object-src")).toEqual(["'none'"]);
   expect(directives.get("frame-ancestors")).toEqual(["'self'"]);
-  expect(directives.get("base-uri")).toEqual(["'self'"]);
   expect(directives.get("script-src")).not.toContain("'unsafe-inline'");
   expect(directives.get("script-src")).not.toContain("'unsafe-eval'");
 });

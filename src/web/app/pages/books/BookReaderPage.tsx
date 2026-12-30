@@ -158,6 +158,24 @@ export function BookReaderPage() {
   const [book, setBook] = useState<BookDetail | null>(null);
   const repParam = searchParams.get("rep");
 
+  // Ensure production /read/* routes load with the scoped reader CSP header
+  // even when reached via client-side SPA navigation from another route.
+  useEffect(() => {
+    if (!import.meta.env.PROD || typeof performance === "undefined") return;
+    const navEntry = performance.getEntriesByType("navigation")[0] as
+      | PerformanceNavigationTiming
+      | undefined;
+    if (!navEntry?.name) return;
+    try {
+      const initialPath = new URL(navEntry.name).pathname;
+      if (!initialPath.startsWith("/read/")) {
+        window.location.replace(window.location.href);
+      }
+    } catch {
+      // Ignore malformed navigation URL
+    }
+  }, []);
+
   useEffect(() => {
     if (!slug) return;
     void api<{ data: BookDetail }>(`/books/${slug}`).then((r) =>
