@@ -89,8 +89,14 @@ import {
 } from "../../shared/audiobooks.js";
 import {
   relatedGroupsQuerySchema,
-  relationshipEntityTypeSchema,
+  relationshipCreateSchema as sharedRelationshipCreateSchema,
+  relationshipUpdateSchema as sharedRelationshipUpdateSchema,
 } from "../../shared/relationships.js";
+import {
+  ensureRelationshipTargetAccess as ensureSharedRelationshipTargetAccess,
+  registerEntityRelationshipRoutes,
+  registerRelationshipSearchRoute,
+} from "./relationship-routes.js";
 import {
   albumListQuerySchema,
   artistListQuerySchema,
@@ -253,6 +259,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   registerVideoDomainRoutes(app, ctx);
   registerMusicDomainRoutes(app, ctx);
   registerComicsRoutes(app, ctx);
+  registerRelationshipSearchRoute(app, ctx);
   registerOpenSubsonicRoutes(app, ctx);
   registerPodcastDomainRoutes(app, ctx);
   registerGpodderRoutes(app, ctx);
@@ -290,16 +297,11 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   }
 
   async function ensureRelationshipTargetAccess(
-    userId: string,
+    user: NonNullable<ReturnType<typeof requireAuth>>,
     targetType: string,
     targetId: string,
   ) {
-    const type = relationshipEntityTypeSchema.parse(targetType);
-    if (type === "book") {
-      await ctx.books.ensureUserAccess(userId, targetId);
-      return;
-    }
-    await ctx.audiobooks.ensureUserAccess(userId, targetId);
+    await ensureSharedRelationshipTargetAccess(ctx, user, targetType, targetId);
   }
 
   async function albumFromSlug(userId: string, slug: string) {
@@ -1920,8 +1922,41 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
-    const rows = await ctx.relationships.listForSource("book", book.id);
-    return { data: rows.map((r) => ctx.relationships.toPublic(r)) };
+    const related = await ctx.relationships.getRelated(
+      user.id,
+      { type: "book", id: book.id },
+      ["semantic"],
+      { limit: 50, cursor: 0 },
+    );
+    const semantic = related.semantic as {
+      items: Array<{
+        relationshipId: string;
+        relationshipType: string;
+        type: string;
+        id: string;
+        title: string;
+        slug: string;
+        href: string;
+        coverFileId: string | null;
+        connectionKind: "direct" | "derived_via_source";
+      }>;
+    };
+    return {
+      data: semantic.items
+        .filter((item) => item.connectionKind === "direct")
+        .map((item) => ({
+          id: item.relationshipId,
+          sourceType: "book",
+          sourceId: book.id,
+          targetType: item.type,
+          targetId: item.id,
+          relationshipType: item.relationshipType,
+          targetTitle: item.title,
+          targetSlug: item.slug,
+          targetHref: item.href,
+          targetCoverFileId: item.coverFileId,
+        })),
+    };
   });
 
   app.get("/api/v1/books/:slug/related", async (request) => {
@@ -1944,9 +1979,9 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
-    const body = relationshipCreateSchema.parse(request.body);
+    const body = sharedRelationshipCreateSchema.parse(request.body);
     await ensureRelationshipTargetAccess(
-      user.id,
+      user,
       body.targetType,
       body.targetId,
     );
@@ -1958,6 +1993,23 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     reply.status(201);
     return { data: { id: relId } };
   });
+
+  app.patch(
+    "/api/v1/books/:slug/relationships/:relId",
+    async (request) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+      const { slug } = request.params as { slug: string };
+      const book = await bookFromSlug(user.id, slug);
+      const { relId } = request.params as { relId: string };
+      const body = sharedRelationshipUpdateSchema.parse(request.body);
+      await ctx.relationships.update(relId, body.relationshipType, {
+        type: "book",
+        id: book.id,
+      });
+      return { data: { ok: true } };
+    },
+  );
 
   app.delete("/api/v1/books/:slug/relationships/:relId", async (request) => {
     const user = requireAuth(request);
@@ -2517,30 +2569,41 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     ctx.authz.require(user, PERMISSIONS.AUDIOBOOKS_READ);
     const { slug } = request.params as { slug: string };
     const audiobook = await audiobookFromSlug(user.id, slug);
-    const rows = await ctx.relationships.listForSource(
-      "audiobook",
-      audiobook.id,
+    const related = await ctx.relationships.getRelated(
+      user.id,
+      { type: "audiobook", id: audiobook.id },
+      ["semantic"],
+      { limit: 50, cursor: 0 },
     );
-    const enriched = await Promise.all(
-      rows.map(async (row) => {
-        const pub = ctx.relationships.toPublic(row);
-        if (row.targetType === "book") {
-          try {
-            const book = await ctx.books.getBook(row.targetId);
-            return {
-              ...pub,
-              targetTitle: book.title,
-              targetSlug: book.slug,
-              targetHref: `/books/${book.slug}`,
-            };
-          } catch {
-            return pub;
-          }
-        }
-        return pub;
-      }),
-    );
-    return { data: enriched };
+    const semantic = related.semantic as {
+      items: Array<{
+        relationshipId: string;
+        relationshipType: string;
+        type: string;
+        id: string;
+        title: string;
+        slug: string;
+        href: string;
+        coverFileId: string | null;
+        connectionKind: "direct" | "derived_via_source";
+      }>;
+    };
+    return {
+      data: semantic.items
+        .filter((item) => item.connectionKind === "direct")
+        .map((item) => ({
+          id: item.relationshipId,
+          sourceType: "audiobook",
+          sourceId: audiobook.id,
+          targetType: item.type,
+          targetId: item.id,
+          relationshipType: item.relationshipType,
+          targetTitle: item.title,
+          targetSlug: item.slug,
+          targetHref: item.href,
+          targetCoverFileId: item.coverFileId,
+        })),
+    };
   });
 
   app.get("/api/v1/audiobooks/:slug/related", async (request) => {
@@ -2563,9 +2626,9 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     ctx.authz.require(user, PERMISSIONS.AUDIOBOOKS_WRITE);
     const { slug } = request.params as { slug: string };
     const audiobook = await audiobookFromSlug(user.id, slug);
-    const body = audiobookRelationshipCreateSchema.parse(request.body);
+    const body = sharedRelationshipCreateSchema.parse(request.body);
     await ensureRelationshipTargetAccess(
-      user.id,
+      user,
       body.targetType,
       body.targetId,
     );
@@ -2577,6 +2640,23 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     reply.status(201);
     return { data: { id: relId } };
   });
+
+  app.patch(
+    "/api/v1/audiobooks/:slug/relationships/:relId",
+    async (request) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.AUDIOBOOKS_WRITE);
+      const { slug } = request.params as { slug: string };
+      const audiobook = await audiobookFromSlug(user.id, slug);
+      const { relId } = request.params as { relId: string };
+      const body = sharedRelationshipUpdateSchema.parse(request.body);
+      await ctx.relationships.update(relId, body.relationshipType, {
+        type: "audiobook",
+        id: audiobook.id,
+      });
+      return { data: { ok: true } };
+    },
+  );
 
   app.delete(
     "/api/v1/audiobooks/:slug/relationships/:relId",
@@ -3422,6 +3502,18 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const body = movieRatingUpdateSchema.parse(request.body);
     await ctx.userState.setRating(user.id, "movie", movie.id, body.rating);
     return { data: { rating: body.rating } };
+  });
+
+  registerEntityRelationshipRoutes(app, ctx, {
+    prefix: "/api/v1/movies/:slug",
+    entityType: "movie",
+    readPermission: PERMISSIONS.MOVIES_READ,
+    writePermission: PERMISSIONS.MOVIES_WRITE,
+    resolveEntityId: async (userId, request) => {
+      const { slug } = request.params as { slug: string };
+      const movie = await movieFromSlug(userId, slug);
+      return movie.id;
+    },
   });
 
   app.get("/api/v1/movies/:slug/playback", async (request) => {

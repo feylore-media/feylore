@@ -19,7 +19,10 @@ import { ErrorState, LoadingState } from "../../../components/states";
 import { StatusIndicator } from "../../../components/ui";
 import { MediaProgress } from "../../../components/ui/MediaProgress";
 import { SubjectRatingControl } from "../../../components/ratings/SubjectRatingControl";
+import { PERMISSIONS } from "@shared/permissions";
+import { usePermission } from "../../auth-context";
 import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
+import { RelatedMediaSection } from "../../../components/work-detail/RelatedMediaSection";
 import {
   isActivePlaybackSubject,
   usePlayback,
@@ -55,6 +58,7 @@ export function MovieDetailPage() {
   const { t } = useTranslation("movies");
   const { t: td } = useTranslation("downloads");
   const { slug } = useParams<{ slug: string }>();
+  const canManage = usePermission(PERMISSIONS.MOVIES_WRITE);
   const { movie, loading, error, updateUserState } = useMovieDetail(slug);
   const { playManifest, state: playbackState, pause, resume } = usePlayback();
   const { getDownloadForFile, startDownload } = useDownloads();
@@ -632,6 +636,12 @@ export function MovieDetailPage() {
             )}
 
             <WorkShelfDiscovery subjectType="movie" subjectId={movie.id} />
+            <RelatedMediaSection
+              entityType="movie"
+              entityId={movie.id}
+              entitySlug={movie.slug}
+              canManage={canManage}
+            />
           </div>
 
           <div>

@@ -27,6 +27,7 @@ import {
   Tag,
 } from "../../../components/ui";
 import { WorkDetailSection } from "../../../components/work-detail/WorkDetailSection";
+import { RelatedMediaSection } from "../../../components/work-detail/RelatedMediaSection";
 import { WorkDetailTabNav } from "../../../components/work-detail/WorkDetailTabNav";
 import { WorkIdentity } from "../../../components/work-detail/WorkIdentity";
 import workStyles from "../../../components/work-detail/work-detail.module.css";
@@ -685,6 +686,13 @@ export function ComicDetailPage() {
           <WorkDetailSection rule>
             <ComicPhysicalCopies comicRef={comic.id} />
           </WorkDetailSection>
+
+          <RelatedMediaSection
+            entityType="comic"
+            entityId={comic.id}
+            entitySlug={comic.slug}
+            canManage={canWriteComics}
+          />
         </>
       )}
 

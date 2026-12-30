@@ -326,7 +326,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const physicalHoldings = new PhysicalHoldingService(db);
   const statsRecorder = new StatsFactRecorder(db);
   const userState = new UserStateService(db, statsRecorder);
-  const relationships = new RelationshipService(db);
+  const relationships = new RelationshipService(db, authz);
   const people = new PeopleService(db);
   const personCanonical = new PersonCanonicalService(
     metadata,

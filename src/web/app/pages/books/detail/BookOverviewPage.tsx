@@ -8,7 +8,9 @@ import {
   OverviewGenresSection,
   OverviewShelvesSection,
 } from "../../../../components/books/detail/overview/OverviewSections";
-import { BookDetailRelatedWorks } from "../../../../components/books/detail/BookDetailRelatedWorks";
+import { PERMISSIONS } from "@shared/permissions";
+import { usePermission } from "../../../auth-context";
+import { RelatedMediaSection } from "../../../../components/work-detail/RelatedMediaSection";
 import { SeriesStrip } from "../../../../components/work-detail/SeriesStrip";
 import { MyRatingSection } from "../../../../components/books/detail/overview/MyRatingSection";
 import { PhysicalCopiesSection } from "../../../../components/books/detail/PhysicalCopiesSection";
@@ -16,6 +18,7 @@ import { PhysicalCopiesSection } from "../../../../components/books/detail/Physi
 export function BookOverviewPage() {
   const { book, shelves, slug, reload, physicalCopiesVersion } =
     useBookDetailContext();
+  const canManage = usePermission(PERMISSIONS.BOOKS_WRITE);
   if (!book) return null;
 
   return (
@@ -42,7 +45,13 @@ export function BookOverviewPage() {
         manifestations={book.manifestations}
         refreshVersion={physicalCopiesVersion}
       />
-      <BookDetailRelatedWorks book={book} />
+      <RelatedMediaSection
+        entityType="book"
+        entityId={book.id}
+        entitySlug={slug}
+        canManage={canManage}
+        onChanged={reload}
+      />
       <JournalTeaserSection slug={slug} summary={book.journalSummary} />
       <YourActivitySection slug={slug} />
     </>

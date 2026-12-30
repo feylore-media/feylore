@@ -137,25 +137,6 @@ export function AudiobookDetailSections({
         </section>
       )}
 
-      {audiobook.relationships.length > 0 && (
-        <section className={styles.detailSection}>
-          <h2 className={styles.detailSectionTitle}>{t("relationships")}</h2>
-          <ul className={styles.list}>
-            {audiobook.relationships.map((rel) => (
-              <li key={rel.id} className={styles.listItem}>
-                {rel.targetHref ? (
-                  <Link to={rel.targetHref}>
-                    {rel.targetTitle ?? rel.targetId}
-                  </Link>
-                ) : (
-                  (rel.targetTitle ?? rel.targetId)
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
       <section className={styles.detailSection}>
         <h2 className={styles.detailSectionTitle}>{t("rate")}</h2>
         <div className={styles.starRating} role="group" aria-label={t("rate")}>

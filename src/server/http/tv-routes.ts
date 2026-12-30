@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { inArray } from "drizzle-orm";
 import type { AppContext } from "../context.js";
+import { registerEntityRelationshipRoutes } from "./relationship-routes.js";
 import { requireAuth } from "./auth-hooks.js";
 import { PERMISSIONS } from "../../shared/permissions.js";
 import { NotFoundError } from "../../shared/errors.js";
@@ -604,4 +605,16 @@ export async function registerTvRoutes(app: FastifyInstance, ctx: AppContext) {
       return { data: detail };
     },
   );
+
+  registerEntityRelationshipRoutes(app, ctx, {
+    prefix: "/api/v1/tv/shows/:slug",
+    entityType: "tv",
+    readPermission: PERMISSIONS.TV_READ,
+    writePermission: PERMISSIONS.TV_WRITE,
+    resolveEntityId: async (userId, request) => {
+      const { slug } = request.params as { slug: string };
+      const show = await showFromSlug(userId, slug);
+      return show.id;
+    },
+  });
 }

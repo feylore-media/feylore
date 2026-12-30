@@ -8,7 +8,10 @@ import { useAccountApi } from "../../useAccountApi";
 import { useAudiobookDetail } from "../../../hooks/audiobooks/useAudiobookDetail";
 import { AudiobookDetailHero } from "../../../components/audiobooks/AudiobookDetailHero";
 import { AudiobookDetailSections } from "../../../components/audiobooks/AudiobookDetailSections";
+import { PERMISSIONS } from "@shared/permissions";
+import { usePermission } from "../../auth-context";
 import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
+import { RelatedMediaSection } from "../../../components/work-detail/RelatedMediaSection";
 import { EmptyState, LoadingState } from "../../../components/states";
 import { Button, ButtonLink } from "../../../components/primitives";
 import {
@@ -38,6 +41,7 @@ export function AudiobookDetailPage() {
   const { t } = useTranslation("audiobooks");
   const { t: td } = useTranslation("downloads");
   const { slug } = useParams<{ slug: string }>();
+  const canManage = usePermission(PERMISSIONS.AUDIOBOOKS_WRITE);
   const { audiobook, loading, error, refreshError, reload, updateUserState } =
     useAudiobookDetail(slug);
   const {
@@ -236,6 +240,13 @@ export function AudiobookDetailPage() {
 
       <ItemTags type="audiobook" id={audiobook.id} title={audiobook.title} />
       <WorkShelfDiscovery subjectType="audiobook" subjectId={audiobook.id} />
+      <RelatedMediaSection
+        entityType="audiobook"
+        entityId={audiobook.id}
+        entitySlug={audiobook.slug}
+        canManage={canManage}
+        onChanged={reload}
+      />
       <AudiobookDetailSections
         audiobook={audiobook}
         rating={rating}

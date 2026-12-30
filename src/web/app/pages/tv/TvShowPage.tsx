@@ -16,7 +16,10 @@ import { Button, ButtonLink } from "../../../components/primitives";
 import { StatusIndicator } from "../../../components/ui";
 import { ErrorState, LoadingState } from "../../../components/states";
 import { ItemTags } from "../ItemTags";
+import { PERMISSIONS } from "@shared/permissions";
+import { usePermission } from "../../auth-context";
 import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
+import { RelatedMediaSection } from "../../../components/work-detail/RelatedMediaSection";
 import { SubjectRatingControl } from "../../../components/ratings/SubjectRatingControl";
 import { tvEpisodePath } from "../../../routes/paths";
 import styles from "../../../components/video/video-experience.module.css";
@@ -75,6 +78,7 @@ function initialsOf(name: string): string {
 export function TvShowPage() {
   const { t } = useTranslation("tv");
   const { slug } = useParams<{ slug: string }>();
+  const canManage = usePermission(PERMISSIONS.TV_WRITE);
   const { show, loading, error, reload, updateUserState } =
     useTvShowDetail(slug);
 
@@ -793,6 +797,12 @@ export function TvShowPage() {
             <div className={styles.section}>
               <ItemTags type="show" id={show.id} title={show.title} />
               <WorkShelfDiscovery subjectType="show" subjectId={show.id} />
+              <RelatedMediaSection
+                entityType="tv"
+                entityId={show.id}
+                entitySlug={show.slug}
+                canManage={canManage}
+              />
             </div>
           </div>
 

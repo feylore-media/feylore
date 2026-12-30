@@ -45,6 +45,7 @@ import {
 import { comicCapabilities } from "../../shared/comic-discovery.js";
 import { eq } from "drizzle-orm";
 import { comics } from "../db/schema.js";
+import { registerEntityRelationshipRoutes } from "./relationship-routes.js";
 export function registerComicsRoutes(app: FastifyInstance, ctx: AppContext) {
   const feeds = new SeriesSubscriptions(ctx.db, ctx.comics);
   const root = "/api/v1/comics/series/:seriesId/feeds";
@@ -1227,6 +1228,20 @@ export function registerComicsRoutes(app: FastifyInstance, ctx: AppContext) {
       return { data: { ok: true } };
     },
   );
+
+  registerEntityRelationshipRoutes(app, ctx, {
+    prefix: "/api/v1/comics/:ref",
+    entityType: "comic",
+    readPermission: PERMISSIONS.COMICS_READ,
+    writePermission: PERMISSIONS.COMICS_WRITE,
+    resolveEntityId: async (userId, request) => {
+      const { ref } = z
+        .object({ ref: z.string().min(1).max(250) })
+        .parse(request.params);
+      const comic = await ctx.comics.getForUser(userId, ref);
+      return comic.id;
+    },
+  });
 }
 
 function parseByteRange(
