@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
-import { Tab, TabList, TabPanel, Tabs } from "react-aria-components";
+import { Tab, TabList, TabPanel, Tabs } from "../../components/ui/Tabs";
 import type {
   ShelfDetail,
   ShelfMembershipFilter,
@@ -302,7 +302,9 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
               disabled={mirrorBusy}
               onClick={() => void createMirror()}
             >
-              {t("shelves:createMirror", { defaultValue: "Create live mirror" })}
+              {t("shelves:createMirror", {
+                defaultValue: "Create live mirror",
+              })}
             </Button>
           </>
         )}
@@ -538,26 +540,9 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
         selectedKey={tab}
         onSelectionChange={(key) => setTab(key as "items" | "orders")}
       >
-        <TabList
-          className={pageStyles.shelfTabList}
-          aria-label={t("shelves:shelfContentTabs")}
-        >
-          <Tab
-            id="items"
-            className={({ isSelected }) =>
-              isSelected ? pageStyles.shelfTabActive : pageStyles.shelfTab
-            }
-          >
-            {t("shelves:shelfItemsTab")}
-          </Tab>
-          <Tab
-            id="orders"
-            className={({ isSelected }) =>
-              isSelected ? pageStyles.shelfTabActive : pageStyles.shelfTab
-            }
-          >
-            {t("shelves:ordersTitle")}
-          </Tab>
+        <TabList aria-label={t("shelves:shelfContentTabs")}>
+          <Tab id="items">{t("shelves:shelfItemsTab")}</Tab>
+          <Tab id="orders">{t("shelves:ordersTitle")}</Tab>
         </TabList>
         <TabPanel id="items">
           <Select
