@@ -285,5 +285,13 @@
   "issuesAndChapters": "Issues & chapters",
   "noInProgress": "No comics in progress yet",
   "noStoryArcIssues": "No issues in this story arc",
-  "noStoryArcIssuesDetail": "Arc issues appear here when they are in your library."
+  "noStoryArcIssuesDetail": "Arc issues appear here when they are in your library.",
+  "noWishlistTitle": "No external series wishlisted",
+  "noWishlistDetail": "Search MangaDex, AniList, Metron, or preview a creator feed above to save series to your discovery wishlist.",
+  "noJournalTitle": "No bookmarks or notes yet",
+  "noJournalDetail": "Bookmarks and page notes created while reading this comic will appear here.",
+  "physicalOwned": "Physical copy",
+  "directionInherit": "Inherit from series",
+  "directionLtr": "Left to right",
+  "directionRtl": "Right to left"
 }

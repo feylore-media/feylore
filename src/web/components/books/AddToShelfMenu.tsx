@@ -21,12 +21,16 @@ interface Shelf {
 
 interface AddToShelfMenuProps {
   bookId: string;
+  subjectType?: "book" | "comic";
+  scope?: "books" | "comics";
   memberShelfIds?: string[];
   onAdded?: () => void;
 }
 
 export function AddToShelfMenu({
   bookId,
+  subjectType = "book",
+  scope = "books",
   memberShelfIds = [],
   onAdded,
 }: AddToShelfMenuProps) {
@@ -42,10 +46,10 @@ export function AddToShelfMenu({
 
   useEffect(() => {
     if (!open) return;
-    void api<{ data: Shelf[] }>("/shelves?scope=books").then((r) =>
-      setShelves(r.data),
-    );
-  }, [open]);
+    void api<{ data: Shelf[] }>(
+      `/shelves?scope=${encodeURIComponent(scope)}`,
+    ).then((r) => setShelves(r.data));
+  }, [open, scope]);
 
   useEffect(() => {
     if (!open) return;
@@ -73,7 +77,7 @@ export function AddToShelfMenu({
   async function addToShelf(shelfId: string) {
     await api(`/shelves/${shelfId}/items`, {
       method: "POST",
-      body: JSON.stringify({ subjectType: "book", subjectId: bookId }),
+      body: JSON.stringify({ subjectType, subjectId: bookId }),
     });
     setOpen(false);
     onAdded?.();
@@ -86,7 +90,7 @@ export function AddToShelfMenu({
       method: "POST",
       body: JSON.stringify({
         name: newName.trim(),
-        scope: "books",
+        scope,
         visibility: "private",
       }),
     });

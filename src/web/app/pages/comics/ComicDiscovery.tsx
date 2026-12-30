@@ -3,9 +3,12 @@ import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Candidate, Catalogue, Chapter } from "@shared/comic-discovery";
-import type { ComicDetail } from "@shared/comics";
+import type { ComicDetail, ComicSeriesListResponse } from "@shared/comics";
 import { PERMISSIONS } from "@shared/permissions";
 import { Button, Input, Select } from "../../../components/primitives";
+import { EmptyState } from "../../../components/states";
+import { Badge } from "../../../components/ui";
+import { WorkDetailSection } from "../../../components/work-detail/WorkDetailSection";
 import { usePermission } from "../../auth-context";
 import { api } from "../../api";
 import styles from "./comics.module.css";
@@ -89,6 +92,12 @@ export function ComicDiscovery({ comic }: { comic?: ComicDetail }) {
   const saved = useQuery({
     queryKey: ["account", "comics", "wishes"],
     queryFn: () => api<{ data: Candidate[] }>(root),
+    enabled: !comic,
+  });
+  const librarySeries = useQuery({
+    queryKey: ["account", "comics", "discover-series"],
+    queryFn: ({ signal }) =>
+      api<ComicSeriesListResponse>("/comics/series?limit=6", { signal }),
     enabled: !comic,
   });
   const change = useMutation({
@@ -230,7 +239,30 @@ export function ComicDiscovery({ comic }: { comic?: ComicDetail }) {
   );
   return (
     <section className={styles.page}>
-      {!comic && <h1>{t("discover")}</h1>}
+      {!comic && (
+        <header className={styles.header}>
+          <div>
+            <h1>{t("discover")}</h1>
+            <p>
+              {t("discoverSubtitle", {
+                defaultValue:
+                  "Search MangaDex, AniList, Metron, or preview creator RSS/Atom feeds to track external series and releases.",
+              })}
+            </p>
+          </div>
+          <div className={styles.discovery}>
+            <Link
+              className={styles.actionLink}
+              to="/comics/series?following=true"
+            >
+              {t("following")}
+            </Link>
+            <Link className={styles.actionLink} to="/comics/series">
+              {t("series")}
+            </Link>
+          </div>
+        </header>
+      )}
       <form
         className={styles.discovery}
         onSubmit={(e) => {
@@ -446,9 +478,83 @@ export function ComicDiscovery({ comic }: { comic?: ComicDetail }) {
           )}
         </article>
       ))}
-      {!!saved.data?.data.length && (
-        <section>
-          <h2>{t("externalWishlist")}</h2>
+      {!comic && !results && selected !== "feed" && (
+        <WorkDetailSection label={t("externalWishlist")}>
+          {saved.data?.data.length ? (
+            <div className={styles.discoveryGrid}>
+              {saved.data.data.map((item) => (
+                <article
+                  key={item.provider + item.id}
+                  className={styles.discoveryResult}
+                >
+                  <div className={styles.discoveryCardHeader}>
+                    <h2>{item.title}</h2>
+                    <Badge>{item.provider}</Badge>
+                  </div>
+                  <p className={styles.meta}>
+                    <Credit item={item} />
+                    {item.series ? ` · ${item.series}` : ""}
+                    {item.year ? ` · ${item.year}` : ""}
+                  </p>
+                  <div className={styles.discovery}>
+                    <Button
+                      size="sm"
+                      variant="subtle"
+                      isDisabled={pending}
+                      onPress={() => change.mutate({ action: "remove", item })}
+                    >
+                      {t("removeFromWishlist")}
+                    </Button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              ns="comics"
+              titleKey="noWishlistTitle"
+              detailKey="noWishlistDetail"
+            />
+          )}
+        </WorkDetailSection>
+      )}
+      {!comic &&
+        !results &&
+        selected !== "feed" &&
+        (librarySeries.data?.data.length ?? 0) > 0 && (
+          <WorkDetailSection
+            label={t("librarySeriesHeading", {
+              defaultValue: "Series in your library",
+            })}
+          >
+            <div className={styles.seriesList}>
+              {librarySeries.data?.data.map((series) => (
+                <article className={styles.seriesRow} key={series.id}>
+                  <div className={styles.seriesInfo}>
+                    <h2>
+                      <Link to={`/comics/series/${series.slug}`}>
+                        {series.title}
+                      </Link>
+                    </h2>
+                    <p>
+                      {[
+                        series.publisher,
+                        series.startYear,
+                        series.status,
+                        t("comicCount", { count: series.visibleComicCount }),
+                      ]
+                        .filter((value) => value != null && value !== "")
+                        .join(" · ")}
+                    </p>
+                  </div>
+                  {series.isFollowing ? <Badge>{t("following")}</Badge> : null}
+                </article>
+              ))}
+            </div>
+          </WorkDetailSection>
+        )}
+      {!!saved.data?.data.length && (results || selected === "feed") && (
+        <WorkDetailSection label={t("externalWishlist")}>
           {saved.data.data.map((item) => (
             <p key={item.provider + item.id}>
               {item.title} <Credit item={item} />{" "}
@@ -460,7 +566,7 @@ export function ComicDiscovery({ comic }: { comic?: ComicDetail }) {
               </Button>
             </p>
           ))}
-        </section>
+        </WorkDetailSection>
       )}
     </section>
   );

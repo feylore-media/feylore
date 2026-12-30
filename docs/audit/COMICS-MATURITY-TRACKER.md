@@ -175,6 +175,16 @@ This reconciliation closes implementation gaps in the areas marked complete abov
   - Live external OPDS client apps (Panels, KOReader, Mihon, YACReader) and live Metron token / ComicVine `robots.txt` access remain externally unverified.
   - Power-loss / hardware-failure recovery and Windows-host 7-Zip `26.06+` installation remain outside the automated suite.
 
+## Shared UI Alignment (2026-12-30)
+
+- **Shared Components Reused & Extracted:**
+  - Rebuilt `src/web/app/pages/comics/ComicDetailPage.tsx` on the Books Work detail pattern using shared `WorkIdentity`, `WorkDetailTabNav`, `WorkDetailSection`, `work-detail.module.css`, `NavBackLink`, `OverflowMenu`, `Badge`, `Tag`, `StatusIndicator`, `BookCover`, `EmptyState`, and nested tab routes (`/comics/:ref/*` in `src/web/app/router.tsx`: `Overview`, `Files & Editions`, `Metadata`, `Journal`, `History`, `Rate & Review`).
+  - Generalized `src/web/components/books/AddToShelfMenu.tsx` (`subjectType?: "book" | "comic"`, `scope?: "books" | "comics"`) and `src/web/components/ratings/SubjectRatingControl.tsx` (`"comic"` in `subjectType` union alongside existing `"comics"` in `RATING_MODULE_IDS`).
+  - Upgraded `src/web/app/pages/comics/ComicDiscovery.tsx` with `WorkDetailSection`, `EmptyState`, `Badge`, Saved Discovery Wishlist cards, and Library Series quick links; added missing English UI strings in `src/web/locales/en/comics.json`.
+- **Verification:**
+  - Authenticated Playwright verification (`1280×800`, `768×1024`, `375×812`, light & night/dark themes) captured comparable Books Detail (`books-detail-desktop.png`) and Comic Detail tabs, Home, Library, Pull list, Discovery, Following, Story Arcs, Series, CBZ/PDF Reader, and restricted-access `404` checks with `0` console errors, `0` failed HTTP responses, `0` horizontal overflow failures, persisted rating (`2/5`) and favorite toggle, and `Page 3 of 12` CBZ reload restoration.
+  - `pnpm typecheck` (`0` errors), `pnpm lint` (`0` errors, 18 pre-existing warnings), `pnpm format:check`, `pnpm build`, `pnpm test:unit` (`117/117` files, `748/748` tests, `0` skipped), and scoped PostgreSQL integration regressions (`10/10` files, `95/95` tests across Books, EPUB, Comics, OPDS, Shelves, and User Ratings) all passed.
+
 ## Completion rule
 
 ### Collector and Linux validation continuation (2026-12-28)

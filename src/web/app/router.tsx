@@ -90,7 +90,9 @@ import { ComicSeriesDetailPage } from "./pages/comics/ComicSeriesDetailPage";
 import { ComicCreatePage } from "./pages/comics/ComicCreatePage";
 import { ComicsStoryArcsPage } from "./pages/comics/ComicsStoryArcsPage";
 const ComicReaderPage = lazy(() =>
-  import("./pages/comics/ComicReaderPage").then((module) => ({ default: module.ComicReaderPage })),
+  import("./pages/comics/ComicReaderPage").then((module) => ({
+    default: module.ComicReaderPage,
+  })),
 );
 import { BooksHomePage } from "./pages/books/BooksHomePage";
 import { BooksBrowsePage } from "./pages/books/BooksBrowsePage";
@@ -375,7 +377,7 @@ function Bootstrap() {
           <Route path="story-arcs" element={<ComicsStoryArcsPage />} />
           <Route path="story-arcs/:ref" element={<ComicsStoryArcsPage />} />
           <Route path="new" element={<ComicCreatePage />} />
-          <Route path=":ref" element={<ComicDetailPage />} />
+          <Route path=":ref/*" element={<ComicDetailPage />} />
         </Route>
         <Route
           path="books"
@@ -608,10 +610,7 @@ function Bootstrap() {
             path="following"
             element={<ChannelsBrowsePage scope="following" />}
           />
-          <Route
-            path="mine"
-            element={<ChannelsBrowsePage scope="mine" />}
-          />
+          <Route path="mine" element={<ChannelsBrowsePage scope="mine" />} />
           <Route path=":slug" element={<ChannelDestinationPage />} />
           <Route path=":slug/edit" element={<ChannelStudioPage />} />
         </Route>

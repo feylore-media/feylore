@@ -21,6 +21,7 @@ interface SubjectRatingControlProps {
     | "show"
     | "tv_episode"
     | "book"
+    | "comic"
     | "audiobook"
     | "album"
     | "track"
@@ -78,7 +79,8 @@ export function SubjectRatingControl({
         const defaultTpl =
           tpls.find(
             (t) =>
-              t.id === (override?.templateId ?? prefsRes.data.defaultTemplateId),
+              t.id ===
+              (override?.templateId ?? prefsRes.data.defaultTemplateId),
           ) ??
           tpls.find((t) => t.isDefault) ??
           tpls[0];
