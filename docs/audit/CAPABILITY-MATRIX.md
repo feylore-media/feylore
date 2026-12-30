@@ -6,12 +6,22 @@ This matrix tracks implementation and acceptance evidence across the Feylore mod
 
 1–6. Core Platform, Comics, Music, Podcasts, Movies, Television (completed / prior cycles)
 7. **TTRPG** — Deferred as an independent media domain (future support retained through Books publication metadata, specialized metadata parsers, System-associated Shelves, Campaign Clubs, and eventual Esiana integration; no destructive removal or schema drops).
-8. **Books** — Active joint maturity & acceptance cycle ([BOOKS-MATURITY-TRACKER.md](BOOKS-MATURITY-TRACKER.md))
-9. **Audiobooks** — Active joint maturity & acceptance cycle ([AUDIOBOOKS-MATURITY-TRACKER.md](AUDIOBOOKS-MATURITY-TRACKER.md))
+8. **Books** — Verified & Accepted for implemented V1 scope ([BOOKS-MATURITY-TRACKER.md](BOOKS-MATURITY-TRACKER.md))
+9. **Audiobooks** — Verified for core playback, progress, relationships & 500-track scale; server-side M4B transcoding/export & physical-copy UI remain open ([AUDIOBOOKS-MATURITY-TRACKER.md](AUDIOBOOKS-MATURITY-TRACKER.md))
 10. **People**
 11. **Shelves**
 12. **Universes**
 13. **Clubs**
+
+## Joint Books & Audiobooks Capabilities (2026-12-30)
+
+| Capability | Status | Evidence |
+|---|---|---|
+| Books EPUB & PDF Reading + Scoped Production CSP | Verified & Accepted | `/read/*` scoped CSP + Workbox `navigateFallbackDenylist`; `PdfJsAdapter` wired in `BookReaderPage`; `tests/reader-security-policy.test.ts` (2/2); production Edge EPUB (`1057 ms`) & PDF (`1040 ms`) with `0` console/CSP errors |
+| Shared Reading & Listening Progress | Verified & Accepted | `tests/reading-progress-acceptance.test.ts` (1/1) + 21 existing progress tests; Readium locators, Storyteller URI fragments, backward vs. stale concurrency, representation switching, rereads, activity dedupe, user isolation |
+| Cross-Domain Related Media (5 Domains) | Verified & Accepted | `book`, `audiobook`, `comic`, `movie`, `tv` endpoints, `audio_narration_of`/`abridgment_of`/`novelization_of` predicates, bounded common-source discovery, strict permission/membership filtering, shared `RelatedMediaSection` UI; `tests/cross-domain-relationships.test.ts` (1/1) + `tests/audiobooks-relationships.test.ts` (2/2) |
+| Audiobooks Playback & 500-Track / 2,000-Marker Scale | Verified | `tests/audiobooks-acceptance.test.ts` (2/2), 38 web playback unit tests, 35 integration tests; production browser playback (`532 ms`), `0` overflows |
+| Audiobooks Server-Side M4B Export & Physical-Copy UI | Open / Deferred | Metadata overrides, device-local chapter edits & original-file downloads are verified; server-side M4B packaging/write-back & physical-copy UI parity remain open |
 
 ## Comics Maturity Capabilities
 

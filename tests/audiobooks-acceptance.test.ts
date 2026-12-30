@@ -169,7 +169,6 @@ describe("Audiobooks acceptance & 500-track / 2000-marker workload", () => {
       domainModule: "audiobooks",
     });
     await db.insert(schema.representationFiles).values({
-      id: generateId(),
       representationId: repId,
       fileId,
       role: "content",
@@ -278,7 +277,6 @@ describe("Audiobooks acceptance & 500-track / 2000-marker workload", () => {
         mediaType: "audio/mpeg",
       });
       repFileRows.push({
-        id: generateId(),
         representationId: repId,
         fileId: fid,
         role: "content",

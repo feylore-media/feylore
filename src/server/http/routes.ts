@@ -59,7 +59,6 @@ import {
   bookmarkCreateSchema,
   annotationCreateSchema,
   annotationUpdateSchema,
-  relationshipCreateSchema,
   bookImportSchema,
   physicalHoldingCreateSchema,
   physicalHoldingIdentifySchema,
@@ -84,7 +83,6 @@ import {
   setSeriesSchema as setAudiobookSeriesSchema,
   ratingUpdateSchema as audiobookRatingUpdateSchema,
   favoriteUpdateSchema as audiobookFavoriteUpdateSchema,
-  relationshipCreateSchema as audiobookRelationshipCreateSchema,
   audiobookImportSchema,
 } from "../../shared/audiobooks.js";
 import {
