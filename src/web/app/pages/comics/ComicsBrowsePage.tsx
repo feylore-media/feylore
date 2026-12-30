@@ -19,10 +19,207 @@ import { ComicPullList } from "./ComicPullList";
 
 export function ComicsBrowsePage({ home = false }: { home?: boolean }) {
   const [params] = useSearchParams();
-  return params.get("view") === "pull-list" ? (
-    <ComicPullList />
-  ) : (
-    <ComicsCatalog home={home} />
+  if (params.get("view") === "pull-list") {
+    return <ComicPullList />;
+  }
+  if (home && params.get("view") !== "continue") {
+    return <ComicsHomeView />;
+  }
+  return <ComicsCatalog home={home} />;
+}
+
+function ComicsHomeView() {
+  const canStream = usePermission(PERMISSIONS.FILES_STREAM);
+  const canAddMedia = usePermission(PERMISSIONS.INGEST_WRITE);
+  const { t } = useTranslation("comics");
+
+  const continueQuery = useQuery({
+    queryKey: [...queryKeys.comics.list("", 1, "all"), "continue", "home"],
+    queryFn: ({ signal }) =>
+      api<{ data: ComicListItem[] }>("/comics?view=continue&limit=6", {
+        signal,
+      }),
+  });
+  const recentQuery = useQuery({
+    queryKey: [...queryKeys.comics.list("", 1, "all"), "recent", "home"],
+    queryFn: ({ signal }) =>
+      api<{ data: ComicListItem[] }>("/comics?view=recent&limit=12", {
+        signal,
+      }),
+  });
+  const seriesQuery = useQuery({
+    queryKey: [...queryKeys.comics.series("", false, 1), "home"],
+    queryFn: ({ signal }) =>
+      api<{
+        data: Array<{
+          id: string;
+          slug: string;
+          title: string;
+          coverFileId: string | null;
+          publisher: string | null;
+          visibleComicCount: number;
+          isFollowing: boolean;
+        }>;
+      }>("/comics/series?limit=6", { signal }),
+  });
+
+  if (
+    continueQuery.isPending ||
+    recentQuery.isPending ||
+    seriesQuery.isPending
+  ) {
+    return <LoadingState />;
+  }
+  if (continueQuery.isError || recentQuery.isError || seriesQuery.isError) {
+    return (
+      <ErrorState
+        onRetry={() => {
+          void continueQuery.refetch();
+          void recentQuery.refetch();
+          void seriesQuery.refetch();
+        }}
+      />
+    );
+  }
+
+  const continuing = continueQuery.data.data;
+  const recent = recentQuery.data.data;
+  const series = seriesQuery.data.data;
+
+  return (
+    <section className={styles.page}>
+      <header className={styles.header}>
+        <div>
+          <h1>{t("yourComics")}</h1>
+          <p>{t("title")}</p>
+        </div>
+        <div className={styles.createActions}>
+          <Link className={styles.createLink} to="/comics/library">
+            {t("openLibrary")}
+          </Link>
+          <Link
+            className={styles.createLink}
+            to="/comics/library?view=pull-list"
+          >
+            {t("pullList")}
+          </Link>
+          {canAddMedia ? (
+            <Link className={styles.createLink} to="/comics/new">
+              {t("addComic")}
+            </Link>
+          ) : null}
+        </div>
+      </header>
+
+      <section aria-labelledby="comics-home-continue">
+        <h2 id="comics-home-continue" className={styles.sectionHeading}>
+          {t("continueReading")}
+        </h2>
+        {continuing.length ? (
+          <div className={styles.grid}>
+            {continuing.map((comic) => (
+              <Link
+                className={styles.card}
+                key={comic.id}
+                to={`/read/comic/${comic.slug}`}
+              >
+                <BookCover
+                  coverUrl={
+                    canStream && comic.correctedCoverId
+                      ? `/api/v1/comics/${comic.id}/representations/${comic.correctedCoverId}/cover`
+                      : undefined
+                  }
+                  coverFileId={comic.coverFileId}
+                  title={comic.title}
+                />
+                <span className={styles.cardTitle}>{comic.title}</span>
+                {comic.series ? (
+                  <span className={styles.cardMeta}>
+                    {comic.series.title}
+                    {comic.issueNumberText
+                      ? ` · #${comic.issueNumberText}`
+                      : ""}
+                  </span>
+                ) : null}
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p className={styles.cardMeta}>{t("noInProgress")}</p>
+        )}
+      </section>
+
+      {series.length > 0 && (
+        <section aria-labelledby="comics-home-series">
+          <h2 id="comics-home-series" className={styles.sectionHeading}>
+            {t("activeSeries")}
+          </h2>
+          <div className={styles.grid}>
+            {series.map((s) => (
+              <Link
+                className={styles.card}
+                key={s.id}
+                to={`/comics/series/${s.slug}`}
+              >
+                <BookCover coverFileId={s.coverFileId} title={s.title} />
+                <span className={styles.cardTitle}>{s.title}</span>
+                <span className={styles.cardMeta}>
+                  {[
+                    s.publisher,
+                    t("comicCount", { count: s.visibleComicCount }),
+                    s.isFollowing ? t("following") : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section aria-labelledby="comics-home-recent">
+        <h2 id="comics-home-recent" className={styles.sectionHeading}>
+          {t("recentlyAdded")}
+        </h2>
+        {recent.length ? (
+          <div className={styles.grid}>
+            {recent.map((comic) => (
+              <Link
+                className={styles.card}
+                key={comic.id}
+                to={`/comics/${comic.slug}`}
+              >
+                <BookCover
+                  coverUrl={
+                    canStream && comic.correctedCoverId
+                      ? `/api/v1/comics/${comic.id}/representations/${comic.correctedCoverId}/cover`
+                      : undefined
+                  }
+                  coverFileId={comic.coverFileId}
+                  title={comic.title}
+                />
+                <span className={styles.cardTitle}>{comic.title}</span>
+                {comic.series ? (
+                  <span className={styles.cardMeta}>
+                    {comic.series.title}
+                    {comic.issueNumberText
+                      ? ` · #${comic.issueNumberText}`
+                      : ""}
+                  </span>
+                ) : null}
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <EmptyState
+            ns="comics"
+            titleKey="noComics"
+            detailKey="noComicsDetail"
+          />
+        )}
+      </section>
+    </section>
   );
 }
 

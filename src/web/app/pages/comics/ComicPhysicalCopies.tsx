@@ -40,6 +40,7 @@ export function ComicPhysicalCopies({ comicRef }: { comicRef: string }) {
       ),
   });
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [showForm, setShowForm] = useState(false);
   const [location, setLocation] = useState("");
   const [condition, setCondition] = useState("");
   const [signed, setSigned] = useState(false);
@@ -66,6 +67,7 @@ export function ComicPhysicalCopies({ comicRef }: { comicRef: string }) {
   });
   const reset = () => {
     setEditingId(null);
+    setShowForm(false);
     setManifestationId("");
     setLocation("");
     setCondition("");
@@ -170,7 +172,21 @@ export function ComicPhysicalCopies({ comicRef }: { comicRef: string }) {
       returnCopy.isError ? (
         <ErrorState message={t("physicalCopiesError")} />
       ) : null}
-      {canManage ? (
+      {canManage && !showForm ? (
+        <div>
+          <Button
+            type="button"
+            variant="subtle"
+            onPress={() => {
+              reset();
+              setShowForm(true);
+            }}
+          >
+            {t("addPhysicalCopy")}
+          </Button>
+        </div>
+      ) : null}
+      {canManage && showForm ? (
         <form
           className={styles.copyForm}
           onSubmit={(event) => {
@@ -328,6 +344,9 @@ export function ComicPhysicalCopies({ comicRef }: { comicRef: string }) {
             <Button type="submit" isDisabled={save.isPending}>
               {t(editingId ? "savePhysicalCopy" : "addPhysicalCopy")}
             </Button>
+            <Button type="button" variant="subtle" onPress={reset}>
+              {t("cancel")}
+            </Button>
             {editingId ? (
               <Button type="button" variant="subtle" onPress={reset}>
                 {t("cancel")}
@@ -376,6 +395,7 @@ export function ComicPhysicalCopies({ comicRef }: { comicRef: string }) {
                 variant="subtle"
                 onPress={() => {
                   setEditingId(copy.id);
+                  setShowForm(true);
                   setFormat(copy.format ?? "");
                   setLocation(copy.location ?? "");
                   setManifestationId(copy.manifestationId ?? "");

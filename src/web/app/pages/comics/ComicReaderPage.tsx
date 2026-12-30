@@ -155,6 +155,7 @@ function ComicReaderContent({
       <ReaderErrorState
         code={state.error}
         message={state.errorMessage}
+        isComic
         onBack={() => navigate(`/comics/${comic.slug}`)}
       />
     );

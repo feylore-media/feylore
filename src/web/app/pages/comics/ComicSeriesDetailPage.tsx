@@ -139,38 +139,83 @@ export function ComicSeriesDetailPage() {
           {t(series.isFollowing ? "unfollow" : "follow")}
         </Button>
       </header>
-      <SeriesFeeds key={series.id} seriesId={series.id} />
-      <h2 className={styles.sectionHeading}>{t("issues")}</h2>
+      <h2 className={styles.sectionHeading}>{t("issuesAndChapters")}</h2>
       {followMutation.isError ? (
         <ErrorState message={t("followError")} />
       ) : null}
       {comics.length ? (
         <>
-          <div className={styles.grid}>
-            {comics.map((comic) => (
-              <Link
-                className={styles.card}
-                key={comic.id}
-                to={`/comics/${comic.slug}`}
-              >
-                <BookCover
-                  coverUrl={
-                    canStream && comic.correctedCoverId
-                      ? `/api/v1/comics/${comic.id}/representations/${comic.correctedCoverId}/cover`
-                      : undefined
-                  }
-                  coverFileId={comic.coverFileId}
-                  title={comic.title}
-                />
-                <span className={styles.cardTitle}>{comic.title}</span>
-                {comic.issueNumberText ? (
-                  <span className={styles.cardMeta}>
-                    #{comic.issueNumberText}
-                  </span>
-                ) : null}
-              </Link>
-            ))}
-          </div>
+          {(() => {
+            const isCollection = (c: (typeof comics)[number]) =>
+              ["trade_paperback", "hardcover", "omnibus"].includes(
+                c.publicationKind,
+              );
+            const issues = comics.filter((c) => !isCollection(c));
+            const collections = comics.filter(isCollection);
+            return (
+              <>
+                <div className={styles.grid}>
+                  {(issues.length ? issues : comics).map((comic) => (
+                    <Link
+                      className={styles.card}
+                      key={comic.id}
+                      to={`/comics/${comic.slug}`}
+                    >
+                      <BookCover
+                        coverUrl={
+                          canStream && comic.correctedCoverId
+                            ? `/api/v1/comics/${comic.id}/representations/${comic.correctedCoverId}/cover`
+                            : undefined
+                        }
+                        coverFileId={comic.coverFileId}
+                        title={comic.title}
+                      />
+                      <span className={styles.cardTitle}>{comic.title}</span>
+                      {comic.issueNumberText ? (
+                        <span className={styles.cardMeta}>
+                          #{comic.issueNumberText}
+                        </span>
+                      ) : null}
+                    </Link>
+                  ))}
+                </div>
+                {collections.length > 0 && issues.length > 0 && (
+                  <>
+                    <h2 className={styles.sectionHeading}>
+                      {t("collectedEditions")}
+                    </h2>
+                    <div className={styles.grid}>
+                      {collections.map((comic) => (
+                        <Link
+                          className={styles.card}
+                          key={comic.id}
+                          to={`/comics/${comic.slug}`}
+                        >
+                          <BookCover
+                            coverUrl={
+                              canStream && comic.correctedCoverId
+                                ? `/api/v1/comics/${comic.id}/representations/${comic.correctedCoverId}/cover`
+                                : undefined
+                            }
+                            coverFileId={comic.coverFileId}
+                            title={comic.title}
+                          />
+                          <span className={styles.cardTitle}>
+                            {comic.title}
+                          </span>
+                          {comic.issueNumberText ? (
+                            <span className={styles.cardMeta}>
+                              Vol. {comic.issueNumberText}
+                            </span>
+                          ) : null}
+                        </Link>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </>
+            );
+          })()}
           <Pagination
             page={pageInfo.page}
             totalPages={pageInfo.totalPages}
@@ -267,6 +312,10 @@ export function ComicSeriesDetailPage() {
           <p>{t("noInferredGaps")}</p>
         )}
       </section>
+      <details className={styles.physicalSection}>
+        <summary>{t("manageReleaseFeeds")}</summary>
+        <SeriesFeeds key={series.id} seriesId={series.id} />
+      </details>
     </section>
   );
 }

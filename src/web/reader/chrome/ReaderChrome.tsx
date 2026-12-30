@@ -158,6 +158,7 @@ export function ReaderChrome(props: ReaderChromeProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [fullscreenError, setFullscreenError] = useState(false);
+  const [showMoreControls, setShowMoreControls] = useState(false);
   useEffect(() => {
     const update = () => setFullscreen(document.fullscreenElement != null);
     document.addEventListener("fullscreenchange", update);
@@ -246,7 +247,7 @@ export function ReaderChrome(props: ReaderChromeProps) {
             <strong className={styles.readerTitle} title={props.bookTitle}>
               {props.bookTitle}
             </strong>
-            {chapter && (
+            {chapter && !props.progressLabel.startsWith(chapter) && (
               <span className={styles.readerChapter} title={chapter}>
                 {chapter}
               </span>
@@ -310,159 +311,176 @@ export function ReaderChrome(props: ReaderChromeProps) {
                 <Icon icon={UiSettingsIcon} aria-hidden />
               </Button>
             </Tooltip>
-            <Tooltip
-              content={fullscreen ? t("exitFullscreen") : t("fullscreen")}
+            <Button
+              type="button"
+              className={styles.mobileMoreToggle}
+              aria-label="More reader tools"
+              aria-expanded={showMoreControls}
+              onPress={() => setShowMoreControls((v) => !v)}
             >
-              <Button
-                type="button"
-                aria-label={fullscreen ? t("exitFullscreen") : t("fullscreen")}
-                onPress={() => {
-                  setFullscreenError(false);
-                  const shell = document.querySelector<HTMLElement>(
-                    "[data-reader-shell]",
-                  );
-                  const action = document.fullscreenElement
-                    ? document.exitFullscreen()
-                    : shell?.requestFullscreen();
-                  if (!action) {
-                    setFullscreenError(true);
-                    return;
-                  }
-                  void action.catch(() => setFullscreenError(true));
-                }}
-              >
-                {fullscreen ? t("exitFullscreen") : t("fullscreen")}
-              </Button>
-            </Tooltip>
-            {fullscreenError ? (
-              <span role="status">{t("fullscreenUnavailable")}</span>
-            ) : null}
-            <Tooltip
-              content={props.isBookmarked ? t("bookmarked") : t("bookmark")}
+              •••
+            </Button>
+            <div
+              className={`${styles.secondaryControls} ${showMoreControls ? styles.secondaryControlsOpen : ""}`}
             >
-              <Button
-                type="button"
-                aria-label={
-                  props.isBookmarked ? t("bookmarked") : t("bookmark")
-                }
-                aria-pressed={props.isBookmarked}
-                onPress={() => {
-                  if (props.isBookmarked && bookmarkAtLocation) {
-                    props.onRemoveBookmark(bookmarkAtLocation.id);
-                  } else {
-                    props.onAddBookmark();
-                  }
-                }}
+              <Tooltip
+                content={fullscreen ? t("exitFullscreen") : t("fullscreen")}
               >
-                <Icon icon={UiBookmarkIcon} aria-hidden />
-              </Button>
-            </Tooltip>
-            <Tooltip content={t("bookmarks")}>
-              <Button
-                type="button"
-                aria-label={t("bookmarks")}
-                aria-pressed={props.activePanel === "bookmarks"}
-                onPress={() => {
-                  props.onSetPanel(
-                    props.activePanel === "bookmarks" ? null : "bookmarks",
-                  );
-                }}
-              >
-                <Icon icon={UiListViewIcon} aria-hidden />
-              </Button>
-            </Tooltip>
-            {props.fixedPageControls && (
-              <Tooltip content={t("addNote")}>
                 <Button
                   type="button"
-                  aria-label={t("addNote")}
-                  onPress={props.onAddNote}
+                  aria-label={
+                    fullscreen ? t("exitFullscreen") : t("fullscreen")
+                  }
+                  onPress={() => {
+                    setFullscreenError(false);
+                    const shell = document.querySelector<HTMLElement>(
+                      "[data-reader-shell]",
+                    );
+                    const action = document.fullscreenElement
+                      ? document.exitFullscreen()
+                      : shell?.requestFullscreen();
+                    if (!action) {
+                      setFullscreenError(true);
+                      return;
+                    }
+                    void action.catch(() => setFullscreenError(true));
+                  }}
+                >
+                  {fullscreen ? t("exitFullscreen") : t("fullscreen")}
+                </Button>
+              </Tooltip>
+              {fullscreenError ? (
+                <span role="status">{t("fullscreenUnavailable")}</span>
+              ) : null}
+              <Tooltip
+                content={props.isBookmarked ? t("bookmarked") : t("bookmark")}
+              >
+                <Button
+                  type="button"
+                  aria-label={
+                    props.isBookmarked ? t("bookmarked") : t("bookmark")
+                  }
+                  aria-pressed={props.isBookmarked}
+                  onPress={() => {
+                    if (props.isBookmarked && bookmarkAtLocation) {
+                      props.onRemoveBookmark(bookmarkAtLocation.id);
+                    } else {
+                      props.onAddBookmark();
+                    }
+                  }}
+                >
+                  <Icon icon={UiBookmarkIcon} aria-hidden />
+                </Button>
+              </Tooltip>
+              <Tooltip content={t("bookmarks")}>
+                <Button
+                  type="button"
+                  aria-label={t("bookmarks")}
+                  aria-pressed={props.activePanel === "bookmarks"}
+                  onPress={() => {
+                    props.onSetPanel(
+                      props.activePanel === "bookmarks" ? null : "bookmarks",
+                    );
+                  }}
+                >
+                  <Icon icon={UiListViewIcon} aria-hidden />
+                </Button>
+              </Tooltip>
+              {props.fixedPageControls && (
+                <Tooltip content={t("addNote")}>
+                  <Button
+                    type="button"
+                    aria-label={t("addNote")}
+                    onPress={props.onAddNote}
+                  >
+                    <Icon icon={UiNotesIcon} aria-hidden />
+                  </Button>
+                </Tooltip>
+              )}
+              <Tooltip content={t("annotations")}>
+                <Button
+                  type="button"
+                  aria-label={t("annotations")}
+                  aria-pressed={props.activePanel === "annotations"}
+                  onPress={() => {
+                    props.onSetPanel(
+                      props.activePanel === "annotations"
+                        ? null
+                        : "annotations",
+                    );
+                  }}
                 >
                   <Icon icon={UiNotesIcon} aria-hidden />
                 </Button>
               </Tooltip>
-            )}
-            <Tooltip content={t("annotations")}>
-              <Button
-                type="button"
-                aria-label={t("annotations")}
-                aria-pressed={props.activePanel === "annotations"}
-                onPress={() => {
-                  props.onSetPanel(
-                    props.activePanel === "annotations" ? null : "annotations",
-                  );
-                }}
-              >
-                <Icon icon={UiNotesIcon} aria-hidden />
-              </Button>
-            </Tooltip>
-            {props.capabilities?.hasMediaOverlays ? (
-              <>
+              {props.capabilities?.hasMediaOverlays ? (
+                <>
+                  <Button
+                    type="button"
+                    aria-label={
+                      props.overlayPlayback === "playing"
+                        ? t("pauseReadAlong")
+                        : t("playReadAlong")
+                    }
+                    title={
+                      props.overlayPlayback === "playing"
+                        ? t("pauseReadAlong")
+                        : t("playReadAlong")
+                    }
+                    onPress={() => {
+                      if (props.overlayPlayback === "playing") {
+                        props.onPauseOverlay();
+                      } else {
+                        props.onPlayOverlay();
+                      }
+                    }}
+                  >
+                    <Icon
+                      icon={
+                        props.overlayPlayback === "playing"
+                          ? UiPauseIcon
+                          : UiPlayIcon
+                      }
+                      aria-hidden
+                    />
+                  </Button>
+                  <Button
+                    type="button"
+                    onPress={() => {
+                      props.onOverlayPrevious();
+                    }}
+                    aria-label={t("previousSegment")}
+                  >
+                    <Icon icon={UiPreviousIcon} aria-hidden />
+                  </Button>
+                  <Button
+                    type="button"
+                    onPress={() => {
+                      props.onOverlayNext();
+                    }}
+                    aria-label={t("nextSegment")}
+                  >
+                    <Icon icon={UiNextIcon} aria-hidden />
+                  </Button>
+                </>
+              ) : (
                 <Button
                   type="button"
                   aria-label={
-                    props.overlayPlayback === "playing"
-                      ? t("pauseReadAlong")
-                      : t("playReadAlong")
+                    props.ttsEnabled ? t("stopReadAloud") : t("readAloud")
                   }
-                  title={
-                    props.overlayPlayback === "playing"
-                      ? t("pauseReadAlong")
-                      : t("playReadAlong")
-                  }
+                  title={props.ttsEnabled ? t("stopReadAloud") : t("readAloud")}
                   onPress={() => {
-                    if (props.overlayPlayback === "playing") {
-                      props.onPauseOverlay();
-                    } else {
-                      props.onPlayOverlay();
-                    }
+                    props.onToggleTts();
                   }}
                 >
                   <Icon
-                    icon={
-                      props.overlayPlayback === "playing"
-                        ? UiPauseIcon
-                        : UiPlayIcon
-                    }
+                    icon={props.ttsEnabled ? UiPauseIcon : UiPlayIcon}
                     aria-hidden
                   />
                 </Button>
-                <Button
-                  type="button"
-                  onPress={() => {
-                    props.onOverlayPrevious();
-                  }}
-                  aria-label={t("previousSegment")}
-                >
-                  <Icon icon={UiPreviousIcon} aria-hidden />
-                </Button>
-                <Button
-                  type="button"
-                  onPress={() => {
-                    props.onOverlayNext();
-                  }}
-                  aria-label={t("nextSegment")}
-                >
-                  <Icon icon={UiNextIcon} aria-hidden />
-                </Button>
-              </>
-            ) : (
-              <Button
-                type="button"
-                aria-label={
-                  props.ttsEnabled ? t("stopReadAloud") : t("readAloud")
-                }
-                title={props.ttsEnabled ? t("stopReadAloud") : t("readAloud")}
-                onPress={() => {
-                  props.onToggleTts();
-                }}
-              >
-                <Icon
-                  icon={props.ttsEnabled ? UiPauseIcon : UiPlayIcon}
-                  aria-hidden
-                />
-              </Button>
-            )}
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -994,10 +1012,12 @@ export function ReaderChrome(props: ReaderChromeProps) {
 export function ReaderErrorState({
   code,
   message,
+  isComic,
   onBack,
 }: {
   code: string;
   message?: string | null;
+  isComic?: boolean;
   onBack: () => void;
 }) {
   const { t } = useTranslation("books");
@@ -1005,7 +1025,9 @@ export function ReaderErrorState({
     loading: t("readerLoading"),
     publication_unavailable: t("readerUnavailable"),
     unsupported_format: t("readerUnsupportedFormat"),
-    malformed_epub: t("readerMalformedEpub"),
+    malformed_epub: isComic
+      ? "This comic could not be opened."
+      : t("readerMalformedEpub"),
     resource_failure: t("readerResourceFailure"),
     preferences_failure: t("readerPreferencesFailure"),
     bookmarks_failure: t("readerBookmarksFailure"),
@@ -1016,7 +1038,11 @@ export function ReaderErrorState({
   return (
     <div className={styles.readerError}>
       <p role="alert">{message ?? labels[code] ?? t("readerUnavailable")}</p>
-      <p>{t("readerRecoveryHint")}</p>
+      <p>
+        {isComic
+          ? "Return to the comic to check its available representations, or retry opening it."
+          : t("readerRecoveryHint")}
+      </p>
       <Button type="button" onClick={() => window.location.reload()}>
         {t("readerRetry")}
       </Button>

@@ -63,7 +63,7 @@ export type ComicCreateInput = z.infer<typeof comicCreateSchema>;
 
 export const comicListQuerySchema = z.object({
   q: z.string().trim().max(200).optional(),
-  view: z.enum(["continue"]).optional(),
+  view: z.enum(["continue", "recent"]).optional(),
   seriesId: z.string().uuid().optional(),
   storyArcId: z.string().uuid().optional(),
   publicationKind: z

@@ -274,6 +274,16 @@
   "noStoryArcsDetail": "Story arcs appear when a local comic identifies an arc or you add one.",
   "backToStoryArcs": "Back to story arcs",
   "backToComic": "Back to comic",
+  "publisher": "Publisher",
+  "physicalFormat": "Physical format",
+  "addPhysicalCopy": "Add physical copy",
+  "manageReleaseFeeds": "Manage release feeds",
+  "collectedEditions": "Collected editions",
+  "activeSeries": "Active series",
+  "recentlyAdded": "Recently added",
+  "openLibrary": "Browse full library",
+  "issuesAndChapters": "Issues & chapters",
+  "noInProgress": "No comics in progress yet",
   "noStoryArcIssues": "No issues in this story arc",
   "noStoryArcIssuesDetail": "Arc issues appear here when they are in your library."
 }

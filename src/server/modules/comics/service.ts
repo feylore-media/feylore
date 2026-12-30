@@ -1093,20 +1093,22 @@ export class ComicsService {
       )
       .where(eq(schema.comicMissingIssues.seriesId, series.id))
       .orderBy(asc(schema.comicMissingIssues.issueSortKey));
-    return rows.map(({ missing, comic, hasAccess, hasDigital, hasPhysical }) => ({
-      id: missing.id,
-      seriesId: missing.seriesId,
-      issueNumberText: missing.issueNumberText,
-      publicationKind: missing.publicationKind,
-      releaseDate: missing.releaseDate,
-      source: missing.source,
-      createdAt: missing.createdAt.toISOString(),
-      comic:
-        comic && (hasAccess || hasPhysical)
-          ? { id: comic.id, slug: comic.slug, title: comic.title }
-          : null,
-      ownershipGap: comic ? !hasDigital && !hasPhysical : null,
-    }));
+    return rows.map(
+      ({ missing, comic, hasAccess, hasDigital, hasPhysical }) => ({
+        id: missing.id,
+        seriesId: missing.seriesId,
+        issueNumberText: missing.issueNumberText,
+        publicationKind: missing.publicationKind,
+        releaseDate: missing.releaseDate,
+        source: missing.source,
+        createdAt: missing.createdAt.toISOString(),
+        comic:
+          comic && (hasAccess || hasPhysical)
+            ? { id: comic.id, slug: comic.slug, title: comic.title }
+            : null,
+        ownershipGap: comic ? !hasDigital && !hasPhysical : null,
+      }),
+    );
   }
 
   async listInferredGapsForUser(
@@ -1469,9 +1471,11 @@ export class ComicsService {
         case "order":
           return asc(orderPosition);
         case "run":
-          return asc(schema.comics.issueSortKey);
+          return asc(sql`coalesce(${schema.comics.issueSortKey}, '9|')`);
         default:
-          return asc(schema.comics.sortTitle);
+          return query.seriesId
+            ? asc(sql`coalesce(${schema.comics.issueSortKey}, '9|')`)
+            : asc(schema.comics.sortTitle);
       }
     })();
     const filters = [
@@ -1558,7 +1562,17 @@ export class ComicsService {
           eq(schema.comicSeries.id, schema.comics.seriesId),
         )
         .where(where)
-        .orderBy(sorting, asc(schema.comics.id))
+        .orderBy(
+          ...(scope === "run" || (!scope && query.seriesId)
+            ? [
+                asc(
+                  sql`coalesce(${schema.comics.manualOrderIndex}, 2147483647)`,
+                ),
+              ]
+            : []),
+          sorting,
+          asc(schema.comics.id),
+        )
         .limit(query.limit)
         .offset((query.page - 1) * query.limit),
     ]);

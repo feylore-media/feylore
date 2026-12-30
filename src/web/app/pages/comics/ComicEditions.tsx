@@ -14,6 +14,7 @@ export function ComicEditions({ comicRef }: { comicRef: string }) {
   const write = usePermission(PERMISSIONS.COMICS_WRITE);
   const client = useQueryClient();
   const [id, setId] = useState<string | null>(null);
+  const [showForm, setShowForm] = useState(false);
   const [label, setLabel] = useState("");
   const [statement, setStatement] = useState("");
   const [publisher, setPublisher] = useState("");
@@ -29,6 +30,7 @@ export function ComicEditions({ comicRef }: { comicRef: string }) {
   });
   const reset = () => {
     setId(null);
+    setShowForm(false);
     setLabel("");
     setStatement("");
     setPublisher("");
@@ -77,6 +79,7 @@ export function ComicEditions({ comicRef }: { comicRef: string }) {
               variant="subtle"
               onPress={() => {
                 setId(edition.id);
+                setShowForm(true);
                 setLabel(edition.label ?? "");
                 setStatement(
                   edition.bibliographic?.editionStatement.source === "explicit"
@@ -100,7 +103,21 @@ export function ComicEditions({ comicRef }: { comicRef: string }) {
           )}
         </article>
       ))}
-      {write && (
+      {write && !showForm && (
+        <div>
+          <Button
+            type="button"
+            variant="subtle"
+            onPress={() => {
+              reset();
+              setShowForm(true);
+            }}
+          >
+            {t("addEdition")}
+          </Button>
+        </div>
+      )}
+      {write && showForm && (
         <form
           className={styles.copyForm}
           onSubmit={(event) => {
@@ -144,11 +161,9 @@ export function ComicEditions({ comicRef }: { comicRef: string }) {
           <Button type="submit" isDisabled={save.isPending}>
             {t(id ? "saveEdition" : "addEdition")}
           </Button>
-          {id && (
-            <Button onPress={reset} variant="subtle">
-              {t("cancel")}
-            </Button>
-          )}
+          <Button onPress={reset} variant="subtle">
+            {t("cancel")}
+          </Button>
         </form>
       )}
     </section>
