@@ -1363,3 +1363,9 @@ This is the owning performance backlog for bounded media and shelf collections. 
 5. **Explicit V2:** executable marketplace/plugins, wizard UI, automatic upgrades, federation and unsupported social integrations retain their approved deferrals. Dashboard and Status remain intentional placeholders.
 
 6. **Unrelated V1 product:** reader/Media Overlay playback/TTS, broader playback/offline/PWA, shelf/campaign/Club/product completion and accessibility remain in their owners. Successful ingestion is not reader/player completion.
+
+## Deferred Cross-Module Refinements (Recorded at Universes Closeout)
+
+- **Search maturity:** Implement global `universe:` and `shelf:` search qualifiers, followed by removal of redundant local Universe directory and collection search inputs.
+- **Shelves / Universes:** Consolidate Shelf and Universe creation/editing components.
+- **Home / Universes:** Evaluate reusing Home widget configuration controls for Universe presentation editing.

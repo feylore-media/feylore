@@ -229,6 +229,32 @@ export async function registerOrdersRoutes(
     return { data: { revision } };
   });
 
+  app.put("/api/v1/orders/:id/entries/:entryId/state", async (request) => {
+    const user = requireAuth(request);
+    const { id, entryId } = request.params as {
+      id: string;
+      entryId: string;
+    };
+    const summary = await ctx.orders.setEntryUserState(
+      user,
+      id,
+      entryId,
+      request.body,
+    );
+    return { data: summary };
+  });
+
+  app.post("/api/v1/orders/:id/entries/bulk-state", async (request) => {
+    const user = requireAuth(request);
+    const { id } = request.params as { id: string };
+    const summary = await ctx.orders.setBulkEntryUserState(
+      user,
+      id,
+      request.body,
+    );
+    return { data: summary };
+  });
+
   app.post("/api/v1/orders/:id/associations", async (request, reply) => {
     const user = requireAuth(request);
     const { id } = request.params as { id: string };

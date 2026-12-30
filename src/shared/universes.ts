@@ -411,7 +411,7 @@ export const DEFAULT_UNIVERSE_OVERVIEW_SECTIONS: UniverseOverviewSectionConfig[]
     {
       id: "featured_shelves",
       type: "featured_shelves",
-      enabled: true,
+      enabled: false,
       cardAspect: "landscape",
       style: "row",
       maxItems: 10,

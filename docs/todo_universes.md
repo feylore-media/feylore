@@ -85,3 +85,9 @@ foundations remain in their owning specifications and TODOs.
 - Artwork infrastructure and media access remain owned by the relevant domain
   and shared artwork specifications.
 
+
+## Deferred Cross-Module Refinements (Post-Universes Maturity)
+
+- **Search maturity:** Implement global `universe:` and `shelf:` search qualifiers, then remove redundant local Universe directory and collection search inputs.
+- **Shelves / Universes editor consolidation:** Consolidate Shelf and Universe creation and editing components onto the unified Shelf form foundation with Universe presentation extensions.
+- **Home / Universe presentation editing:** Evaluate reusing Home widget configuration controls for Universe presentation section editing.

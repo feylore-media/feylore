@@ -12,9 +12,11 @@ import {
   ValidationError,
 } from "../../../shared/errors.js";
 import {
+  bulkOrderEntryUserStateSchema,
   createOrderSchema,
   generateOrderPreviewSchema,
   orderEntrySchema,
+  orderEntryUserStateSchema,
   portableMediaReferenceSchema,
   resolveOrderEntrySchema,
   type OrderAssociation,
@@ -433,7 +435,7 @@ export class OrderService {
             .then((rows) => rows[0])
         : Promise.resolve(undefined),
     ]);
-    const entries = await this.forViewer(user.id, storedEntries);
+    const entries = await this.forViewer(user.id, storedEntries, order.id);
     const currentRevision = await this.getRevision(
       order.id,
       order.currentRevisionNumber,
@@ -1174,6 +1176,7 @@ export class OrderService {
   private async forViewer(
     userId: string,
     entries: OrderEntry[],
+    orderId?: string,
   ): Promise<OrderEntry[]> {
     const idsByType = new Map<string, Set<string>>();
     for (const entry of entries) {
@@ -1229,6 +1232,7 @@ export class OrderService {
       showHrefRows,
       albumHrefRows,
       podcastHrefRows,
+      userOrderStateRows,
     ] = await Promise.all([
       progressWorkIds.length
         ? this.db
@@ -1343,7 +1347,25 @@ export class OrderService {
             .from(schema.podcastShows)
             .where(inArray(schema.podcastShows.id, podcastIds))
         : Promise.resolve([]),
+      orderId
+        ? this.db
+            .select({
+              entryId: schema.orderEntryUserStates.entryId,
+              state: schema.orderEntryUserStates.state,
+            })
+            .from(schema.orderEntryUserStates)
+            .where(
+              and(
+                eq(schema.orderEntryUserStates.userId, userId),
+                eq(schema.orderEntryUserStates.orderId, orderId),
+              ),
+            )
+        : Promise.resolve([]),
     ]);
+
+    const userOrderStateByEntry = new Map(
+      userOrderStateRows.map((r) => [r.entryId, r.state]),
+    );
 
     const hrefMap = new Map<string, string>();
     for (const r of bookHrefRows)
@@ -1426,7 +1448,7 @@ export class OrderService {
       userProgByKey.set(key, extractPercent(row.locatorJson));
     }
 
-    return entries.map((entry) => {
+    const rawEntries = entries.map((entry) => {
       const { state, subjectType, subjectId } = entry.resolution;
       const hasSegment = Boolean(entry.segment);
       if (
@@ -1438,14 +1460,14 @@ export class OrderService {
         return {
           ...entry,
           resolution: {
-            state: "unavailable",
+            state: "unavailable" as const,
             subjectType: null,
             subjectId: null,
           },
           completion: {
-            status: "unavailable",
+            status: "unavailable" as const,
             progressPercent: null,
-            source: "none",
+            source: "none" as const,
             segmentAutoTracked: false,
             href: null,
           },
@@ -1456,9 +1478,10 @@ export class OrderService {
         return {
           ...entry,
           completion: {
-            status: state === "unavailable" ? "unavailable" : "unstarted",
+            status: (state === "unavailable" ? "unavailable" : "unstarted") as
+              "unavailable" | "unstarted",
             progressPercent: null,
-            source: "none",
+            source: "none" as const,
             segmentAutoTracked: false,
             href: null,
           },
@@ -1547,6 +1570,248 @@ export class OrderService {
 
       return { ...entry, completion };
     });
+
+    return rawEntries.map((entry) => {
+      const userState = userOrderStateByEntry.get(entry.id) ?? null;
+      if (!userState || !entry.completion) return entry;
+      if (userState === "skipped") {
+        return {
+          ...entry,
+          completion: {
+            ...entry.completion,
+            status: "skipped",
+            progressPercent: null,
+            source: "order_override",
+            userState: "skipped",
+          },
+        };
+      }
+      if (
+        userState === "completed" &&
+        entry.completion.status !== "completed"
+      ) {
+        return {
+          ...entry,
+          completion: {
+            ...entry.completion,
+            status: "completed",
+            progressPercent: 100,
+            source: "order_override",
+            userState: "completed",
+          },
+        };
+      }
+      return {
+        ...entry,
+        completion: {
+          ...entry.completion,
+          userState,
+        },
+      };
+    });
+  }
+
+  async setEntryUserState(
+    user: AuthUser,
+    orderId: string,
+    entryId: string,
+    rawInput: unknown,
+  ): Promise<OrderProgressSummary> {
+    const input = orderEntryUserStateSchema.parse(rawInput);
+    return this.applyBulkUserState(user, orderId, [entryId], input.state);
+  }
+
+  async setBulkEntryUserState(
+    user: AuthUser,
+    orderId: string,
+    rawInput: unknown,
+  ): Promise<OrderProgressSummary> {
+    const input = bulkOrderEntryUserStateSchema.parse(rawInput);
+    return this.applyBulkUserState(user, orderId, input.entryIds, input.state);
+  }
+
+  private async applyBulkUserState(
+    user: AuthUser,
+    orderId: string,
+    entryIds: string[],
+    state: "completed" | "skipped" | "none",
+  ): Promise<OrderProgressSummary> {
+    const order = await this.requireView(user, orderId);
+    const revision = await this.getRevision(
+      order.id,
+      order.currentRevisionNumber,
+    );
+    if (!revision) throw new NotFoundError("Order revision not found");
+    const storedEntries = await this.getStoredRevisionEntries(revision.id);
+    const entryById = new Map(storedEntries.map((e) => [e.id, e]));
+    const validIds = [...new Set(entryIds)].filter((id) => entryById.has(id));
+    if (!validIds.length) {
+      throw new NotFoundError("Order entry not found");
+    }
+
+    const now = new Date();
+    const overrideRows: Array<{
+      userId: string;
+      orderId: string;
+      entryId: string;
+      state: "completed" | "skipped";
+      updatedAt: Date;
+    }> = [];
+    const clearOverrideIds: string[] = [];
+
+    for (const id of validIds) {
+      const entry = entryById.get(id)!;
+      const isWholeResolved =
+        !entry.segment &&
+        entry.resolution.state === "resolved" &&
+        Boolean(entry.resolution.subjectType) &&
+        Boolean(entry.resolution.subjectId);
+
+      if (state === "skipped") {
+        // Skipping is strictly Order-specific & user-specific; never fabricate playback/reading state.
+        overrideRows.push({
+          userId: user.id,
+          orderId: order.id,
+          entryId: id,
+          state: "skipped",
+          updatedAt: now,
+        });
+        continue;
+      }
+
+      if (state === "none") {
+        clearOverrideIds.push(id);
+        if (isWholeResolved) {
+          const sType = entry.resolution.subjectType!;
+          const sId = entry.resolution.subjectId!;
+          if (sType === "book") {
+            await this.db
+              .update(schema.workReadingRecords)
+              .set({ status: "unread", updatedAt: now })
+              .where(
+                and(
+                  eq(schema.workReadingRecords.userId, user.id),
+                  eq(schema.workReadingRecords.workId, sId),
+                  eq(schema.workReadingRecords.status, "finished"),
+                ),
+              );
+          } else if (sType === "audiobook") {
+            await this.db
+              .delete(schema.readingProgress)
+              .where(
+                and(
+                  eq(schema.readingProgress.userId, user.id),
+                  eq(schema.readingProgress.workType, "audiobook"),
+                  eq(schema.readingProgress.workId, sId),
+                ),
+              );
+          } else if (sType !== "comic") {
+            await this.db
+              .delete(schema.userProgress)
+              .where(
+                and(
+                  eq(schema.userProgress.userId, user.id),
+                  eq(schema.userProgress.subjectType, sType),
+                  eq(schema.userProgress.subjectId, sId),
+                ),
+              );
+          }
+        }
+        continue;
+      }
+
+      // state === "completed"
+      if (!isWholeResolved) {
+        // Manual segment completion or unresolved/unavailable entry: strictly Order-scoped!
+        overrideRows.push({
+          userId: user.id,
+          orderId: order.id,
+          entryId: id,
+          state: "completed",
+          updatedAt: now,
+        });
+      } else {
+        clearOverrideIds.push(id);
+        const sType = entry.resolution.subjectType!;
+        const sId = entry.resolution.subjectId!;
+        if (sType === "book") {
+          await this.db
+            .insert(schema.workReadingRecords)
+            .values({
+              id: generateId(),
+              userId: user.id,
+              workType: "book",
+              workId: sId,
+              status: "finished",
+              updatedAt: now,
+            })
+            .onConflictDoUpdate({
+              target: [
+                schema.workReadingRecords.userId,
+                schema.workReadingRecords.workType,
+                schema.workReadingRecords.workId,
+              ],
+              set: { status: "finished", updatedAt: now },
+            });
+        } else if (sType === "comic") {
+          // Comics use readingProgress or order_override fallback if no comic representation exists
+          overrideRows.push({
+            userId: user.id,
+            orderId: order.id,
+            entryId: id,
+            state: "completed",
+            updatedAt: now,
+          });
+        } else {
+          await this.db
+            .insert(schema.userProgress)
+            .values({
+              id: generateId(),
+              userId: user.id,
+              subjectType: sType,
+              subjectId: sId,
+              locatorJson: { completed: true },
+              updatedAt: now,
+            })
+            .onConflictDoUpdate({
+              target: [
+                schema.userProgress.userId,
+                schema.userProgress.subjectType,
+                schema.userProgress.subjectId,
+              ],
+              set: { locatorJson: { completed: true }, updatedAt: now },
+            });
+        }
+      }
+    }
+
+    if (clearOverrideIds.length) {
+      await this.db
+        .delete(schema.orderEntryUserStates)
+        .where(
+          and(
+            eq(schema.orderEntryUserStates.userId, user.id),
+            eq(schema.orderEntryUserStates.orderId, order.id),
+            inArray(schema.orderEntryUserStates.entryId, clearOverrideIds),
+          ),
+        );
+    }
+
+    for (const row of overrideRows) {
+      await this.db
+        .insert(schema.orderEntryUserStates)
+        .values(row)
+        .onConflictDoUpdate({
+          target: [
+            schema.orderEntryUserStates.userId,
+            schema.orderEntryUserStates.orderId,
+            schema.orderEntryUserStates.entryId,
+          ],
+          set: { state: row.state, updatedAt: row.updatedAt },
+        });
+    }
+
+    return this.getProgressSummary(user, order.id);
   }
 
   async getProgressSummary(
@@ -1559,7 +1824,7 @@ export class OrderService {
     const revision = await this.getRevision(order.id, revNum);
     if (!revision) throw new NotFoundError("Order revision not found");
     const storedEntries = await this.getStoredRevisionEntries(revision.id);
-    const entries = await this.forViewer(user.id, storedEntries);
+    const entries = await this.forViewer(user.id, storedEntries, order.id);
 
     let requiredEntries = 0;
     let completedRequiredEntries = 0;
@@ -1579,7 +1844,7 @@ export class OrderService {
       }
       const status = entry.completion?.status ?? "unstarted";
       if (status === "in_progress") inProgressEntries++;
-      if (!entry.optional) {
+      if (!entry.optional && status !== "skipped") {
         requiredEntries++;
         if (status === "completed") {
           completedRequiredEntries++;

@@ -11,7 +11,7 @@ import type {
 import { UNIVERSE_MAP_TYPES, UNIVERSE_RESOURCE_TYPES } from "@shared/universes";
 import { api } from "../../app/api";
 import { Button, Input, Select, TextArea } from "../primitives";
-import { FormField, Tag } from "../ui";
+import { CompactMenuItem, FormField, OverflowMenu, Tag } from "../ui";
 import { ImageDiscoveryModal } from "./ImageDiscoveryModal";
 import { MapViewerModal } from "./MapViewerModal";
 import styles from "./universes.module.css";
@@ -368,25 +368,22 @@ export function UniverseWorldTab({
                         </Button>
                       )}
                       {canEdit && (
-                        <>
-                          <Button
-                            type="button"
-                            size="sm"
+                        <OverflowMenu label={t("manageMenu")}>
+                          <CompactMenuItem
                             onClick={() => setMapImageTargetId(map.id)}
                           >
                             {map.fileId
                               ? "Replace image"
                               : "Discover / upload image"}
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
+                          </CompactMenuItem>
+                          <CompactMenuItem
+                            danger
                             disabled={busy}
                             onClick={() => void deleteMap(map.id)}
                           >
                             Delete
-                          </Button>
-                        </>
+                          </CompactMenuItem>
+                        </OverflowMenu>
                       )}
                     </div>
                   </div>

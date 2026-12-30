@@ -864,4 +864,256 @@ describePg("Universes maturity acceptance (Module 12)", () => {
     expect(perfRes.statusCode).toBe(200);
     expect(elapsed).toBeLessThan(200);
   });
+
+  it("supports 250-entry mixed-media & tandem Orders with completion, skip, bulk section state, revision survival, and user isolation", async () => {
+    const bookRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/books",
+      headers: { cookie: ownerCookie },
+      payload: {
+        title: "Order Whole Book",
+        authors: ["Author A"],
+        genres: ["Fantasy"],
+      },
+    });
+    expect(bookRes.statusCode).toBe(201);
+    const wholeBook = bookRes.json().data as { id: string; slug: string };
+
+    const segBookRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/books",
+      headers: { cookie: ownerCookie },
+      payload: {
+        title: "Order Tandem Book",
+        authors: ["Author A"],
+        genres: ["Fantasy"],
+      },
+    });
+    expect(segBookRes.statusCode).toBe(201);
+    const segBook = segBookRes.json().data as { id: string; slug: string };
+
+    const shelfRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/shelves",
+      headers: { cookie: ownerCookie },
+      payload: {
+        name: "Large Order Universe",
+        kind: "universe",
+        scope: "global",
+        visibility: "shared",
+      },
+    });
+    expect(shelfRes.statusCode).toBe(200);
+    const shelfId = shelfRes.json().data.id as string;
+
+    // 250 entries: mixed whole-work, segment tandem, optional, repeated, and unresolved
+    const entries = [
+      {
+        id: "stable-whole-1",
+        title: "Order Whole Book",
+        domain: "book",
+        optional: false,
+        identifiers: [],
+        alternatives: [],
+      },
+      {
+        id: "stable-seg-1",
+        title: "Order Tandem Book (Part 1)",
+        domain: "book",
+        optional: false,
+        group: { id: "g1", name: "Phase 1 Tandem", mode: "parallel" },
+        segment: {
+          label: "Chapters 1-10",
+          kind: "chapters",
+          start: "1",
+          end: "10",
+        },
+        identifiers: [],
+        alternatives: [],
+      },
+      {
+        id: "stable-seg-2",
+        title: "Order Tandem Book (Part 2)",
+        domain: "book",
+        optional: false,
+        group: { id: "g1", name: "Phase 1 Tandem", mode: "parallel" },
+        segment: {
+          label: "Chapters 11-20",
+          kind: "chapters",
+          start: "11",
+          end: "20",
+        },
+        identifiers: [],
+        alternatives: [],
+      },
+      {
+        id: "stable-opt-1",
+        title: "Optional Side Story",
+        domain: "book",
+        optional: true,
+        identifiers: [],
+        alternatives: [],
+      },
+      ...Array.from({ length: 246 }, (_, idx) => ({
+        id: `bulk-entry-${idx + 5}`,
+        title: `Saga Entry ${idx + 5}`,
+        domain: idx % 2 === 0 ? "book" : "movie",
+        optional: false,
+        group:
+          idx < 10
+            ? { id: "g2", name: "Phase 2", mode: "sequential" }
+            : undefined,
+        identifiers: [],
+        alternatives: [],
+      })),
+    ];
+
+    const createOrderRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/orders",
+      headers: { cookie: ownerCookie },
+      payload: {
+        name: "250-Entry Saga Order",
+        type: "recommended",
+        shelfId,
+        entries,
+      },
+    });
+    expect(createOrderRes.statusCode).toBe(201);
+    const orderId = createOrderRes.json().data.id as string;
+
+    // Resolve whole-work and both tandem segment entries to books
+    const detail1 = await app.inject({
+      method: "GET",
+      url: `/api/v1/orders/${orderId}?offset=0&limit=50`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(detail1.statusCode).toBe(200);
+    expect(detail1.json().data.page.totalEntries).toBe(250);
+    let rev = detail1.json().data.revision.number as number;
+
+    for (const [eid, bid] of [
+      ["stable-whole-1", wholeBook.id],
+      ["stable-seg-1", segBook.id],
+      ["stable-seg-2", segBook.id],
+    ]) {
+      const r = await app.inject({
+        method: "POST",
+        url: `/api/v1/orders/${orderId}/entries/${eid}/resolve`,
+        headers: { cookie: ownerCookie },
+        payload: {
+          expectedRevision: rev,
+          subjectType: "book",
+          subjectId: bid,
+        },
+      });
+      expect(r.statusCode).toBe(200);
+      rev = r.json().data.revision as number;
+    }
+
+    // 1. Whole-work completion updates canonical work_reading_records
+    const completeWhole = await app.inject({
+      method: "PUT",
+      url: `/api/v1/orders/${orderId}/entries/stable-whole-1/state`,
+      headers: { cookie: ownerCookie },
+      payload: { state: "completed" },
+    });
+    expect(completeWhole.statusCode).toBe(200);
+    expect(completeWhole.json().data.completedRequiredEntries).toBe(1);
+    const canonicalRec = await ctx.db.query.workReadingRecords.findFirst({
+      where: (t, { and: a, eq: e }) =>
+        a(e(t.userId, ownerId), e(t.workId, wholeBook.id)),
+    });
+    expect(canonicalRec?.status).toBe("finished");
+
+    // 2. Manual segment completion is Order-only and does NOT fabricate whole-work completion
+    const completeSeg = await app.inject({
+      method: "PUT",
+      url: `/api/v1/orders/${orderId}/entries/stable-seg-1/state`,
+      headers: { cookie: ownerCookie },
+      payload: { state: "completed" },
+    });
+    expect(completeSeg.statusCode).toBe(200);
+    expect(completeSeg.json().data.completedRequiredEntries).toBe(2);
+    const segCanonicalRec = await ctx.db.query.workReadingRecords.findFirst({
+      where: (t, { and: a, eq: e }) =>
+        a(e(t.userId, ownerId), e(t.workId, segBook.id)),
+    });
+    expect(segCanonicalRec).toBeUndefined();
+
+    // 3. Skip + Undo skip advances nextEntry without fabricating progress
+    const skipSeg2 = await app.inject({
+      method: "PUT",
+      url: `/api/v1/orders/${orderId}/entries/stable-seg-2/state`,
+      headers: { cookie: ownerCookie },
+      payload: { state: "skipped" },
+    });
+    expect(skipSeg2.statusCode).toBe(200);
+    expect(skipSeg2.json().data.requiredEntries).toBe(248);
+
+    const undoSkip = await app.inject({
+      method: "PUT",
+      url: `/api/v1/orders/${orderId}/entries/stable-seg-2/state`,
+      headers: { cookie: ownerCookie },
+      payload: { state: "none" },
+    });
+    expect(undoSkip.statusCode).toBe(200);
+    expect(undoSkip.json().data.requiredEntries).toBe(249);
+    expect(undoSkip.json().data.nextEntry?.entryId).toBe("stable-seg-2");
+
+    // 4. Bulk section completion
+    const bulkIds = Array.from({ length: 10 }, (_, i) => `bulk-entry-${i + 5}`);
+    const bulkRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/orders/${orderId}/entries/bulk-state`,
+      headers: { cookie: ownerCookie },
+      payload: { entryIds: bulkIds, state: "completed" },
+    });
+    expect(bulkRes.statusCode).toBe(200);
+    expect(bulkRes.json().data.completedRequiredEntries).toBe(12);
+
+    // 5. User isolation: viewerCookie sees 0 completed & outsider cannot access private/inaccessible? (shared shelf -> viewer sees own 0 completed)
+    const viewerProg = await app.inject({
+      method: "GET",
+      url: `/api/v1/orders/${orderId}/progress`,
+      headers: { cookie: viewerCookie },
+    });
+    expect(viewerProg.statusCode).toBe(200);
+    expect(viewerProg.json().data.completedRequiredEntries).toBe(0);
+
+    // Outsider cannot mutate state on a shared-to-viewer? Wait: outsider is not a member of viewer-only; test outsider 403/404 if private
+    await app.inject({
+      method: "PATCH",
+      url: `/api/v1/shelves/${shelfId}`,
+      headers: { cookie: ownerCookie },
+      payload: { visibility: "private" },
+    });
+    const outsiderMutate = await app.inject({
+      method: "PUT",
+      url: `/api/v1/orders/${orderId}/entries/stable-seg-1/state`,
+      headers: { cookie: outsiderCookie },
+      payload: { state: "skipped" },
+    });
+    expect([403, 404]).toContain(outsiderMutate.statusCode);
+
+    // 6. Revision transition preserves stable entry state
+    const revUpdate = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/orders/${orderId}`,
+      headers: { cookie: ownerCookie },
+      payload: {
+        expectedRevision: rev,
+        name: "250-Entry Saga Order (Updated)",
+        entries,
+      },
+    });
+    expect(revUpdate.statusCode).toBe(200);
+    const afterRevProg = await app.inject({
+      method: "GET",
+      url: `/api/v1/orders/${orderId}/progress`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(afterRevProg.statusCode).toBe(200);
+    expect(afterRevProg.json().data.completedRequiredEntries).toBe(12);
+  });
 });

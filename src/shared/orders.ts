@@ -161,12 +161,27 @@ export type OrderEntryDraft = z.output<typeof orderEntrySchema>;
 export type PortableOrderDocument = z.infer<typeof portableOrderDocumentSchema>;
 export type PortableOrderEntry = z.infer<typeof portableOrderEntrySchema>;
 export interface OrderEntryCompletionState {
-  status: "completed" | "in_progress" | "unstarted" | "unavailable";
+  status: "completed" | "skipped" | "in_progress" | "unstarted" | "unavailable";
   progressPercent: number | null;
-  source: "direct" | "collected_edition" | "alternative" | "none";
+  source:
+    "direct" | "collected_edition" | "alternative" | "order_override" | "none";
   segmentAutoTracked: boolean;
   href: string | null;
+  userState?: "completed" | "skipped" | null;
 }
+
+export const orderEntryUserStateSchema = z
+  .object({
+    state: z.enum(["completed", "skipped", "none"]),
+  })
+  .strict();
+
+export const bulkOrderEntryUserStateSchema = z
+  .object({
+    entryIds: z.array(z.string().min(1).max(200)).min(1).max(200),
+    state: z.enum(["completed", "skipped", "none"]),
+  })
+  .strict();
 
 export type OrderEntry = z.output<typeof orderEntrySchema> & {
   readingState?: import("./comics.js").ComicListItem["readingState"];

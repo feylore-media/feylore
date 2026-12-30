@@ -1663,6 +1663,27 @@ export const mediaOrders = pgTable(
   ],
 );
 
+export const orderEntryUserStates = pgTable(
+  "order_entry_user_states",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => mediaOrders.id, { onDelete: "cascade" }),
+    entryId: text("entry_id").notNull(),
+    state: text("state").$type<"completed" | "skipped">().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.orderId, t.entryId] }),
+    index("order_entry_user_states_order_user_idx").on(t.orderId, t.userId),
+  ],
+);
+
 export const mediaOrderRevisions = pgTable(
   "media_order_revisions",
   {

@@ -136,7 +136,7 @@ export function UniversesPage() {
   }
 
   return (
-    <div className={pageStyles.page}>
+    <div className={`${pageStyles.page} ${styles.universePage}`}>
       <h1>{t("universes:title")}</h1>
       <p className={pageStyles.lead}>{t("universes:lead")}</p>
       <LibraryToolbar>
@@ -991,20 +991,6 @@ export function UniverseDetailPage() {
                         count: overview.totalItemCount,
                       })}
                     </Tag>
-                    {overview.featuredShelves.length > 0 && (
-                      <Tag>
-                        {t("universes:subShelvesCount", {
-                          count: overview.featuredShelves.length,
-                        })}
-                      </Tag>
-                    )}
-                    {overview.recommendedOrders.length > 0 && (
-                      <Tag>
-                        {t("universes:ordersCount", {
-                          count: overview.recommendedOrders.length,
-                        })}
-                      </Tag>
-                    )}
                   </div>
                   <div className={styles.heroActions}>
                     {overview.continueItems[0] && (

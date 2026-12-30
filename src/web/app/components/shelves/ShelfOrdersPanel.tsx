@@ -16,11 +16,12 @@ import { formatPlainTextOrder, parsePlainTextOrder } from "@shared/orders-text";
 import { api, apiText } from "../../api";
 import {
   Button,
+  Checkbox,
   Input,
   Select,
   TextArea,
 } from "../../../components/primitives";
-import { Tag } from "../../../components/ui";
+import { CompactMenuItem, OverflowMenu, Tag } from "../../../components/ui";
 import { ProgressBar } from "../../../components/ui/ProgressBar";
 import { MediaTypeIcon } from "../../../components/universes/MediaTypeIcon";
 import styles from "./ShelfOrdersPanel.module.css";
@@ -133,6 +134,8 @@ function OrderEntryState({ entry }: { entry: OrderEntry | undefined }) {
         {t("universes:order.completedBadge")}
       </Tag>,
     );
+  } else if (entry.completion?.status === "skipped") {
+    badges.push(<Tag key="skip">{t("universes:order.skippedBadge")}</Tag>);
   } else if (entry.completion?.status === "in_progress") {
     badges.push(
       <Tag key="prog" role="accent">
@@ -289,6 +292,57 @@ export function ShelfOrdersPanel({
       }
     },
     [t],
+  );
+
+  const updateEntryState = useCallback(
+    async (entryId: string, state: "completed" | "skipped" | "none") => {
+      if (!detail) return;
+      setBusy(true);
+      setError("");
+      try {
+        await api(
+          `/orders/${detail.order.id}/entries/${encodeURIComponent(entryId)}/state`,
+          {
+            method: "PUT",
+            body: JSON.stringify({ state }),
+          },
+        );
+        await openOrder(detail.order.id, pageOffset);
+      } catch (caught) {
+        setError(
+          caught instanceof Error
+            ? caught.message
+            : t("shelves:orderSaveError"),
+        );
+      } finally {
+        setBusy(false);
+      }
+    },
+    [detail, openOrder, pageOffset, t],
+  );
+
+  const updateBulkState = useCallback(
+    async (entryIds: string[], state: "completed" | "skipped" | "none") => {
+      if (!detail || !entryIds.length) return;
+      setBusy(true);
+      setError("");
+      try {
+        await api(`/orders/${detail.order.id}/entries/bulk-state`, {
+          method: "POST",
+          body: JSON.stringify({ entryIds, state }),
+        });
+        await openOrder(detail.order.id, pageOffset);
+      } catch (caught) {
+        setError(
+          caught instanceof Error
+            ? caught.message
+            : t("shelves:orderSaveError"),
+        );
+      } finally {
+        setBusy(false);
+      }
+    },
+    [detail, openOrder, pageOffset, t],
   );
 
   useEffect(() => {
@@ -680,23 +734,19 @@ export function ShelfOrdersPanel({
           <p>{t("ordersDescription")}</p>
         </div>
         {canCreate && (
-          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-            <Button
-              type="button"
-              onClick={() => setCreating((value) => !value)}
-            >
+          <OverflowMenu label={t("universes:order.manageOrders")}>
+            <CompactMenuItem onClick={() => setCreating((value) => !value)}>
               {t("shelves:createOrder")}
-            </Button>
-            <Button
-              type="button"
+            </CompactMenuItem>
+            <CompactMenuItem
               onClick={() => {
                 setGenerating((value) => !value);
                 setGenPreview(null);
               }}
             >
               {t("universes:order.generateFromMetadata")}
-            </Button>
-          </div>
+            </CompactMenuItem>
+          </OverflowMenu>
         )}
       </div>
 
@@ -1015,18 +1065,34 @@ export function ShelfOrdersPanel({
               const renderConsumerEntry = (entry: OrderEntry, idx: number) => {
                 const isCurrent =
                   progressSummary?.nextEntry?.entryId === entry.id;
+                const status = entry.completion?.status ?? "unstarted";
+                const isCompleted = status === "completed";
+                const isSkipped = status === "skipped";
                 return (
                   <li
                     key={entry.id}
                     className={`${styles.consumerItem} ${
                       isCurrent ? styles.consumerItemCurrent : ""
-                    }`}
+                    } ${isSkipped ? styles.consumerItemSkipped : ""}`}
                   >
+                    <Checkbox
+                      isSelected={isCompleted}
+                      isDisabled={busy}
+                      aria-label={t("universes:order.markCompleteLabel", {
+                        title: entry.title,
+                      })}
+                      onChange={(checked) =>
+                        void updateEntryState(
+                          entry.id,
+                          checked ? "completed" : "none",
+                        )
+                      }
+                    />
                     <span className={styles.consumerIndex}>
                       {pageOffset + idx + 1}
                     </span>
                     <div className={styles.consumerThumb}>
-                      <MediaTypeIcon subjectType={entry.domain} size="md" />
+                      <MediaTypeIcon subjectType={entry.domain} size="sm" />
                     </div>
                     <div className={styles.consumerBody}>
                       <div className={styles.consumerTitleRow}>
@@ -1070,6 +1136,23 @@ export function ShelfOrdersPanel({
                         </details>
                       )}
                     </div>
+                    <div className={styles.consumerRowActions}>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() =>
+                          void updateEntryState(
+                            entry.id,
+                            isSkipped ? "none" : "skipped",
+                          )
+                        }
+                      >
+                        {isSkipped
+                          ? t("universes:order.undoSkipAction")
+                          : t("universes:order.skipAction")}
+                      </Button>
+                    </div>
                   </li>
                 );
               };
@@ -1083,6 +1166,9 @@ export function ShelfOrdersPanel({
                     const completedInGroup = bucket.items.filter(
                       (i) => i.entry.completion?.status === "completed",
                     ).length;
+                    const groupEntryIds = bucket.items.map((i) => i.entry.id);
+                    const allGroupDone =
+                      completedInGroup === bucket.items.length;
                     return (
                       <li key={`grp-${bucket.id}-${bucket.items[0]?.index}`}>
                         <details open className={styles.consumerGroup}>
@@ -1093,8 +1179,32 @@ export function ShelfOrdersPanel({
                                 ({bucket.mode})
                               </small>
                             </span>
-                            <span className={styles.muted}>
-                              {completedInGroup} / {bucket.items.length}
+                            <span
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "0.5rem",
+                              }}
+                            >
+                              <span className={styles.muted}>
+                                {completedInGroup} / {bucket.items.length}
+                              </span>
+                              <Button
+                                type="button"
+                                size="sm"
+                                disabled={busy}
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  void updateBulkState(
+                                    groupEntryIds,
+                                    allGroupDone ? "none" : "completed",
+                                  );
+                                }}
+                              >
+                                {allGroupDone
+                                  ? t("universes:order.clearSection")
+                                  : t("universes:order.completeSection")}
+                              </Button>
                             </span>
                           </summary>
                           <ol className={styles.consumerList}>
