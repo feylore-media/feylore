@@ -1,26 +1,26 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { ComicDetail } from "@shared/comics";
 import { PERMISSIONS } from "@shared/permissions";
+import { tagQuery } from "@shared/tag-query";
+import type { PlannedItemPublic } from "@shared/video-domain";
 import { api } from "../../api";
 import { usePermission } from "../../auth-context";
+import { useAccountApi } from "../../useAccountApi";
 import { queryKeys } from "../../../query/query-keys";
 import { BookCover } from "../../../components/books/BookCover";
-import { AddToShelfMenu } from "../../../components/books/AddToShelfMenu";
+import { AddToShelfMenu } from "../../../components/shelves/AddToShelfMenu";
 import { NavBackLink } from "../../../components/icons/NavLinks";
 import { Icon } from "../../../components/icons/Icon";
 import { UiBookIcon, UiDownloadIcon } from "../../../components/icons/ui-icons";
-import { Button } from "../../../components/primitives";
+import { Button, Input } from "../../../components/primitives";
 import { SubjectRatingControl } from "../../../components/ratings/SubjectRatingControl";
-import {
-  EmptyState,
-  ErrorState,
-  LoadingState,
-} from "../../../components/states";
+import { ErrorState, LoadingState } from "../../../components/states";
 import {
   Badge,
+  CompactMenuDivider,
   CompactMenuItem,
   OverflowMenu,
   StatusIndicator,
@@ -35,120 +35,42 @@ import { ComicCollectionEntries } from "./ComicCollectionEntries";
 import { ComicDiscovery, ComicEvidence } from "./ComicDiscovery";
 import { ComicEditions } from "./ComicEditions";
 import { ComicFavoriteButton } from "./ComicFavoriteButton";
+import { ComicHistoryTab } from "./ComicHistoryTab";
+import { ComicJournalTab } from "./ComicJournalTab";
 import { ComicOrdersPanel } from "./ComicOrdersPanel";
 import { ComicPhysicalCopies } from "./ComicPhysicalCopies";
-import { ComicWishlistButton } from "./ComicWishlistButton";
 import styles from "./comics.module.css";
 
-interface ComicBookmarkRow {
-  id: string;
-  label: string | null;
-  createdAt: string;
-  locator: { pageIndex?: number; position?: number };
-}
-
-interface ComicAnnotationRow {
-  id: string;
-  note: string | null;
-  highlightText: string | null;
-  createdAt: string;
-  locator: { pageIndex?: number; position?: number };
-}
-
-function ComicJournalTab({ comic }: { comic: ComicDetail }) {
-  const { t } = useTranslation("comics");
-  const bookmarksQuery = useQuery({
-    queryKey: ["account", "comics", comic.id, "bookmarks"],
-    queryFn: ({ signal }) =>
-      api<{ data: ComicBookmarkRow[] }>(
-        `/comics/${encodeURIComponent(comic.id)}/bookmarks`,
-        { signal },
-      ),
-  });
-  const annotationsQuery = useQuery({
-    queryKey: ["account", "comics", comic.id, "annotations"],
-    queryFn: ({ signal }) =>
-      api<{ data: ComicAnnotationRow[] }>(
-        `/comics/${encodeURIComponent(comic.id)}/annotations`,
-        { signal },
-      ),
-  });
-
-  if (bookmarksQuery.isPending || annotationsQuery.isPending) {
-    return <LoadingState />;
+function localizeLanguage(code: string, uiLang: string): string {
+  try {
+    const dn = new Intl.DisplayNames([uiLang || "en"], { type: "language" });
+    return dn.of(code) ?? code;
+  } catch {
+    return code;
   }
-  const bookmarks = bookmarksQuery.data?.data ?? [];
-  const annotations = annotationsQuery.data?.data ?? [];
-
-  if (bookmarks.length === 0 && annotations.length === 0) {
-    return (
-      <WorkDetailSection label={t("tabJournal", { defaultValue: "Journal" })}>
-        <EmptyState
-          ns="comics"
-          titleKey="noJournalTitle"
-          detailKey="noJournalDetail"
-        />
-      </WorkDetailSection>
-    );
-  }
-
-  return (
-    <>
-      {bookmarks.length > 0 && (
-        <WorkDetailSection
-          label={t("bookmarksHeading", { defaultValue: "Bookmarks" })}
-        >
-          <ul className={styles.representationList}>
-            {bookmarks.map((bm) => (
-              <li key={bm.id}>
-                <Link
-                  to={`/read/comic/${encodeURIComponent(comic.slug)}?locator=${encodeURIComponent(JSON.stringify(bm.locator))}`}
-                >
-                  {bm.label ||
-                    t("pagePosition", {
-                      page:
-                        bm.locator.position ?? (bm.locator.pageIndex ?? 0) + 1,
-                      total: "—",
-                    })}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </WorkDetailSection>
-      )}
-      {annotations.length > 0 && (
-        <WorkDetailSection
-          label={t("notesHeading", { defaultValue: "Notes" })}
-          rule={bookmarks.length > 0}
-        >
-          <ul className={styles.representationList}>
-            {annotations.map((ann) => (
-              <li key={ann.id}>
-                <Link
-                  to={`/read/comic/${encodeURIComponent(comic.slug)}?locator=${encodeURIComponent(JSON.stringify(ann.locator))}`}
-                >
-                  {ann.note || ann.highlightText || "Note"}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </WorkDetailSection>
-      )}
-    </>
-  );
 }
 
 export function ComicDetailPage() {
   const { ref = "" } = useParams();
   const location = useLocation();
-  const { t } = useTranslation("comics");
+  const { t, i18n } = useTranslation("comics");
   const navigate = useNavigate();
+  const accountApi = useAccountApi();
+  const queryClient = useQueryClient();
   const canStream = usePermission(PERMISSIONS.FILES_STREAM);
   const canProcess = usePermission(PERMISSIONS.INGEST_WRITE);
   const canDownload = usePermission(PERMISSIONS.DOWNLOADS_MANAGE);
   const canWriteComics = usePermission(PERMISSIONS.COMICS_WRITE);
+  const canReadComics = usePermission(PERMISSIONS.COMICS_READ);
   const canManageShelves = usePermission(PERMISSIONS.SHELVES_WRITE);
+  const canEditPersonalTags =
+    usePermission(PERMISSIONS.FILES_READ) || canReadComics;
   const [downloadMessage, setDownloadMessage] = useState<string | null>(null);
+  const [personalTags, setPersonalTags] = useState<string[]>([]);
+  const [catalogTags, setCatalogTags] = useState<string[]>([]);
+  const [editingTags, setEditingTags] = useState(false);
+  const [tagDraft, setTagDraft] = useState("");
+  const [tagSaving, setTagSaving] = useState(false);
 
   const query = useQuery({
     queryKey: queryKeys.comics.detail(ref),
@@ -158,6 +80,126 @@ export function ComicDetailPage() {
       }),
     enabled: !!ref,
   });
+
+  const comicId = query.data?.data?.id;
+
+  useEffect(() => {
+    if (!comicId) return;
+    const controller = new AbortController();
+    void accountApi<{
+      data: { personalTags?: string[]; catalogTags?: string[] } | null;
+    }>(`/search/tags?${new URLSearchParams({ type: "comic", id: comicId })}`, {
+      signal: controller.signal,
+    })
+      .then(({ data }) => {
+        if (!controller.signal.aborted && data) {
+          setPersonalTags(data.personalTags ?? []);
+          setCatalogTags(data.catalogTags ?? []);
+        }
+      })
+      .catch(() => {
+        // Ignore non-critical tag lookup failures
+      });
+    return () => controller.abort();
+  }, [accountApi, comicId]);
+
+  const wishlistKey = ["account", "planned", "comic"];
+  const wishlistQuery = useQuery({
+    queryKey: wishlistKey,
+    queryFn: ({ signal }) =>
+      api<{ data: PlannedItemPublic[] }>("/planned?subjectType=comic", {
+        signal,
+      }),
+    enabled: canReadComics,
+  });
+  const onWishlist =
+    wishlistQuery.data?.data.some(
+      (item) =>
+        item.subjectId === comicId && item.intent === "acquisition_wishlist",
+    ) ?? false;
+  const wishlistMutation = useMutation({
+    mutationFn: () =>
+      onWishlist
+        ? api(`/planned/comic/${comicId}?intent=acquisition_wishlist`, {
+            method: "DELETE",
+          })
+        : api(`/planned/comic/${comicId}`, {
+            method: "PUT",
+            body: JSON.stringify({ intent: "acquisition_wishlist" }),
+          }),
+    onSuccess: () =>
+      void queryClient.invalidateQueries({ queryKey: wishlistKey }),
+  });
+
+  const facts = useMemo(() => {
+    const c = query.data?.data;
+    if (!c) return [];
+    const out: Array<{ label: string; value: string }> = [];
+    if (c.publisher) {
+      out.push({ label: t("publisher"), value: c.publisher });
+    }
+    if (c.imprint) {
+      out.push({
+        label: t("edit_imprint", { defaultValue: "Imprint" }),
+        value: c.imprint,
+      });
+    }
+    if (c.language) {
+      out.push({
+        label: t("edit_language", { defaultValue: "Language" }),
+        value: localizeLanguage(c.language, i18n.language),
+      });
+    }
+    const pages = c.representations.find((r) => r.pageCount != null)?.pageCount;
+    if (pages != null) {
+      out.push({
+        label: t("pagesLabel", { defaultValue: "Pages" }),
+        value: String(pages),
+      });
+    }
+    out.push({
+      label: t("readingDirection", { defaultValue: "Direction" }),
+      value:
+        c.effectiveReadingDirection === "rtl"
+          ? t("directionRtl")
+          : t("directionLtr"),
+    });
+    const statusText = c.readingState?.direct
+      ? t("readDirectly")
+      : c.readingState?.derived
+        ? t("readThroughCollection")
+        : c.readingState?.partial
+          ? t("partiallyCovered")
+          : t("unread");
+    out.push({
+      label: t("readingStatusLabel", { defaultValue: "Reading status" }),
+      value: statusText,
+    });
+    return out;
+  }, [query.data?.data, i18n.language, t]);
+
+  async function savePersonalTags(e: React.FormEvent) {
+    e.preventDefault();
+    if (!comicId) return;
+    setTagSaving(true);
+    try {
+      const next = tagDraft
+        .split(",")
+        .map((v) => v.trim())
+        .filter(Boolean);
+      const res = await accountApi<{ data: { tags: string[] } }>(
+        "/search/tags",
+        {
+          method: "PUT",
+          body: JSON.stringify({ type: "comic", id: comicId, tags: next }),
+        },
+      );
+      setPersonalTags(res.data.tags);
+      setEditingTags(false);
+    } finally {
+      setTagSaving(false);
+    }
+  }
 
   if (query.isPending) return <LoadingState />;
   if (query.isError) return <ErrorState onRetry={() => void query.refetch()} />;
@@ -258,21 +300,24 @@ export function ComicDetailPage() {
       >
         {comic.series && (
           <Link
-            className={workStyles.heroSeriesLink}
+            className={workStyles.heroSeriesEyebrow}
             to={`/comics/series/${encodeURIComponent(comic.series.slug)}`}
           >
             {comic.series.title}
-            {comic.issueNumberText ? ` · #${comic.issueNumberText}` : ""}
+            {comic.issueNumberText &&
+            !comic.title.includes(`#${comic.issueNumberText}`)
+              ? ` · #${comic.issueNumberText}`
+              : ""}
           </Link>
         )}
 
-        <h1 className={workStyles.heroTitle}>{comic.title}</h1>
+        <h1 className={workStyles.identityTitle}>{comic.title}</h1>
 
         {comic.creators.length > 0 && (
-          <p className={workStyles.heroByline}>
+          <p className={workStyles.identityLinks}>
             {comic.creators.map((creator, idx) => (
               <span key={`${creator.peopleId}:${creator.role}`}>
-                {idx > 0 ? " · " : ""}
+                {idx > 0 ? ", " : ""}
                 <Link to={`/people/${encodeURIComponent(creator.slug)}`}>
                   {creator.name}
                 </Link>{" "}
@@ -318,6 +363,7 @@ export function ComicDetailPage() {
           subjectType="comic"
           subjectId={comic.id}
           moduleId="comics"
+          compact
         />
 
         <div className={workStyles.heroActionBar}>
@@ -360,8 +406,6 @@ export function ComicDetailPage() {
             />
           )}
 
-          <ComicWishlistButton comicId={comic.id} />
-
           <OverflowMenu label={t("moreActions", { defaultValue: "More" })}>
             <CompactMenuItem onClick={() => navigate(`${basePath}/editions`)}>
               {t("tabFilesEditions", { defaultValue: "Files & Editions" })}
@@ -369,19 +413,128 @@ export function ComicDetailPage() {
             <CompactMenuItem onClick={() => navigate(`${basePath}/metadata`)}>
               {t("tabMetadata", { defaultValue: "Metadata" })}
             </CompactMenuItem>
-            {comic.hasComicInfo && (
+            {canEditPersonalTags && (
               <CompactMenuItem
                 onClick={() => {
-                  window.location.assign(
-                    `/api/v1/comics/${encodeURIComponent(comic.id)}/comicinfo.xml`,
-                  );
+                  setTagDraft(personalTags.join(", "));
+                  setEditingTags(true);
                 }}
               >
-                <Icon icon={UiDownloadIcon} size="sm" /> {t("exportComicInfo")}
+                {personalTags.length > 0
+                  ? t("editTags", { defaultValue: "Edit personal tags" })
+                  : t("addTags", { defaultValue: "Add personal tags" })}
               </CompactMenuItem>
+            )}
+            {canReadComics && (
+              <CompactMenuItem
+                disabled={wishlistMutation.isPending}
+                onClick={() => wishlistMutation.mutate()}
+              >
+                {t(onWishlist ? "removeFromWishlist" : "addToWishlist")}
+              </CompactMenuItem>
+            )}
+            {comic.hasComicInfo && (
+              <>
+                <CompactMenuDivider />
+                <CompactMenuItem
+                  onClick={() => {
+                    window.location.assign(
+                      `/api/v1/comics/${encodeURIComponent(comic.id)}/comicinfo.xml`,
+                    );
+                  }}
+                >
+                  <Icon icon={UiDownloadIcon} size="sm" />{" "}
+                  {t("exportComicInfo")}
+                </CompactMenuItem>
+              </>
             )}
           </OverflowMenu>
         </div>
+
+        {comic.genres.length > 0 && (
+          <div className={workStyles.heroClassificationRow}>
+            <span className={workStyles.heroClassLabel}>
+              {t("genresLabel", { defaultValue: "Genres" })}:
+            </span>
+            {comic.genres.map((genre) => (
+              <Link
+                key={genre}
+                to={`/search?q=${encodeURIComponent(genre)}`}
+                style={{ textDecoration: "none" }}
+              >
+                <Tag role="info" variant="soft">
+                  {genre}
+                </Tag>
+              </Link>
+            ))}
+          </div>
+        )}
+
+        {(catalogTags.length > 0 || personalTags.length > 0 || editingTags) && (
+          <div className={workStyles.heroClassificationRow}>
+            <span className={workStyles.heroClassLabel}>
+              {t("tagsLabel", { defaultValue: "Tags" })}:
+            </span>
+            {Array.from(new Set([...catalogTags, ...personalTags])).map(
+              (tag) => (
+                <Link
+                  key={tag}
+                  to={{
+                    pathname: "/search",
+                    search: new URLSearchParams({
+                      q: tagQuery([tag]),
+                    }).toString(),
+                  }}
+                  style={{ textDecoration: "none" }}
+                >
+                  <Tag role="neutral" variant="outline">
+                    #{tag}
+                  </Tag>
+                </Link>
+              ),
+            )}
+          </div>
+        )}
+
+        {editingTags && (
+          <form
+            className={workStyles.heroTagEditor}
+            onSubmit={(e) => void savePersonalTags(e)}
+          >
+            <Input
+              value={tagDraft}
+              onChange={(e) => setTagDraft(e.target.value)}
+              placeholder={t("tagsPlaceholder", {
+                defaultValue: "comma-separated personal tags…",
+              })}
+              aria-label={t("personalTags", {
+                defaultValue: "Personal tags",
+              })}
+              disabled={tagSaving}
+            />
+            <Button type="submit" variant="primary" disabled={tagSaving}>
+              {t("save", { defaultValue: "Save" })}
+            </Button>
+            <Button
+              type="button"
+              onClick={() => setEditingTags(false)}
+              disabled={tagSaving}
+            >
+              {t("cancel", { defaultValue: "Cancel" })}
+            </Button>
+          </form>
+        )}
+
+        {facts.length > 0 && (
+          <dl className={workStyles.heroFactsGrid}>
+            {facts.map((fact) => (
+              <div key={fact.label} className={workStyles.heroFactItem}>
+                <dt>{fact.label}</dt>
+                <dd>{fact.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
       </WorkIdentity>
 
       <WorkDetailTabNav
@@ -398,58 +551,6 @@ export function ComicDetailPage() {
               <p className={workStyles.prose}>{comic.description}</p>
             </WorkDetailSection>
           )}
-
-          <WorkDetailSection
-            label={t("detailsHeading", { defaultValue: "Publication details" })}
-            rule={Boolean(comic.description)}
-          >
-            <dl className={workStyles.metadataPrimary}>
-              {comic.series && (
-                <>
-                  <dt>{t("series")}</dt>
-                  <dd>
-                    <Link
-                      to={`/comics/series/${encodeURIComponent(comic.series.slug)}`}
-                    >
-                      {comic.series.title}
-                    </Link>
-                  </dd>
-                </>
-              )}
-              {comic.issueNumberText && (
-                <>
-                  <dt>{t("publicationNumber")}</dt>
-                  <dd>#{comic.issueNumberText}</dd>
-                </>
-              )}
-              {comic.publisher && (
-                <>
-                  <dt>{t("publisher")}</dt>
-                  <dd>{comic.publisher}</dd>
-                </>
-              )}
-              {comic.imprint && (
-                <>
-                  <dt>{t("edit_imprint", { defaultValue: "Imprint" })}</dt>
-                  <dd>{comic.imprint}</dd>
-                </>
-              )}
-              {comic.language && (
-                <>
-                  <dt>{t("edit_language", { defaultValue: "Language" })}</dt>
-                  <dd>{comic.language}</dd>
-                </>
-              )}
-              <dt>{t("readingDirection", { defaultValue: "Direction" })}</dt>
-              <dd>
-                {comic.readingDirection === "rtl"
-                  ? t("directionRtl")
-                  : comic.readingDirection === "ltr"
-                    ? t("directionLtr")
-                    : t("directionInherit")}
-              </dd>
-            </dl>
-          </WorkDetailSection>
 
           {comic.isCollectedEdition && (
             <WorkDetailSection
@@ -605,42 +706,7 @@ export function ComicDetailPage() {
 
       {activeTab === "journal" && <ComicJournalTab comic={comic} />}
 
-      {activeTab === "history" && (
-        <WorkDetailSection
-          label={t("tabHistory", { defaultValue: "Reading history" })}
-        >
-          {comic.readingState ? (
-            <p className={styles.coverageStatus}>
-              {comic.readingState.direct
-                ? t("readDirectly")
-                : comic.readingState.derived
-                  ? t("readThroughCollection")
-                  : comic.readingState.partial
-                    ? t("partiallyCovered")
-                    : t("unread")}
-              {!comic.readingState.digital
-                ? ` · ${comic.readingState.physical ? t("physicalOnly") : comic.readingState.external ? t("externalOnly") : t("unavailableDigitally")}`
-                : null}
-              {comic.readingState.derived && comic.readingState.sourceId ? (
-                <>
-                  {" · "}
-                  <Link
-                    to={`/comics/${encodeURIComponent(comic.readingState.sourceId)}`}
-                  >
-                    {t("viewCollectedEdition")}
-                  </Link>
-                </>
-              ) : null}
-            </p>
-          ) : (
-            <EmptyState
-              ns="comics"
-              titleKey="unread"
-              detailKey="noJournalDetail"
-            />
-          )}
-        </WorkDetailSection>
-      )}
+      {activeTab === "history" && <ComicHistoryTab comic={comic} />}
 
       {activeTab === "review" && (
         <WorkDetailSection

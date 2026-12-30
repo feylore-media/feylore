@@ -1647,7 +1647,7 @@ export class ComicsService {
     const found = row[0];
     if (!found) throw new NotFoundError("Comic not found");
 
-    const [reps, externalSources, creators] = await Promise.all([
+    const [reps, externalSources, creators, genreRows] = await Promise.all([
       this.db
         .select({
           id: schema.representations.id,
@@ -1735,6 +1735,11 @@ export class ComicsService {
           asc(schema.personCredits.sortOrder),
           asc(schema.personCredits.id),
         ),
+      this.db
+        .select({ name: schema.comicGenres.name })
+        .from(schema.comicGenres)
+        .where(eq(schema.comicGenres.comicId, found.comic.id))
+        .orderBy(asc(schema.comicGenres.name)),
     ]);
 
     const comic = found.comic;
@@ -1763,6 +1768,13 @@ export class ComicsService {
         comic.readingDirection === "ltr" || comic.readingDirection === "rtl"
           ? comic.readingDirection
           : "inherit",
+      effectiveReadingDirection:
+        comic.readingDirection === "ltr" || comic.readingDirection === "rtl"
+          ? comic.readingDirection
+          : found.series?.defaultReadingDirection === "rtl"
+            ? "rtl"
+            : "ltr",
+      genres: genreRows.map((g) => g.name),
       isCollectedEdition: comic.isCollectedEdition,
       correctedCoverId:
         reps.find(

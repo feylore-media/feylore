@@ -185,6 +185,21 @@ This reconciliation closes implementation gaps in the areas marked complete abov
   - Authenticated Playwright verification (`1280×800`, `768×1024`, `375×812`, light & night/dark themes) captured comparable Books Detail (`books-detail-desktop.png`) and Comic Detail tabs, Home, Library, Pull list, Discovery, Following, Story Arcs, Series, CBZ/PDF Reader, and restricted-access `404` checks with `0` console errors, `0` failed HTTP responses, `0` horizontal overflow failures, persisted rating (`2/5`) and favorite toggle, and `Page 3 of 12` CBZ reload restoration.
   - `pnpm typecheck` (`0` errors), `pnpm lint` (`0` errors, 18 pre-existing warnings), `pnpm format:check`, `pnpm build`, `pnpm test:unit` (`117/117` files, `748/748` tests, `0` skipped), and scoped PostgreSQL integration regressions (`10/10` files, `95/95` tests across Books, EPUB, Comics, OPDS, Shelves, and User Ratings) all passed.
 
+## Final Presentation Consistency (2026-12-30)
+
+- **Shared Component Ownership & Hero Consistency:**
+  - Moved `AddToShelfMenu` to `src/web/components/shelves/AddToShelfMenu.tsx` (with a backward-compatible re-export in `src/web/components/books/AddToShelfMenu.tsx`) so shared shelf actions no longer depend on Books-specific styles.
+  - Added `compact` inline mode to `src/web/components/ratings/SubjectRatingControl.tsx` (`subject-rating.module.css`) for hero placement while retaining full simple/advanced rating controls in `Rate & Review`.
+  - Updated `src/shared/comics.ts` and `src/server/modules/comics/service.ts` (`getForUser`) to return `genres` and `effectiveReadingDirection` (`ltr` | `rtl`) without exposing internal `"inherit"` terminology.
+  - Aligned `src/web/app/pages/comics/ComicDetailPage.tsx` with `BookDetailHero`: compact inline rating, `heroFactsGrid` metadata summary panel (with localized `Intl.DisplayNames` language and effective direction), primary contributors (`identityLinks`), genres & catalog/personal tags (`heroClassificationRow` + inline `heroTagEditor` via `/search/tags`), deduplicated series/issue eyebrow, and `OverflowMenu` (`More`) housing secondary/wishlist/tag/ComicInfo actions.
+  - Refined responsive `.identityCover` sizing in `src/web/components/work-detail/work-detail.module.css` (`9rem` at `<=768px` tablet, `5.75rem` at `<=560px` mobile).
+- **Shared History & Journal Parity:**
+  - Implemented `src/web/app/pages/comics/ComicHistoryTab.tsx` backed by `/api/v1/comics/:ref/reading-history`, `/reading-status`, `/reading-history/occurrences` (rereads), and `/reading-positions` (manual page records).
+  - Implemented `src/web/app/pages/comics/ComicJournalTab.tsx` backed by `/api/v1/comics/:ref/bookmarks`, `/annotations`, and `/journal-entries` (`note`, `quote`, `highlight`) in shared `Tabs`.
+- **Populated Verification:**
+  - Populated Playwright run (`feylore_test_comics_ux`, dropped afterward) exercised contributors, genres, catalog & personal tags, multiple editions, physical ownership, reading history (status, reread occurrence, manual page position), journal entries, bookmarks, page notes, `2/5` star rating, favorite toggle, CBZ/PDF reading, and `404` access isolation with `0` console errors, `0` failed HTTP responses, and `0` horizontal overflow failures across `1280×800`, `768×1024`, and `375×812`.
+  - `pnpm typecheck`, `pnpm lint` (`0` errors, 18 pre-existing warnings), `pnpm format:check`, `pnpm db:check`, `pnpm build`, `pnpm test:unit` (`117/117` files, `748/748` tests, `0` skipped), and scoped integration regressions (`10/10` files, `95/95` tests on disposable `feylore_test_comics_ui`, dropped afterward) all passed.
+
 ## Completion rule
 
 ### Collector and Linux validation continuation (2026-12-28)

@@ -29,12 +29,14 @@ interface SubjectRatingControlProps {
     | "podcast_episode";
   subjectId: string;
   moduleId: RatingModuleId;
+  compact?: boolean;
 }
 
 export function SubjectRatingControl({
   subjectType,
   subjectId,
   moduleId,
+  compact = false,
 }: SubjectRatingControlProps) {
   const [prefs, setPrefs] = useState<UserRatingPreferences | null>(null);
   const [summary, setSummary] = useState<SubjectRatingSummary | null>(null);
@@ -189,6 +191,30 @@ export function SubjectRatingControl({
           effectiveScale,
         )
       : null;
+
+  if (compact) {
+    return (
+      <div className={styles.compactBar} aria-label="Your rating">
+        <SimpleRatingInput
+          scale={effectiveScale}
+          value={userDisplay?.value ?? null}
+          disabled={busy}
+          onChange={(val) => void saveSimple(val)}
+        />
+        {summary?.userRating && (
+          <Button
+            type="button"
+            variant="subtle"
+            size="sm"
+            disabled={busy}
+            onClick={() => void clearRating()}
+          >
+            Clear
+          </Button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <section className={styles.container} aria-label="Your rating">

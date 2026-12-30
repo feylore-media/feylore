@@ -230,6 +230,8 @@ export interface ComicDetail extends ComicListItem {
   imprint: string | null;
   language: string | null;
   readingDirection: "inherit" | "ltr" | "rtl";
+  effectiveReadingDirection: "ltr" | "rtl";
+  genres: string[];
   isCollectedEdition: boolean;
   hasComicInfo: boolean;
   representations: ComicRepresentationSummary[];

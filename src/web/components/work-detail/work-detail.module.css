@@ -1024,8 +1024,8 @@
   }
 
   .identityCover {
-    width: 5.75rem;
-    flex: 0 0 5.75rem;
+    width: 9rem;
+    flex: 0 0 9rem;
   }
 
   .identityBody {
@@ -1044,5 +1044,12 @@
 
   .editionCardHeader {
     flex-direction: column;
+  }
+}
+
+@media (max-width: 560px) {
+  .identityCover {
+    width: 5.75rem;
+    flex: 0 0 5.75rem;
   }
 }
