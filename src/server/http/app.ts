@@ -2,7 +2,10 @@ import Fastify from "fastify";
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
-import { productionContentSecurityPolicy } from "./content-security-policy.js";
+import {
+  productionContentSecurityPolicy,
+  readerHostContentSecurityPolicyHeader,
+} from "./content-security-policy.js";
 import rateLimit from "@fastify/rate-limit";
 import fastifyStatic from "@fastify/static";
 import path from "node:path";
@@ -180,6 +183,17 @@ export async function buildApp(options: { rateLimitMax?: number } = {}) {
   // Register built-in fonts (safe to fail when assets are absent).
   await ctx.fonts.ensureBuiltins().catch((err) => {
     app.log.warn({ err }, "Failed to register built-in fonts");
+  });
+
+  app.get("/readium-host.html", async (_request, reply) => {
+    if (config.NODE_ENV === "production") {
+      reply.header(
+        "Content-Security-Policy",
+        readerHostContentSecurityPolicyHeader,
+      );
+    }
+    reply.type("text/html; charset=utf-8");
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Reader Frame</title><style>html,body,#readium-container{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:transparent;}</style></head><body><div id="readium-container"></div></body></html>`;
   });
 
   app.get("/health/live", async () => ({ status: "ok" }));

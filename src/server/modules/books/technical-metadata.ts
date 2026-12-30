@@ -224,6 +224,7 @@ export function buildTechnicalSummaryFromCachedPayload(
   const fmt = format.toLowerCase();
   const payload = cachedPayload ?? {};
   const isEpub = fmt === "epub";
+  const isPdf = fmt === "pdf";
   const drmStatus =
     payload.drmStatus === "none" ||
     payload.drmStatus === "encrypted" ||
@@ -232,7 +233,7 @@ export function buildTechnicalSummaryFromCachedPayload(
       : undefined;
   const unavailable = Boolean(fileMeta.unavailable || fileMeta.missingAt);
   const inAppReaderSupported =
-    isEpub && !unavailable && drmStatus !== "encrypted";
+    (isEpub || isPdf) && !unavailable && drmStatus !== "encrypted";
   const mediaOverlays =
     typeof payload.mediaOverlays === "boolean"
       ? payload.mediaOverlays
@@ -241,8 +242,8 @@ export function buildTechnicalSummaryFromCachedPayload(
   let downloadOnlyReason: string | undefined;
   if (unavailable) {
     downloadOnlyReason = "File is currently unavailable in storage.";
-  } else if (!isEpub) {
-    downloadOnlyReason = `In-app reading is supported for EPUB in V1; ${fmt.toUpperCase()} files are available for download.`;
+  } else if (!isEpub && !isPdf) {
+    downloadOnlyReason = `In-app reading is supported for EPUB and PDF in V1; ${fmt.toUpperCase()} files are available for download.`;
   } else if (drmStatus === "encrypted") {
     downloadOnlyReason =
       "DRM-protected EPUB cannot be rendered in the web reader.";

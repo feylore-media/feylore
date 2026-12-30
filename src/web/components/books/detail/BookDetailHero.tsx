@@ -274,11 +274,12 @@ export function BookDetailHero({
         ? t("readAgain")
         : t("continueReading");
 
-  const readableEpub = book.representations.find(
-    (r) => r.format.toLowerCase() === "epub" && !r.unavailableAt,
+  const readableRep = book.representations.find(
+    (r) =>
+      ["epub", "pdf"].includes(r.format.toLowerCase()) && !r.unavailableAt,
   );
   const canOpenReader =
-    readingState.canContinueInReader || Boolean(readableEpub);
+    readingState.canContinueInReader || Boolean(readableRep);
 
   const downloadableRep = book.representations.find(
     (r) => !r.unavailableAt && r.files.length > 0,
@@ -556,7 +557,7 @@ export function BookDetailHero({
             type="button"
             onClick={() => {
               const targetRepId =
-                readingState.readerTargetRepresentationId ?? readableEpub?.id;
+                readingState.readerTargetRepresentationId ?? readableRep?.id;
               navigate(
                 targetRepId
                   ? `${bookReaderPath(book.slug)}?rep=${encodeURIComponent(targetRepId)}`

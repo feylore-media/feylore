@@ -7,6 +7,9 @@ import { useTranslation } from "react-i18next";
 import type { BookDetail } from "@shared/books";
 import { api } from "../../api";
 import { Button } from "../../../components/primitives";
+import { PdfJsAdapter } from "../../../reader/adapter/PdfJsAdapter";
+import { createEpubReader } from "../../../reader/adapter/EpubReadiumAdapter";
+import type { ReaderAdapter } from "../../../reader/adapter/types";
 import {
   ReaderSessionProvider,
   useReaderSession,
@@ -75,6 +78,8 @@ function ReaderContent({
     );
   }
 
+  const isPdf = state.capabilities?.supportsBookmarks && state.capabilities?.isReflowable === false && state.currentLocator?.type === "pdf-page";
+
   return (
     <div
       className={styles.readerShell}
@@ -100,6 +105,8 @@ function ReaderContent({
         ttsEnabled={state.ttsEnabled}
         progressLabel={progressLabel}
         typography={state.typography}
+        fixedPageControls={isPdf}
+        supportsContinuousScroll={isPdf}
         selectionVisible={!!state.selection}
         selectionClubActions={
           state.selection && (
@@ -160,11 +167,12 @@ export function BookReaderPage() {
 
   if (!book || !slug) return <p role="status">{t("readerLoading")}</p>;
 
-  const epubReps = book.representations.filter(
-    (r) => r.format === "epub" && !r.unavailableAt,
+  const readableReps = book.representations.filter(
+    (r) =>
+      ["epub", "pdf"].includes(r.format.toLowerCase()) && !r.unavailableAt,
   );
 
-  if (epubReps.length === 0) {
+  if (readableReps.length === 0) {
     return (
       <div className={styles.readerShell}>
         <ReaderErrorState
@@ -178,7 +186,7 @@ export function BookReaderPage() {
   const needsPicker =
     !repParam &&
     !book.userState.progressRepresentationId &&
-    epubReps.length > 1;
+    readableReps.length > 1;
 
   if (needsPicker) {
     return (
@@ -188,7 +196,7 @@ export function BookReaderPage() {
         </div>
         <div className={styles.repPicker}>
           <h2>{t("selectRepresentation")}</h2>
-          {epubReps.map((rep) => (
+          {readableReps.map((rep) => (
             <Button
               key={rep.id}
               type="button"
@@ -202,7 +210,8 @@ export function BookReaderPage() {
               }}
             >
               {t("readerRepOption", {
-                defaultValue: "EPUB · {{count}} file(s)",
+                defaultValue: "{{format}} · {{count}} file(s)",
+                format: rep.format.toUpperCase(),
                 count: rep.files.length,
               })}
             </Button>
@@ -212,19 +221,35 @@ export function BookReaderPage() {
     );
   }
 
-  const initialRep =
+  const initialRepId =
     repParam ??
     (book.userState.progressRepresentationId &&
-    epubReps.some((r) => r.id === book.userState.progressRepresentationId)
+    readableReps.some((r) => r.id === book.userState.progressRepresentationId)
       ? book.userState.progressRepresentationId
-      : epubReps[0]!.id);
+      : readableReps[0]!.id);
+  const selectedRep =
+    readableReps.find((r) => r.id === initialRepId) ?? readableReps[0]!;
+  const isPdfRep = selectedRep.format.toLowerCase() === "pdf";
+  const pdfFileId =
+    selectedRep.files.find((f) => f.role === "content")?.id ??
+    selectedRep.files[0]?.id;
 
   return (
     <ReaderSessionProvider
       bookSlug={slug}
       book={book}
-      initialRepresentationId={initialRep}
+      initialRepresentationId={selectedRep.id}
       containerRef={containerRef}
+      publicationUrl={
+        isPdfRep && pdfFileId
+          ? `/api/v1/files/${encodeURIComponent(pdfFileId)}/content`
+          : undefined
+      }
+      adapterFactory={(container, format): ReaderAdapter =>
+        format.toLowerCase() === "pdf"
+          ? new PdfJsAdapter(container)
+          : createEpubReader(container)
+      }
     >
       <ReaderContent containerRef={containerRef} slug={slug} />
     </ReaderSessionProvider>

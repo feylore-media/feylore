@@ -138,6 +138,7 @@ export class EpubReadiumAdapter implements ReaderAdapter {
     supportsBookmarks: true,
     supportsAnnotations: true,
   };
+  private hostFrame: HTMLIFrameElement | null = null;
   private ttsUtterance: SpeechSynthesisUtterance | null = null;
   private overlay = new MediaOverlayController();
   private overlayResourceBase = "";
@@ -219,8 +220,10 @@ export class EpubReadiumAdapter implements ReaderAdapter {
       ? this.resolveLocator(initialLocator)
       : undefined;
 
+    const navigatorContainer = await this.mountReadiumHostContainer();
+
     this.navigator = new EpubNavigator(
-      this.container,
+      navigatorContainer,
       this.publication,
       {
         positionChanged: (loc) => {
@@ -262,12 +265,50 @@ export class EpubReadiumAdapter implements ReaderAdapter {
     if (this.typography) this.setTypography(this.typography);
   }
 
+  private async mountReadiumHostContainer(): Promise<HTMLElement> {
+    if (
+      typeof document === "undefined" ||
+      typeof window === "undefined" ||
+      window.location.origin === "null"
+    ) {
+      return this.container;
+    }
+
+    const frame = document.createElement("iframe");
+    frame.src = "/readium-host.html";
+    frame.title = "EPUB Reader";
+    frame.style.width = "100%";
+    frame.style.height = "100%";
+    frame.style.border = "0";
+    frame.style.display = "block";
+    this.container.innerHTML = "";
+    this.container.appendChild(frame);
+    this.hostFrame = frame;
+
+    await new Promise<void>((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        resolve();
+      };
+      frame.addEventListener("load", finish, { once: true });
+      frame.addEventListener("error", finish, { once: true });
+      window.setTimeout(finish, 1500);
+    });
+
+    const inner = frame.contentDocument?.getElementById("readium-container");
+    return inner ?? this.container;
+  }
+
   destroy() {
     window.speechSynthesis.cancel();
     this.overlay.destroy();
     void this.navigator?.destroy();
     this.navigator = null;
     this.publication = null;
+    this.hostFrame?.remove();
+    this.hostFrame = null;
     this.container.innerHTML = "";
   }
 

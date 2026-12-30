@@ -101,9 +101,10 @@ function RepresentationCard({
   const tech = rep.technical;
   const isUnavailable =
     Boolean(rep.unavailableAt) || Boolean(contentFile?.missingAt);
+  const formatLower = rep.format.toLowerCase();
   const inAppSupported =
     !isUnavailable &&
-    (tech?.inAppReaderSupported ?? rep.format.toLowerCase() === "epub");
+    (tech?.inAppReaderSupported ?? ["epub", "pdf"].includes(formatLower));
 
   async function copyChecksum(fileId: string, checksum: string) {
     try {
@@ -137,9 +138,13 @@ function RepresentationCard({
           )}
           {inAppSupported ? (
             <Tag role="info" variant="soft">
-              {t("inAppReaderSupported", {
-                defaultValue: "In-app EPUB reader",
-              })}
+              {formatLower === "pdf"
+                ? t("inAppPdfReaderSupported", {
+                    defaultValue: "In-app PDF reader",
+                  })
+                : t("inAppReaderSupported", {
+                    defaultValue: "In-app EPUB reader",
+                  })}
             </Tag>
           ) : !isUnavailable ? (
             <Tag role="neutral" variant="outline">

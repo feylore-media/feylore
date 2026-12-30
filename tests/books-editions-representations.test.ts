@@ -544,7 +544,7 @@ describe("Books Editions, Custom Metadata, Representation Lifecycle, Series & Pa
     expect(epubRep.technical.checksum).toBeUndefined();
     expect(pdfRep.technical.pdfVersion).toBe("1.7");
     expect(pdfRep.technical.pageCount).toBe(42);
-    expect(pdfRep.technical.inAppReaderSupported).toBe(false);
+    expect(pdfRep.technical.inAppReaderSupported).toBe(true);
     expect(cbzRep.technical.imageCount).toBe(2);
     expect(cbzRep.technical.inAppReaderSupported).toBe(false);
 

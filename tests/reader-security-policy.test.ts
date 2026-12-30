@@ -1,7 +1,10 @@
 import { expect, it } from "vitest";
 import Fastify from "fastify";
 import helmet from "@fastify/helmet";
-import { productionContentSecurityPolicy } from "../src/server/http/content-security-policy.js";
+import {
+  productionContentSecurityPolicy,
+  readerHostContentSecurityPolicyHeader,
+} from "../src/server/http/content-security-policy.js";
 
 it("permits Readium frames and styles while retaining restrictive script and embedding policy", async () => {
   const app = Fastify();
@@ -33,4 +36,20 @@ it("permits Readium frames and styles while retaining restrictive script and emb
   } finally {
     await app.close();
   }
+});
+
+it("scopes blob script execution strictly to the isolated reader host frame without unsafe-inline or unsafe-eval", () => {
+  const directives = new Map(
+    readerHostContentSecurityPolicyHeader.split(";").map((value) => {
+      const [key, ...sources] = value.trim().split(/\s+/);
+      return [key, sources];
+    }),
+  );
+  expect(directives.get("script-src")).toEqual(["'self'", "blob:"]);
+  expect(directives.get("script-src-attr")).toEqual(["'none'"]);
+  expect(directives.get("object-src")).toEqual(["'none'"]);
+  expect(directives.get("frame-ancestors")).toEqual(["'self'"]);
+  expect(directives.get("base-uri")).toEqual(["'self'"]);
+  expect(directives.get("script-src")).not.toContain("'unsafe-inline'");
+  expect(directives.get("script-src")).not.toContain("'unsafe-eval'");
 });
