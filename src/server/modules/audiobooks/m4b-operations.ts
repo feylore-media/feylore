@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AppContext } from "../../context.js";
 import * as s from "../../db/schema.js";
@@ -14,10 +14,7 @@ import {
   ValidationError,
 } from "../../../shared/errors.js";
 import { PERMISSIONS } from "../../../shared/permissions.js";
-import {
-  hashFileOnce,
-  placeManagedFile,
-} from "../intake/storage-placement.js";
+import { hashFileOnce, placeManagedFile } from "../intake/storage-placement.js";
 import { upsertFileRow } from "../intake/identity-utils.js";
 import { JOB_TYPES } from "../jobs/types.js";
 import { playbackChaptersSchema } from "../../../shared/playback.js";
@@ -100,7 +97,14 @@ export async function defaultFfmpegRunner(
   }
   args.push("-map", "0:a", "-map_metadata", "1", "-map_chapters", "1");
   if (input.coverFile) {
-    args.push("-map", "2:v", "-disposition:v:0", "attached_pic", "-c:v", "copy");
+    args.push(
+      "-map",
+      "2:v",
+      "-disposition:v:0",
+      "attached_pic",
+      "-c:v",
+      "copy",
+    );
   }
   if (input.reencode) {
     args.push("-c:a", "aac", "-b:a", "128k");
@@ -135,9 +139,7 @@ export function setM4bFfmpegRunnerForTest(runner: FfmpegRunner | null) {
 }
 
 function escapeFfmetadata(value: string): string {
-  return value.replace(/[=;#\\\n]/g, (ch) =>
-    ch === "\n" ? " " : `\\${ch}`,
-  );
+  return value.replace(/[=;#\\\n]/g, (ch) => (ch === "\n" ? " " : `\\${ch}`));
 }
 
 /** Builds FFMETADATA1 content with audiobook tags and millisecond chapters. */
@@ -198,9 +200,7 @@ export function mapTimelinePositionToM4b(
     0,
     Math.min(locator.trackIndex ?? 0, durations.length - 1),
   );
-  const offset = durations
-    .slice(0, trackIdx)
-    .reduce((sum, d) => sum + d, 0);
+  const offset = durations.slice(0, trackIdx).reduce((sum, d) => sum + d, 0);
   const localPos = Math.max(0, locator.positionSeconds ?? 0);
   return {
     positionSeconds: Math.min(totalDurationSeconds, offset + localPos),
@@ -352,7 +352,10 @@ export async function enqueueAudiobookM4bJob(
   extra: Record<string, unknown> = {},
 ) {
   const perms = await ctx.authz.loadUserPermissions(userId);
-  if (!perms.has(PERMISSIONS.AUDIOBOOKS_WRITE) || !perms.has(PERMISSIONS.INGEST_WRITE)) {
+  if (
+    !perms.has(PERMISSIONS.AUDIOBOOKS_WRITE) ||
+    !perms.has(PERMISSIONS.INGEST_WRITE)
+  ) {
     throw new ForbiddenError();
   }
   const { audiobook } = await requireAccessibleAudiobookRep(
@@ -384,9 +387,7 @@ export async function runAudiobookM4bJob(
   const audiobookId = String(payload.audiobookId ?? "");
   const representationId = String(payload.representationId ?? "");
   const action = String(payload.audiobookAction ?? "convert") as
-    | "convert"
-    | "write"
-    | "restore";
+    "convert" | "write" | "restore";
 
   const { audiobook, rep, files } = await requireAccessibleAudiobookRep(
     ctx,
@@ -470,7 +471,9 @@ export async function runAudiobookM4bJob(
           title: ch.title,
           startSeconds: cumulativeOffset + ch.startSeconds,
           endSeconds:
-            ch.endSeconds != null ? cumulativeOffset + ch.endSeconds : undefined,
+            ch.endSeconds != null
+              ? cumulativeOffset + ch.endSeconds
+              : undefined,
         });
       }
     } else if (dur != null && files.length > 1) {

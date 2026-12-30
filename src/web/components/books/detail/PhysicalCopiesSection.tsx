@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import type { BookDetail, PhysicalCopyPublic } from "@shared/books";
+import type { PhysicalCopyPublic } from "@shared/books";
 import { PERMISSIONS } from "@shared/permissions";
 import { api } from "../../../app/api";
 import { usePermission } from "../../../app/auth-context";
@@ -18,7 +18,11 @@ import {
 
 interface PhysicalCopiesSectionProps {
   slug: string;
-  manifestations: Array<{ id: string; label?: string | null }>;
+  manifestations: Array<{
+    id: string;
+    label?: string | null;
+    externalId?: string | null;
+  }>;
   refreshVersion: number;
   resourceBase?: "books" | "audiobooks";
 }

@@ -7,7 +7,7 @@ This matrix tracks implementation and acceptance evidence across the Feylore mod
 1–6. Core Platform, Comics, Music, Podcasts, Movies, Television (completed / prior cycles)
 7. **TTRPG** — Deferred as an independent media domain (future support retained through Books publication metadata, specialized metadata parsers, System-associated Shelves, Campaign Clubs, and eventual Esiana integration; no destructive removal or schema drops).
 8. **Books** — Verified & Accepted for implemented V1 scope ([BOOKS-MATURITY-TRACKER.md](BOOKS-MATURITY-TRACKER.md))
-9. **Audiobooks** — Verified for core playback, progress, relationships & 500-track scale; server-side M4B transcoding/export & physical-copy UI remain open ([AUDIOBOOKS-MATURITY-TRACKER.md](AUDIOBOOKS-MATURITY-TRACKER.md))
+9. **Audiobooks** — Implemented & Verified for core playback, M4B packaging/write-back/restore/export, ownership parity & 500-track scale ([AUDIOBOOKS-MATURITY-TRACKER.md](AUDIOBOOKS-MATURITY-TRACKER.md))
 10. **People**
 11. **Shelves**
 12. **Universes**
@@ -17,11 +17,11 @@ This matrix tracks implementation and acceptance evidence across the Feylore mod
 
 | Capability | Status | Evidence |
 |---|---|---|
-| Books EPUB & PDF Reading + Scoped Production CSP | Verified & Accepted | `/read/*` scoped CSP + Workbox `navigateFallbackDenylist`; `PdfJsAdapter` wired in `BookReaderPage`; `tests/reader-security-policy.test.ts` (2/2); production Edge EPUB (`1057 ms`) & PDF (`1040 ms`) with `0` console/CSP errors |
-| Shared Reading & Listening Progress | Verified & Accepted | `tests/reading-progress-acceptance.test.ts` (1/1) + 21 existing progress tests; Readium locators, Storyteller URI fragments, backward vs. stale concurrency, representation switching, rereads, activity dedupe, user isolation |
-| Cross-Domain Related Media (5 Domains) | Verified & Accepted | `book`, `audiobook`, `comic`, `movie`, `tv` endpoints, `audio_narration_of`/`abridgment_of`/`novelization_of` predicates, bounded common-source discovery, strict permission/membership filtering, shared `RelatedMediaSection` UI; `tests/cross-domain-relationships.test.ts` (1/1) + `tests/audiobooks-relationships.test.ts` (2/2) |
-| Audiobooks Playback & 500-Track / 2,000-Marker Scale | Verified | `tests/audiobooks-acceptance.test.ts` (2/2), 38 web playback unit tests, 35 integration tests; production browser playback (`532 ms`), `0` overflows |
-| Audiobooks Server-Side M4B Export & Physical-Copy UI | Open / Deferred | Metadata overrides, device-local chapter edits & original-file downloads are verified; server-side M4B packaging/write-back & physical-copy UI parity remain open |
+| Books EPUB & PDF Reading + Scoped Production CSP | Implemented & Verified | `/read/*` scoped CSP + Workbox `navigateFallbackDenylist`; `PdfJsAdapter` wired in `BookReaderPage`; `tests/reader-security-policy.test.ts` (2/2); production Edge EPUB (`1092 ms`) & PDF (`1012 ms`) with untrusted script blocking verified |
+| Shared Reading & Listening Progress | Implemented & Verified | `tests/reading-progress-acceptance.test.ts` (1/1) + 21 existing progress tests; Readium locators, Storyteller URI fragments, backward vs. stale concurrency, representation switching, rereads, activity dedupe, user isolation |
+| Cross-Domain Related Media (5 Domains) | Implemented & Verified | `book`, `audiobook`, `comic`, `movie`, `tv` endpoints, `audio_narration_of`/`abridgment_of`/`novelization_of` predicates, bounded common-source discovery, strict permission/membership filtering, shared `RelatedMediaSection` UI; `tests/cross-domain-relationships.test.ts` (1/1), `tests/audiobooks-relationships.test.ts` (2/2), Movies/TV regressions (`9/9`) |
+| Audiobooks Playback & 500-Track / 2,000-Marker Scale | Implemented & Verified | `tests/audiobooks-acceptance.test.ts` (2/2), 38 web playback unit tests, 35 integration tests; production browser playback (`534 ms`), `0` overflows |
+| Audiobooks M4B Packaging, Write-Back/Restore, Export & Ownership Parity | Implemented & Verified (test runner seam; host `ffmpeg` unverified) | `tests/audiobooks-m4b-lifecycle.test.ts` (3/3), `0017_audiobooks_physical_holdings.sql`, `AudiobookM4bPanel` & `PhysicalCopiesSection` on `AudiobookDetailPage`; host `ffmpeg` binary not installed on Windows test machine |
 
 ## Comics Maturity Capabilities
 
