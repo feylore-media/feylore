@@ -79,6 +79,10 @@ export class ShelfMembershipService {
     }>(
       `WITH RECURSIVE roots(root_id) AS (
          SELECT unnest($1::uuid[])
+       ), hierarchy_edges(parent_shelf_id, child_shelf_id, sort_order, max_depth) AS (
+         SELECT parent_shelf_id, child_shelf_id, sort_order, 4 FROM shelf_relationships
+         UNION ALL
+         SELECT shelf_id, source_shelf_id, 0, 5 FROM shelf_mirrors WHERE source_shelf_id IS NOT NULL
        ), visible_paths(root_id,shelf_id,depth,shelf_path,scope_path,order_path) AS (
          SELECT roots.root_id, root.id, 0, ARRAY[root.id]::uuid[],
                 ARRAY[root.scope]::text[], ARRAY[]::int[]
@@ -89,13 +93,17 @@ export class ShelfMembershipService {
                 visible_paths.scope_path || child.scope,
                 visible_paths.order_path || relationship.sort_order
          FROM visible_paths
-         JOIN shelf_relationships relationship
+         JOIN hierarchy_edges relationship
            ON relationship.parent_shelf_id=visible_paths.shelf_id
          JOIN shelves child ON child.id=relationship.child_shelf_id
-         WHERE visible_paths.depth < 4
+         WHERE visible_paths.depth < relationship.max_depth
            AND NOT child.id=ANY(visible_paths.shelf_path)
            AND (child.owner_user_id=$2::uuid
              OR (child.visibility IN ('shared','collaborative') AND $3::boolean)
+             OR (child.visibility='collaborative' AND EXISTS (
+               SELECT 1 FROM shelf_grants grant_row
+               WHERE grant_row.shelf_id=child.id AND grant_row.user_id=$2::uuid
+             ))
              OR (child.visibility='club' AND EXISTS (
                SELECT 1 FROM club_members member
                WHERE member.club_id=child.club_id AND member.user_id=$2::uuid
@@ -180,7 +188,20 @@ export class ShelfMembershipService {
       ? `rule_refs AS (${rules.join(" UNION ALL ")})`
       : `rule_refs AS (SELECT NULL::uuid shelf_id,NULL::text subject_type,NULL::text subject_id,NULL::timestamptz added_at WHERE false)`;
     const limitParam = parameter(perShelfLimit, "int");
-    const candidateCtes = buildCandidateValuesCtes("$1", requiredFields);
+    const allowedTypes = new Set<string>();
+    for (const path of paths) {
+      for (const t of path.allowedTypes) allowedTypes.add(t);
+    }
+    const candidateCtes = buildCandidateValuesCtes(
+      "$1",
+      requiredFields,
+      undefined,
+      {
+        allowedSubjectTypes: allowedTypes,
+        restrictToManualShelfIdsParam:
+          rules.length === 0 ? reachableParam : undefined,
+      },
+    );
     const result = await this.db.$client.query<{
       root_id: string;
       subject_type: string;
@@ -256,14 +277,15 @@ export class ShelfMembershipService {
     query: { cursor?: string; limit: number },
     sourceFilter?: ShelfMembershipFilter,
     subjectRefs?: Array<{ subjectType: string; subjectId: string }>,
+    canReadShared = true,
   ): Promise<{
     items: UnifiedShelfMember[];
     total: number;
     nextCursor?: string;
   }> {
-    const paths = (await listVisibleShelfPaths(this.db, userId, shelf.id)).sort(
-      comparePathOrder,
-    );
+    const paths = (
+      await listVisibleShelfPaths(this.db, userId, shelf.id, canReadShared)
+    ).sort(comparePathOrder);
     if (paths.length === 0) return { items: [], total: 0 };
     const shelfIds = [...new Set(paths.flatMap((path) => path.shelfIds))];
     const rows = await this.db
@@ -352,7 +374,20 @@ export class ShelfMembershipService {
     const offset = query.cursor ? Number(query.cursor) : 0;
     const limitParam = parameter(query.limit + 1, "int");
     const offsetParam = parameter(offset, "int");
-    const candidateCtes = buildCandidateValuesCtes("$1", candidateFields);
+    const allowedTypes = new Set<string>();
+    for (const path of pathRows) {
+      for (const t of path.allowed_types) allowedTypes.add(t);
+    }
+    const candidateCtes = buildCandidateValuesCtes(
+      "$1",
+      candidateFields,
+      undefined,
+      {
+        allowedSubjectTypes: allowedTypes,
+        restrictToManualShelfIdsParam:
+          ruleSelects.length === 0 ? reachableIds : undefined,
+      },
+    );
     const ruleCte = ruleSelects.length
       ? `rule_refs AS (${ruleSelects.join(" UNION ALL ")})`
       : "rule_refs AS (SELECT NULL::uuid AS shelf_id, NULL::text AS subject_type, NULL::text AS subject_id, NULL::timestamptz AS added_at WHERE false)";
@@ -470,8 +505,14 @@ export class ShelfMembershipService {
     userId: string,
     shelf: typeof schema.shelves.$inferSelect,
     sourceFilter?: ShelfMembershipFilter,
+    canReadShared = true,
   ): Promise<UnifiedShelfMember[]> {
-    const paths = await listVisibleShelfPaths(this.db, userId, shelf.id);
+    const paths = await listVisibleShelfPaths(
+      this.db,
+      userId,
+      shelf.id,
+      canReadShared,
+    );
     const shelfIds = [...new Set(paths.flatMap((path) => path.shelfIds))];
     if (shelfIds.length === 0) return [];
 

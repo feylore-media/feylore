@@ -40,9 +40,9 @@
   "ordersContainingWork": "Orders featuring this work",
   "orderPosition": "Entry {{position}}",
   "membershipSource": {
-    "manual": "direct",
-    "rule": "dynamic",
-    "inherited": "inherited"
+    "manual": "Added manually",
+    "rule": "Matched rule",
+    "inherited": "Inherited membership"
   },
   "createUniverse": "Create Universe",
   "noUniverses": "No Universes yet",
@@ -209,8 +209,8 @@
   "saveViewDescription": "Choose whether to capture the current results or reevaluate these filters as your library changes.",
   "saveViewName": "Shelf name",
   "saveViewMembership": "Membership",
-  "saveViewSnapshot": "Static snapshot",
-  "saveViewDynamic": "Dynamic rules",
+  "saveViewSnapshot": "Save current results",
+  "saveViewDynamic": "Keep filters updated",
   "saveViewPreviewing": "Previewing matches…",
   "saveViewMatches": "{{count}} accessible matches",
   "saveViewPreviewLabel": "Matching subjects preview",

@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Tab, TabList, TabPanel, Tabs } from "react-aria-components";
-import type { ShelfDetail, ShelfPublic } from "@shared/shelves";
-import type { ShelfWorkSummary } from "@shared/shelves";
+import type {
+  ShelfDetail,
+  ShelfMembershipFilter,
+  ShelfPublic,
+  ShelfWorkSummary,
+} from "@shared/shelves";
 import { api } from "../api";
 import { EmptyState, LoadingState } from "../../components/states";
 import { SortableShelfGrid } from "../../components/shelves/SortableShelfGrid";
@@ -13,7 +17,8 @@ import { ShelfOrdersPanel } from "../components/shelves/ShelfOrdersPanel";
 import { ShelfArtworkView } from "../../components/shelves/ShelfArtworkView";
 import { ShelfArtworkEditor } from "../../components/shelves/ShelfArtworkEditor";
 import shelfStyles from "../../components/shelves/shelves.module.css";
-import { Button } from "../../components/primitives";
+import { Button, Select } from "../../components/primitives";
+import { Tag } from "../../components/ui";
 import { ShelfCloneDialog } from "../../components/shelves/ShelfCloneDialog";
 import {
   LibraryLayoutControl,
@@ -23,6 +28,7 @@ import pageStyles from "./pages.module.css";
 
 export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { t } = useTranslation(["shelves", "books"]);
   const [detail, setDetail] = useState<ShelfDetail | null>(null);
@@ -32,9 +38,9 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
     searchParams.get("tab") === "orders" ? "orders" : "items",
   );
   const [layout, setLayout] = useState<"grid" | "list">("grid");
-  const [membershipView, setMembershipView] = useState<"effective" | "direct">(
-    "effective",
-  );
+  const [membershipView, setMembershipView] =
+    useState<ShelfMembershipFilter>("all");
+  const [mirrorBusy, setMirrorBusy] = useState(false);
   const [shelfOptions, setShelfOptions] = useState<ShelfPublic[]>([]);
   const [childToAttach, setChildToAttach] = useState("");
   const [moveTargets, setMoveTargets] = useState<Record<string, string>>({});
@@ -59,7 +65,7 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
       if (!cursor) setLoading(true);
       setError(false);
       const query = new URLSearchParams({ limit: "50" });
-      if (membershipView === "direct") query.set("source", "direct");
+      if (membershipView !== "all") query.set("source", membershipView);
       if (cursor) query.set("cursor", cursor);
       void api<{ data: ShelfDetail }>(`/shelves/${id}?${query}`)
         .then((r) => {
@@ -171,6 +177,52 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
       !isShelfCardSummary(item.subjectType, item.work),
   ).length;
 
+  const isMirror = Boolean(detail.shelf.mirror);
+  const canEditSource = detail.canEdit && !isMirror;
+
+  async function createMirror() {
+    if (!id) return;
+    setMirrorBusy(true);
+    try {
+      const res = await api<{ data: { id: string } }>(`/shelves/${id}/mirror`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      navigate(`/shelves/${res.data.id}`);
+    } finally {
+      setMirrorBusy(false);
+    }
+  }
+
+  async function convertMirrorToClone() {
+    if (!id) return;
+    setMirrorBusy(true);
+    try {
+      const res = await api<{ data: { id: string; kind?: string } }>(
+        `/shelves/${id}/mirror/convert-to-clone`,
+        { method: "POST", body: JSON.stringify({}) },
+      );
+      navigate(
+        res.data.kind === "universe"
+          ? `/universes/${res.data.id}`
+          : `/shelves/${res.data.id}`,
+      );
+    } finally {
+      setMirrorBusy(false);
+    }
+  }
+
+  async function unlinkMirror() {
+    if (!id) return;
+    setMirrorBusy(true);
+    try {
+      await api(`/shelves/${id}`, { method: "DELETE" });
+      navigate("/shelves");
+    } finally {
+      setMirrorBusy(false);
+    }
+  }
+
   return (
     <ShelfDropZone shelfId={id} className={pageStyles.page}>
       <p>
@@ -189,7 +241,40 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
           canEdit={detail.canEdit}
           isOwner={detail.shelf.isOwner}
         />
+        {detail.shelf.mirror && (
+          <Tag
+            role={detail.shelf.mirror.sourceAvailable ? "accent" : "warning"}
+            variant="soft"
+          >
+            {detail.shelf.mirror.sourceAvailable
+              ? t("shelves:liveMirrorBadge", { defaultValue: "Live mirror" })
+              : t("shelves:mirrorUnavailableBadge", {
+                  defaultValue: "Unavailable mirror",
+                })}
+          </Tag>
+        )}
       </h1>
+      {detail.shelf.mirror && (
+        <p role="status" className={pageStyles.lead}>
+          {detail.shelf.mirror.sourceAvailable &&
+          detail.shelf.mirror.sourceShelfId ? (
+            <>
+              {t("shelves:mirroringSource", {
+                defaultValue: "Live read-only mirror of",
+              })}{" "}
+              <Link to={`/shelves/${detail.shelf.mirror.sourceShelfId}`}>
+                {detail.shelf.mirror.sourceName}
+              </Link>
+              .
+            </>
+          ) : (
+            t("shelves:mirrorSourceUnavailable", {
+              defaultValue:
+                "The source shelf is no longer available or your access was revoked.",
+            })
+          )}
+        </p>
+      )}
       {detail.shelf.description && (
         <p className={pageStyles.lead}>{detail.shelf.description}</p>
       )}
@@ -201,15 +286,49 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
         · {t(`shelves:scopes.${detail.shelf.scope}`)}
       </p>
       <div className={pageStyles.shelfActions}>
+        {canEditSource && (
+          <Link to={`/shelves/${id}/edit`}>
+            <Button>{t("shelves:editShelf")}</Button>
+          </Link>
+        )}
         {detail.canEdit && (
+          <ShelfArtworkEditor shelf={detail.shelf} onSaved={load} />
+        )}
+        {!isMirror && (
           <>
-            <Link to={`/shelves/${id}/edit`}>
-              <Button>{t("shelves:editShelf")}</Button>
-            </Link>
-            <ShelfArtworkEditor shelf={detail.shelf} onSaved={load} />
+            <ShelfCloneDialog shelfId={id} shelfName={detail.shelf.name} />
+            <Button
+              type="button"
+              disabled={mirrorBusy}
+              onClick={() => void createMirror()}
+            >
+              {t("shelves:createMirror", { defaultValue: "Create live mirror" })}
+            </Button>
           </>
         )}
-        <ShelfCloneDialog shelfId={id} shelfName={detail.shelf.name} />
+        {isMirror && detail.canEdit && (
+          <>
+            {detail.shelf.mirror?.sourceAvailable && (
+              <Button
+                type="button"
+                variant="primary"
+                disabled={mirrorBusy}
+                onClick={() => void convertMirrorToClone()}
+              >
+                {t("shelves:convertToClone", {
+                  defaultValue: "Convert to independent clone",
+                })}
+              </Button>
+            )}
+            <Button
+              type="button"
+              disabled={mirrorBusy}
+              onClick={() => void unlinkMirror()}
+            >
+              {t("shelves:unlinkMirror", { defaultValue: "Unlink mirror" })}
+            </Button>
+          </>
+        )}
       </div>
 
       <section aria-labelledby="shelf-hierarchy-title">
@@ -246,7 +365,7 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
               {detail.hierarchy.children.map(({ shelf: child }, index) => (
                 <li key={child.id}>
                   <Link to={shelfHref(child)}>{child.name}</Link>
-                  {detail.canEdit && (
+                  {canEditSource && (
                     <>
                       <Button
                         aria-label={t("shelves:moveChildUp", {
@@ -318,7 +437,7 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
                         {t("shelves:moveChildTo", {
                           defaultValue: "Move under",
                         })}
-                        <select
+                        <Select
                           aria-label={t("shelves:moveChildToNamed", {
                             defaultValue: `Move ${child.name} under`,
                           })}
@@ -345,7 +464,7 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
                                 {option.name}
                               </option>
                             ))}
-                        </select>
+                        </Select>
                       </label>
                       <Button
                         disabled={!moveTargets[child.id]}
@@ -370,12 +489,12 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
             </ol>
           </div>
         )}
-        {detail.canEdit && (
+        {canEditSource && (
           <div>
             <label htmlFor="shelf-child-select">
               {t("shelves:attachChild", { defaultValue: "Attach child shelf" })}
             </label>
-            <select
+            <Select
               id="shelf-child-select"
               value={childToAttach}
               onChange={(event) => setChildToAttach(event.target.value)}
@@ -396,7 +515,7 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
                     {option.name}
                   </option>
                 ))}
-            </select>
+            </Select>
             <Button
               disabled={!childToAttach}
               onClick={() =>
@@ -441,23 +560,41 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
           </Tab>
         </TabList>
         <TabPanel id="items">
-          <Button
-            aria-pressed={membershipView === "effective"}
-            onClick={() =>
-              setMembershipView((view) =>
-                view === "effective" ? "direct" : "effective",
-              )
+          <Select
+            aria-label={t("shelves:membershipSourceFilter", {
+              defaultValue: "Membership source",
+            })}
+            value={membershipView}
+            onChange={(event) =>
+              setMembershipView(event.target.value as ShelfMembershipFilter)
             }
           >
-            {membershipView === "effective"
-              ? t("shelves:showingEffectiveMembership", {
-                  defaultValue:
-                    "Showing effective membership · show direct only",
-                })
-              : t("shelves:showingDirectMembership", {
-                  defaultValue: "Showing direct membership · show effective",
-                })}
-          </Button>
+            <option value="all">
+              {t("shelves:filterSourceAll", {
+                defaultValue: "All membership (effective)",
+              })}
+            </option>
+            <option value="direct">
+              {t("shelves:filterSourceDirect", {
+                defaultValue: "Direct membership only",
+              })}
+            </option>
+            <option value="manual">
+              {t("shelves:membershipSource.manual", {
+                defaultValue: "Added manually",
+              })}
+            </option>
+            <option value="rule">
+              {t("shelves:membershipSource.rule", {
+                defaultValue: "Matched rule",
+              })}
+            </option>
+            <option value="inherited">
+              {t("shelves:membershipSource.inherited", {
+                defaultValue: "Inherited membership",
+              })}
+            </option>
+          </Select>
           {!hasResolvableItems ? (
             detail.items.length === 0 ? (
               <EmptyState
@@ -478,7 +615,7 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
                   listLabel={t("shelves:listView")}
                 />
               </LibraryToolbar>
-              {detail.canEdit && selectedItems.size > 0 && (
+              {canEditSource && selectedItems.size > 0 && (
                 <div
                   aria-label={t("shelves:selectionActions", {
                     defaultValue: "Selection actions",
@@ -525,19 +662,23 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
               <SortableShelfGrid
                 shelfId={id}
                 items={detail.items}
-                canEdit={detail.canEdit}
+                canEdit={canEditSource}
                 onChanged={load}
                 layout={layout}
-                selectedIds={selectedItems}
-                onToggleSelection={(item) => {
-                  const key = `${item.subjectType}:${item.subjectId}`;
-                  setSelectedItems((current) => {
-                    const next = new Set(current);
-                    if (next.has(key)) next.delete(key);
-                    else if (next.size < 100) next.add(key);
-                    return next;
-                  });
-                }}
+                selectedIds={canEditSource ? selectedItems : undefined}
+                onToggleSelection={
+                  canEditSource
+                    ? (item) => {
+                        const key = `${item.subjectType}:${item.subjectId}`;
+                        setSelectedItems((current) => {
+                          const next = new Set(current);
+                          if (next.has(key)) next.delete(key);
+                          else if (next.size < 100) next.add(key);
+                          return next;
+                        });
+                      }
+                    : undefined
+                }
               />
               {unresolvedItemCount > 0 && (
                 <p role="status">
@@ -555,7 +696,7 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
           )}
         </TabPanel>
         <TabPanel id="orders">
-          <ShelfOrdersPanel shelfId={id} canCreate={detail.canEdit} />
+          <ShelfOrdersPanel shelfId={id} canCreate={canEditSource} />
         </TabPanel>
       </Tabs>
     </ShelfDropZone>

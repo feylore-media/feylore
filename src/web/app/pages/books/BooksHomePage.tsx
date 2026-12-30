@@ -7,7 +7,7 @@ import type {
   BookSeriesSummary,
 } from "@shared/books";
 import type { PaginatedResponse } from "@shared/api";
-import type { ShelfDetail, ShelfPublic } from "@shared/shelves";
+import type { ShelfPreviewItem } from "@shared/shelves";
 import { useAccountApi } from "../../useAccountApi";
 import { useAuth, usePermission } from "../../auth-context";
 import { PERMISSIONS } from "@shared/permissions";
@@ -22,7 +22,7 @@ import { bookSeriesPath } from "../../../routes/paths";
 import styles from "../../../components/books/books.module.css";
 
 interface ShelfPreviewData {
-  shelf: ShelfPublic;
+  shelf: ShelfPreviewItem["shelf"];
   covers: (string | null)[];
   itemCount: number;
 }
@@ -79,31 +79,15 @@ export function BooksHomePage() {
     queryKey: ["account", scope, "books", "home", "shelves"],
     enabled,
     queryFn: async ({ signal }): Promise<ShelfPreviewData[]> => {
-      const r = await accountApi<{ data: ShelfPublic[] }>(
-        "/shelves?scope=books",
+      const r = await accountApi<{ data: ShelfPreviewItem[] }>(
+        "/shelves/previews?scope=books&limit=6",
         { signal },
       );
-      const top = r.data.slice(0, 6);
-      return Promise.all(
-        top.map(async (shelf) => {
-          try {
-            const detail = await accountApi<{ data: ShelfDetail }>(
-              `/shelves/${shelf.id}`,
-              { signal },
-            );
-            const books = detail.data.items
-              .map((i) => i.book)
-              .filter((b): b is BookListItem => b != null);
-            return {
-              shelf,
-              covers: books.slice(0, 4).map((b) => b.coverFileId),
-              itemCount: detail.data.items.length,
-            };
-          } catch {
-            return { shelf, covers: [], itemCount: 0 };
-          }
-        }),
-      );
+      return r.data.map((item) => ({
+        shelf: item.shelf,
+        covers: item.coverFileIds,
+        itemCount: item.itemCount,
+      }));
     },
   });
 

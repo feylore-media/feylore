@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import type { MoviesQueryFilters } from "../../hooks/movies/useMoviesQuery";
-import { Input, SearchField, Select } from "../primitives";
+import { Button, Input, SearchField, Select } from "../primitives";
 import {
   LibraryFilters,
   LibrarySearch,
@@ -18,6 +18,8 @@ interface MoviesFilterBarProps {
   onClearFilters: () => void;
   hasActiveFilters: boolean;
   lockView?: boolean;
+  selectionMode?: boolean;
+  onToggleSelectionMode?: () => void;
   toolbarAction?: ReactNode;
 }
 
@@ -28,6 +30,8 @@ export function MoviesFilterBar({
   onFilterChange,
   onClearFilters,
   lockView = false,
+  selectionMode,
+  onToggleSelectionMode,
   toolbarAction,
 }: MoviesFilterBarProps) {
   const { t } = useTranslation("movies");
@@ -77,6 +81,16 @@ export function MoviesFilterBar({
         <option value="asc">{t("orderAsc")}</option>
         <option value="desc">{t("orderDesc")}</option>
       </Select>
+      {onToggleSelectionMode && (
+        <Button
+          type="button"
+          variant={selectionMode ? "primary" : "default"}
+          aria-pressed={selectionMode}
+          onClick={onToggleSelectionMode}
+        >
+          {t("select", { ns: "books", defaultValue: "Select" })}
+        </Button>
+      )}
       <LibraryFilters
         open={open}
         onOpenChange={setOpen}

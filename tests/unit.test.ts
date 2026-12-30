@@ -86,9 +86,9 @@ describe("Unified Shelf filter contract", () => {
       validateShelfExpressionForScope(
         {
           type: "rule",
-          field: "physicalOwned",
+          field: "availability",
           operator: "eq",
-          value: true,
+          value: "accessible-digital",
         },
         "movies",
       ).join(" "),
@@ -171,7 +171,11 @@ describe("Unified Shelf filter contract", () => {
     expect(sql).toContain("candidate.subject_type = ANY($1::text[])");
     expect(sql).toContain("candidate.subject_type = ANY($2::text[])");
     expect(sql).toContain("= $3::boolean");
-    expect(values).toEqual([["book"], ["book", "comic", "album"], true]);
+    expect(values).toEqual([
+      ["book"],
+      ["book", "comic", "audiobook", "album", "movie", "show"],
+      true,
+    ]);
   });
 
   it("projects physical ownership and reader progress for saved availability and Continue rules", () => {

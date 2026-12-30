@@ -143,6 +143,7 @@ import {
   updateShelfSchema,
   shelfEditorsSchema,
   shelfCloneOptionsSchema,
+  shelfDirectoryQuerySchema,
   shelfArtworkSelectionSchema,
   shelfSubjectDiscoveryQuerySchema,
   universeDirectoryQuerySchema,
@@ -4197,10 +4198,51 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     return { data: { id: newId } };
   });
 
+  app.get("/api/v1/shelves/previews", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    ctx.authz.require(user, PERMISSIONS.SHELVES_READ);
+    const query = z
+      .object({
+        scope: z.string().optional(),
+        limit: z.coerce.number().int().min(1).max(24).default(6),
+      })
+      .parse(request.query);
+    const scope =
+      query.scope && isShelfScopeId(query.scope) ? query.scope : undefined;
+    return {
+      data: await ctx.shelves.listShelfPreviews(user, {
+        scope,
+        limit: query.limit,
+      }),
+    };
+  });
+
   app.get("/api/v1/shelves", async (request) => {
     const user = requireAuth(request);
     requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.SHELVES_READ);
+    const rawQuery = request.query as Record<string, unknown>;
+    if (
+      rawQuery.limit !== undefined ||
+      rawQuery.cursor !== undefined ||
+      rawQuery.q !== undefined ||
+      rawQuery.visibility !== undefined ||
+      rawQuery.ownedOnly !== undefined ||
+      rawQuery.hasRules !== undefined ||
+      rawQuery.mirrorOnly !== undefined ||
+      rawQuery.sort !== undefined
+    ) {
+      const parsed = shelfDirectoryQuerySchema.parse(request.query);
+      const result = await ctx.shelves.listAccessibleDirectory(user, parsed);
+      return {
+        data: result.items,
+        page: {
+          total: result.total,
+          ...(result.nextCursor ? { nextCursor: result.nextCursor } : {}),
+        },
+      };
+    }
     const { scope, kind } = request.query as {
       scope?: string;
       kind?: string;
@@ -4329,6 +4371,33 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     reply.status(201);
     return { data: clone };
   });
+
+  app.post("/api/v1/shelves/:id/mirror", async (request, reply) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    ctx.authz.require(user, PERMISSIONS.SHELVES_WRITE);
+    const { id } = request.params as { id: string };
+    const mirror = await ctx.shelves.createMirror(user, id, request.body ?? {});
+    reply.status(201);
+    return { data: mirror };
+  });
+
+  app.post(
+    "/api/v1/shelves/:id/mirror/convert-to-clone",
+    async (request, reply) => {
+      const user = requireAuth(request);
+      requireExpectedAccountMatch(request, user.id);
+      ctx.authz.require(user, PERMISSIONS.SHELVES_WRITE);
+      const { id } = request.params as { id: string };
+      const cloned = await ctx.shelves.convertMirrorToClone(
+        user,
+        id,
+        request.body ?? {},
+      );
+      reply.status(201);
+      return { data: cloned };
+    },
+  );
 
   app.delete("/api/v1/shelves/:id", async (request) => {
     const user = requireAuth(request);

@@ -10,6 +10,17 @@ import {
   Select,
 } from "../../../components/primitives";
 import { VirtualizedGrid } from "../../../components/ui/VirtualizedGrid";
+import { SaveLibraryView } from "../../../components/shelves/SaveLibraryView";
+import { ShelfSelectionBar } from "../../../components/shelves/ShelfSelectionBar";
+import { SelectableCard } from "../../../components/shelves/SelectableCard";
+import { useShelfBulkSelection } from "../../../hooks/shelves/useShelfBulkSelection";
+import {
+  tvUnsupportedFilters,
+  tvViewFilter,
+  tvViewSort,
+} from "../../../components/shelves/saved-view-filter";
+import { usePermission } from "../../auth-context";
+import { PERMISSIONS } from "@shared/permissions";
 import {
   LibraryFilters,
   LibrarySearch,
@@ -31,7 +42,18 @@ export function TvBrowsePage({
   lockView = false,
 }: TvBrowsePageProps) {
   const { t } = useTranslation("tv");
+  const canSaveShelf = usePermission(PERMISSIONS.SHELVES_WRITE);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const {
+    selectionMode,
+    selected,
+    selectedIds,
+    toggleSelectionMode,
+    toggleItem,
+    selectPage,
+    clearSelection,
+    cancel: cancelSelection,
+  } = useShelfBulkSelection();
 
   const {
     shows,
@@ -163,7 +185,39 @@ export function TvBrowsePage({
             </Select>
           )}
         </LibraryFilters>
+        {canSaveShelf && (
+          <>
+            <Button
+              type="button"
+              variant={selectionMode ? "primary" : "default"}
+              aria-pressed={selectionMode}
+              onClick={toggleSelectionMode}
+            >
+              {t("select", { ns: "books", defaultValue: "Select" })}
+            </Button>
+            <SaveLibraryView
+              scope="tv"
+              disabled={!!filters.q?.trim()}
+              unsupportedFilters={tvUnsupportedFilters(filters)}
+              expression={tvViewFilter(filters)}
+              sortLevels={tvViewSort(filters)}
+            />
+          </>
+        )}
       </LibraryToolbar>
+
+      {canSaveShelf && selectionMode && (
+        <ShelfSelectionBar
+          scope="tv"
+          subjectType="show"
+          selectedIds={selectedIds}
+          currentPageIds={shows.map((s) => s.id)}
+          onSelectPage={() => selectPage(shows.map((s) => s.id))}
+          onClearSelection={clearSelection}
+          onCancel={cancelSelection}
+          onDone={cancelSelection}
+        />
+      )}
 
       {error && (
         <div className={styles.errorBanner} role="alert">
@@ -200,12 +254,29 @@ export function TvBrowsePage({
           resetKey={JSON.stringify(filters)}
           minItemWidth={152}
           gap={16}
-          renderItem={(show) => <ShowCard show={show} />}
+          renderItem={(show) => (
+            <SelectableCard
+              selectionMode={canSaveShelf && selectionMode}
+              selected={selected.has(show.id)}
+              label={show.title}
+              onToggle={() => toggleItem(show.id)}
+            >
+              <ShowCard show={show} />
+            </SelectableCard>
+          )}
         />
       ) : (
         <ShowGrid>
           {shows.map((show) => (
-            <ShowCard key={show.id} show={show} />
+            <SelectableCard
+              key={show.id}
+              selectionMode={canSaveShelf && selectionMode}
+              selected={selected.has(show.id)}
+              label={show.title}
+              onToggle={() => toggleItem(show.id)}
+            >
+              <ShowCard show={show} />
+            </SelectableCard>
           ))}
         </ShowGrid>
       )}

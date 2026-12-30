@@ -16,6 +16,8 @@ import { ShelfVisibilityControl } from "./ShelfVisibilityControl";
 import { ShelfEditorsControl } from "./ShelfEditorsControl";
 import { ShelfRuleBuilder } from "./ShelfRuleBuilder";
 import { ShelfSortLevelsEditor } from "./ShelfSortLevelsEditor";
+import { Input, Select, TextArea } from "../primitives";
+import { FormField } from "../ui";
 import styles from "./shelf-editor.module.css";
 
 export interface ShelfEditorValues {
@@ -130,7 +132,7 @@ export function ShelfEditorForm({
             value={values.icon}
             onChange={(icon) => updateValues({ icon })}
           />
-          <input
+          <Input
             id="shelfName"
             className={styles.nameInput}
             type="text"
@@ -141,9 +143,8 @@ export function ShelfEditorForm({
             aria-label={t("shelfName")}
           />
         </div>
-        <label className={styles.descriptionField} htmlFor="shelfDescription">
-          <span>{t("descriptionLabel")}</span>
-          <textarea
+        <FormField label={t("descriptionLabel")} htmlFor="shelfDescription">
+          <TextArea
             id="shelfDescription"
             className={styles.controlFull}
             value={values.description}
@@ -151,16 +152,16 @@ export function ShelfEditorForm({
             rows={3}
             onChange={(e) => updateValues({ description: e.target.value })}
           />
-        </label>
+        </FormField>
       </section>
 
       <section className={styles.section} aria-labelledby="shelf-kind-heading">
         <h3 id="shelf-kind-heading" className={styles.sectionTitle}>
           {t("kind")}
         </h3>
-        <label>
-          <span>{t("kind")}</span>
-          <select
+        <FormField label={t("kind")} htmlFor="shelfKind">
+          <Select
+            id="shelfKind"
             value={values.kind}
             onChange={(e) =>
               updateValues({
@@ -170,8 +171,8 @@ export function ShelfEditorForm({
           >
             <option value="basic">{t("kind_basic")}</option>
             <option value="universe">{t("kind_universe")}</option>
-          </select>
-        </label>
+          </Select>
+        </FormField>
         {values.kind === "universe" && (
           <p className={styles.lead}>{t("universeKindLead")}</p>
         )}

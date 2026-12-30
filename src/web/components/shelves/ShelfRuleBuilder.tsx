@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import type { ShelfExpression } from "@shared/shelf-expression";
 import type { ShelfRuleFieldDefinition } from "@shared/shelf-rule-fields";
 import { isRelativeDateValue } from "@shared/shelf-rule-fields";
+import { Button, Input, Select } from "../primitives";
 import styles from "./shelf-editor.module.css";
 import { CloseIconButton } from "../icons/UiIconButtons";
 
@@ -157,7 +158,7 @@ function RuleGroup({
 
   return (
     <div className={nested ? styles.ruleGroupNested : styles.ruleGroup}>
-      <select
+      <Select
         className={styles.groupOperator}
         value={expression.operator}
         aria-label={t("groupOperator")}
@@ -170,7 +171,7 @@ function RuleGroup({
       >
         <option value="and">{t("allOfThese")}</option>
         <option value="or">{t("anyOfThese")}</option>
-      </select>
+      </Select>
 
       {expression.children.map((child, i) =>
         child.type === "group" ? (
@@ -240,7 +241,7 @@ function RuleRow({
 
   return (
     <div className={styles.ruleRow}>
-      <select
+      <Select
         className={styles.ruleSelect}
         value={expression.field}
         aria-label={t("ruleField")}
@@ -260,8 +261,8 @@ function RuleRow({
             {f.label}
           </option>
         ))}
-      </select>
-      <select
+      </Select>
+      <Select
         className={styles.ruleSelect}
         value={operator}
         aria-label={t("ruleOperator")}
@@ -282,7 +283,7 @@ function RuleRow({
             {t(`operators.${op}`)}
           </option>
         ))}
-      </select>
+      </Select>
       <RuleValueInput
         field={fieldDef.id}
         operator={operator}
@@ -310,7 +311,9 @@ function defaultValue(field: string): unknown {
     return true;
   if (field === "status") return "unread";
   if (field === "availability") return "accessible-digital";
-  if (field === "addedAt") return new Date().toISOString();
+  if (field === "rating" || field === "durationSeconds") return 0;
+  if (field === "addedAt" || field === "releaseDate")
+    return new Date().toISOString();
   return "";
 }
 
@@ -337,7 +340,7 @@ function RuleValueInput({
   ];
   if (booleanFields.includes(field)) {
     return (
-      <select
+      <Select
         className={styles.ruleValue}
         aria-label={label}
         value={String(value)}
@@ -345,7 +348,7 @@ function RuleValueInput({
       >
         <option value="true">{t("boolean.true")}</option>
         <option value="false">{t("boolean.false")}</option>
-      </select>
+      </Select>
     );
   }
   if (field === "status" || field === "availability") {
@@ -359,7 +362,7 @@ function RuleValueInput({
             "all",
           ];
     return (
-      <select
+      <Select
         className={styles.ruleValue}
         aria-label={label}
         value={String(value)}
@@ -370,23 +373,39 @@ function RuleValueInput({
             {t(`ruleValues.${option}`)}
           </option>
         ))}
-      </select>
+      </Select>
     );
   }
-  if (field === "addedAt" && isRelativeDateValue(value)) {
+  if (field === "rating" || field === "durationSeconds") {
+    return (
+      <Input
+        className={styles.ruleValue}
+        aria-label={label}
+        type="number"
+        step={field === "rating" ? "0.5" : "1"}
+        min={0}
+        value={typeof value === "number" ? String(value) : String(value ?? "0")}
+        onChange={(event) => update(Number(event.target.value))}
+      />
+    );
+  }
+  if (
+    (field === "addedAt" || field === "releaseDate") &&
+    isRelativeDateValue(value)
+  ) {
     return (
       <span className={styles.ruleValue}>
-        <input
+        <Input
           aria-label={label}
           type="number"
           min={0}
           max={36500}
-          value={value.amount}
+          value={String(value.amount)}
           onChange={(event) =>
             update({ ...value, amount: Number(event.target.value) })
           }
         />
-        <select
+        <Select
           aria-label={t("relativeDateUnit")}
           value={value.unit}
           onChange={(event) => update({ ...value, unit: event.target.value })}
@@ -396,32 +415,34 @@ function RuleValueInput({
               {t(`dateUnits.${unit}`)}
             </option>
           ))}
-        </select>
+        </Select>
       </span>
     );
   }
-  if (field === "addedAt") {
+  if (field === "addedAt" || field === "releaseDate") {
     return (
       <span className={styles.ruleValue}>
-        <input
+        <Input
           aria-label={label}
           type="date"
           value={String(value ?? "").slice(0, 10)}
           onChange={(event) => update(event.target.value)}
         />
-        <button
+        <Button
           type="button"
           onClick={() => update({ type: "relative", amount: 30, unit: "day" })}
         >
           {t("useRelativeDate")}
-        </button>
+        </Button>
       </span>
     );
   }
   const isList =
-    operator === "in" || (field === "genre" && Array.isArray(value));
+    operator === "in" ||
+    ((field === "genre" || field === "tag" || field === "format") &&
+      Array.isArray(value));
   return (
-    <input
+    <Input
       className={styles.ruleValue}
       aria-label={label}
       value={

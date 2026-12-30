@@ -1875,18 +1875,81 @@ export class ComicsService {
     comicIds: string[],
   ): Promise<Set<string>> {
     if (comicIds.length === 0) return new Set();
-    const rows = await this.db
-      .select({ id: schema.comics.id })
-      .from(schema.comics)
-      .innerJoin(
-        schema.libraryMemberships,
-        and(
-          eq(schema.libraryMemberships.targetType, "comic"),
-          eq(schema.libraryMemberships.targetId, schema.comics.id),
-          eq(schema.libraryMemberships.userId, userId),
+    const [memberships, holdings] = await Promise.all([
+      this.db
+        .select({ id: schema.comics.id })
+        .from(schema.comics)
+        .innerJoin(
+          schema.libraryMemberships,
+          and(
+            eq(schema.libraryMemberships.targetType, "comic"),
+            eq(schema.libraryMemberships.targetId, schema.comics.id),
+            eq(schema.libraryMemberships.userId, userId),
+          ),
+        )
+        .where(inArray(schema.comics.id, comicIds)),
+      this.db
+        .select({ id: schema.physicalHoldings.workId })
+        .from(schema.physicalHoldings)
+        .where(
+          and(
+            eq(schema.physicalHoldings.userId, userId),
+            eq(schema.physicalHoldings.workType, "comic"),
+            inArray(schema.physicalHoldings.workId, comicIds),
+          ),
         ),
-      )
-      .where(inArray(schema.comics.id, comicIds));
-    return new Set(rows.map((row) => row.id));
+    ]);
+    return new Set([
+      ...memberships.map((row) => row.id),
+      ...holdings.map((row) => row.id),
+    ]);
+  }
+
+  async listShelfSummariesForUser(userId: string, comicIds: string[]) {
+    const accessibleIds = await this.visibleComicIds(userId, comicIds);
+    if (!accessibleIds.size) return [];
+    const ids = [...accessibleIds];
+    const [rows, creatorRows] = await Promise.all([
+      this.db
+        .select({
+          id: schema.comics.id,
+          title: schema.comics.title,
+          slug: schema.comics.slug,
+          coverFileId: schema.comics.coverFileId,
+        })
+        .from(schema.comics)
+        .where(inArray(schema.comics.id, ids)),
+      this.db
+        .select({
+          targetId: schema.personCredits.targetId,
+          name: schema.people.name,
+        })
+        .from(schema.personCredits)
+        .innerJoin(
+          schema.people,
+          eq(schema.personCredits.peopleId, schema.people.id),
+        )
+        .where(
+          and(
+            eq(schema.personCredits.targetType, "comic"),
+            inArray(schema.personCredits.targetId, ids),
+          ),
+        ),
+    ]);
+    const creatorsByComic = new Map<string, string[]>();
+    for (const row of creatorRows) {
+      const list = creatorsByComic.get(row.targetId) ?? [];
+      if (!list.includes(row.name)) list.push(row.name);
+      creatorsByComic.set(row.targetId, list);
+    }
+    return rows.map((row) => ({
+      subjectType: "comic",
+      subjectId: row.id,
+      title: row.title,
+      slug: row.slug,
+      coverFileId: row.coverFileId,
+      creatorNames: creatorsByComic.get(row.id) ?? [],
+      href: `/comics/${row.slug}`,
+    }));
   }
 }

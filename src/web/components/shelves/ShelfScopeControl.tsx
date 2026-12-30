@@ -1,6 +1,10 @@
 import { useTranslation } from "react-i18next";
-import { SHELF_SCOPE_IDS, type ShelfScopeId } from "@shared/shelf-scopes";
-import { useModules } from "../../app/modules-context";
+import {
+  ACTIVE_SHELF_SCOPE_IDS,
+  SHELF_SCOPE_IDS,
+  type ShelfScopeId,
+} from "@shared/shelf-scopes";
+import { Checkbox, Select } from "../primitives";
 import styles from "./shelf-editor.module.css";
 
 interface ShelfScopeControlProps {
@@ -19,14 +23,11 @@ export function ShelfScopeControl({
   onScopeChangeConfirm,
 }: ShelfScopeControlProps) {
   const { t } = useTranslation("shelves");
-  const { isModuleEnabled } = useModules();
-  const visibleScopes = SHELF_SCOPE_IDS.filter((id) => {
-    // Photos is deferred from V1; keep only if already set on a legacy shelf.
-    if (id === "photos") return value === "photos";
-    // TTRPG is opt-in; hide unless enabled or already set on this shelf.
-    if (id === "ttrpg") return isModuleEnabled("ttrpg") || value === "ttrpg";
-    return true;
-  });
+  const visibleScopes = SHELF_SCOPE_IDS.filter(
+    (id) =>
+      (ACTIVE_SHELF_SCOPE_IDS as readonly string[]).includes(id) ||
+      value === id,
+  );
 
   return (
     <section className={styles.section} aria-labelledby="shelf-scope-heading">
@@ -35,7 +36,7 @@ export function ShelfScopeControl({
       </h3>
       <p className={styles.sectionLead}>{t("scopeLead")}</p>
       <div className={styles.scopeRow}>
-        <select
+        <Select
           id="shelfScope"
           className={styles.scopeSelect}
           value={value}
@@ -46,7 +47,7 @@ export function ShelfScopeControl({
               {t(`scopes.${id}`)}
             </option>
           ))}
-        </select>
+        </Select>
         <p className={styles.scopeDescription}>
           {t(`scopeDescriptions.${value}`)}
         </p>
@@ -54,14 +55,12 @@ export function ShelfScopeControl({
       {scopeWarning != null && scopeWarning > 0 && (
         <div className={styles.callout} role="alert">
           <p>{t("scopeChangeWarning", { count: scopeWarning })}</p>
-          <label className={styles.calloutLabel}>
-            <input
-              type="checkbox"
-              checked={scopeChangeConfirm}
-              onChange={(e) => onScopeChangeConfirm(e.target.checked)}
-            />
+          <Checkbox
+            isSelected={scopeChangeConfirm}
+            onChange={onScopeChangeConfirm}
+          >
             {t("scopeChangeConfirm")}
-          </label>
+          </Checkbox>
         </div>
       )}
     </section>

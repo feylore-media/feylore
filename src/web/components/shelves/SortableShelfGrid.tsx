@@ -20,7 +20,7 @@ import type { ResolvedShelfItem } from "@shared/shelves";
 import type { ShelfWorkSummary } from "@shared/shelves";
 import { Link } from "react-router";
 import { api } from "../../app/api";
-import { Button } from "../primitives";
+import { Button, Checkbox } from "../primitives";
 import { BookCover } from "../books/BookCover";
 import { MovieCover } from "../movies/MovieCover";
 import { bookPath, moviePath } from "../../routes/paths";
@@ -122,15 +122,13 @@ function SortableShelfItem({
       className={`${layout === "grid" ? styles.shelfItem : `${styles.shelfItemRow} ${canEdit ? styles.shelfItemRowEditable : ""}`} ${isDragging ? styles.sortableDragging : ""}`}
     >
       {onToggleSelection && (
-        <label>
-          <input
-            type="checkbox"
-            checked={selected}
-            onChange={onToggleSelection}
-            aria-label={t("shelves:selectItemNamed", { name: title })}
-          />
+        <Checkbox
+          isSelected={selected}
+          onChange={onToggleSelection}
+          aria-label={t("shelves:selectItemNamed", { name: title })}
+        >
           {t("shelves:selectItem", { defaultValue: "Select" })}
-        </label>
+        </Checkbox>
       )}
       {canEdit && canReorder && (
         <button
@@ -195,6 +193,15 @@ function SortableShelfItem({
           {summary?.creatorNames && summary.creatorNames.length > 0 && (
             <div className={bookStyles.cardMeta}>
               {summary.creatorNames.join(", ")}
+            </div>
+          )}
+          {layout === "list" && item.membershipSources.length > 0 && (
+            <div className={bookStyles.cardMeta}>
+              {item.membershipSources
+                .map((src) =>
+                  t(`shelves:membershipSource.${src}`, { defaultValue: src }),
+                )
+                .join(" · ")}
             </div>
           )}
           {progressPct != null && progressPct > 0 && (

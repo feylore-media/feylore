@@ -1456,6 +1456,9 @@ export const shelves = pgTable(
       .defaultNow(),
   },
   (t) => [
+    index("shelves_owner_idx").on(t.ownerUserId),
+    index("shelves_visibility_idx").on(t.visibility),
+    index("shelves_kind_name_id_idx").on(t.kind, sql`lower(${t.name})`, t.id),
     index("shelves_club_visibility_idx").on(t.clubId, t.visibility),
     index("shelves_artwork_file_idx").on(t.artworkFileId),
     check(
@@ -1487,6 +1490,7 @@ export const shelfItems = pgTable(
       .defaultNow(),
   },
   (t) => [
+    index("shelf_items_shelf_sort_idx").on(t.shelfId, t.sortOrder),
     index("shelf_items_subject_shelf_idx").on(
       t.subjectType,
       t.subjectId,
@@ -1559,6 +1563,28 @@ export const shelfExcludedItems = pgTable(
       t.shelfId,
       t.subjectType,
       t.subjectId,
+    ),
+  ],
+);
+
+export const shelfMirrors = pgTable(
+  "shelf_mirrors",
+  {
+    shelfId: uuid("shelf_id")
+      .primaryKey()
+      .references(() => shelves.id, { onDelete: "cascade" }),
+    sourceShelfId: uuid("source_shelf_id").references(() => shelves.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("shelf_mirrors_source_idx").on(t.sourceShelfId),
+    check(
+      "shelf_mirrors_not_self_check",
+      sql`${t.shelfId} <> ${t.sourceShelfId}`,
     ),
   ],
 );

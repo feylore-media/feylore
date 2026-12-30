@@ -1,5 +1,8 @@
 import type { ShelfExpression } from "../../../shared/shelf-expression.js";
-import type { ShelfScopeId } from "../../../shared/shelf-scopes.js";
+import {
+  subjectTypesForShelfScope,
+  type ShelfScopeId,
+} from "../../../shared/shelf-scopes.js";
 import type { ShelfSortLevel } from "../../../shared/shelf-sort.js";
 import type { Database } from "../../db/client.js";
 import {
@@ -158,11 +161,14 @@ export class ShelfExpressionEvaluator {
     };
     const predicate = compileLibraryFilter(expression, scope, parameter);
     const limit = parameter(sampleLimit, "int");
+    const requiredFields = new Set<string>(["title"]);
+    collectRuleFields(expression, requiredFields);
+    const allowedSubjectTypes = new Set(subjectTypesForShelfScope(scope));
     const { rows } = await this.db.$client.query<{
       total: string;
       sample: Array<SubjectRef & { title: string | null }>;
     }>(
-      `WITH ${buildCandidateValuesCtes()}, matches AS (
+      `WITH ${buildCandidateValuesCtes("$1", requiredFields, undefined, { allowedSubjectTypes })}, matches AS (
         SELECT candidate.subject_type AS "subjectType", candidate.subject_id AS "subjectId", candidate.title
         FROM candidate_values candidate WHERE ${predicate}
       ) SELECT (SELECT count(*) FROM matches)::text AS total,
@@ -201,8 +207,14 @@ export class ShelfExpressionEvaluator {
     const orderBy = sortLevels.length
       ? `${sortLevels.map((level) => `${sortColumns[level.field]} ${level.order.toUpperCase()} NULLS LAST`).join(", ")}, candidate.subject_type, candidate.subject_id`
       : "candidate.title NULLS LAST, candidate.subject_type, candidate.subject_id";
+    const requiredFields = new Set<string>();
+    collectRuleFields(expression, requiredFields);
+    for (const level of sortLevels) {
+      if (level.field !== "manualOrder") requiredFields.add(level.field);
+    }
+    const allowedSubjectTypes = new Set(subjectTypesForShelfScope(scope));
     const { rows } = await this.db.$client.query<{ total: string }>(
-      `WITH ${buildCandidateValuesCtes()}, matched AS (
+      `WITH ${buildCandidateValuesCtes("$1", requiredFields, undefined, { allowedSubjectTypes })}, matched AS (
         SELECT candidate.subject_type, candidate.subject_id, candidate.added_at,
           row_number() OVER (ORDER BY ${orderBy}) - 1 AS sort_order
         FROM candidate_values candidate WHERE ${predicate}

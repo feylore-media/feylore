@@ -11,7 +11,7 @@ import type {
 import { WORK_SUBJECT_TYPES } from "@shared/subject";
 import { formatPlainTextOrder, parsePlainTextOrder } from "@shared/orders-text";
 import { api, apiText } from "../../api";
-import { Button, Input, Select } from "../../../components/primitives";
+import { Button, Input, Select, TextArea } from "../../../components/primitives";
 import styles from "./ShelfOrdersPanel.module.css";
 
 type OrderListItem = { order: OrderPublic; associations: OrderAssociation[] };
@@ -829,7 +829,7 @@ export function ShelfOrdersPanel({
           {mode === "text" && (
             <div className={styles.editorContent}>
               <label htmlFor="order-plain-text">{t("plainTextEditor")}</label>
-              <textarea
+              <TextArea
                 id="order-plain-text"
                 className={styles.textarea}
                 value={textDraft}
@@ -867,7 +867,7 @@ export function ShelfOrdersPanel({
           {mode === "yaml" && (
             <div className={styles.editorContent}>
               <label htmlFor="order-yaml">{t("yamlEditor")}</label>
-              <textarea
+              <TextArea
                 id="order-yaml"
                 className={`${styles.textarea} ${styles.yaml}`}
                 value={yamlDraft}

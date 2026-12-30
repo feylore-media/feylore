@@ -7,15 +7,27 @@ import { subjectTypesForShelfScope } from "./shelf-scopes.js";
 export const SHELF_RULE_FIELD_IDS = [
   "title",
   "creator",
+  "personId",
   "genre",
+  "tag",
   "favorite",
+  "rating",
   "addedAt",
+  "releaseDate",
   "status",
   "collection",
   "bookSeriesId",
+  "comicSeriesId",
+  "audiobookSeriesId",
   "movieCollectionId",
+  "tvShowId",
+  "podcastShowId",
+  "musicArtistId",
   "inLibrary",
   "availability",
+  "format",
+  "language",
+  "durationSeconds",
   "physicalOwned",
   "physicalFormat",
   "physicalLocation",
@@ -66,6 +78,7 @@ const DATE_OPS: ShelfRuleOperator[] = ["eq", "gt", "gte", "lt", "lte"];
 const COMPILED_TEXT_TYPES: WorkSubjectType[] = [
   "book",
   "comic",
+  "audiobook",
   "movie",
   "show",
   "tv_episode",
@@ -89,6 +102,7 @@ export const SHELF_RULE_FIELDS: ShelfRuleFieldDefinition[] = [
     applicableSubjectTypes: [
       "book",
       "comic",
+      "audiobook",
       "movie",
       "show",
       "tv_episode",
@@ -101,11 +115,26 @@ export const SHELF_RULE_FIELDS: ShelfRuleFieldDefinition[] = [
     context: "media_metadata",
   },
   {
+    id: "personId",
+    label: "Person",
+    applicableSubjectTypes: [
+      "book",
+      "comic",
+      "audiobook",
+      "movie",
+      "show",
+      "tv_episode",
+    ],
+    operators: ["eq"],
+    context: "media_metadata",
+  },
+  {
     id: "genre",
     label: "Genre",
     applicableSubjectTypes: [
       "book",
       "comic",
+      "audiobook",
       "movie",
       "show",
       "tv_episode",
@@ -118,6 +147,13 @@ export const SHELF_RULE_FIELDS: ShelfRuleFieldDefinition[] = [
     context: "media_metadata",
   },
   {
+    id: "tag",
+    label: "Tag",
+    applicableSubjectTypes: WORK_SUBJECT_TYPES,
+    operators: ["eq", "contains", "in"],
+    context: "viewer_activity",
+  },
+  {
     id: "favorite",
     label: "Favorite",
     applicableSubjectTypes: WORK_SUBJECT_TYPES,
@@ -125,9 +161,30 @@ export const SHELF_RULE_FIELDS: ShelfRuleFieldDefinition[] = [
     context: "viewer_activity",
   },
   {
+    id: "rating",
+    label: "Rating",
+    applicableSubjectTypes: WORK_SUBJECT_TYPES,
+    operators: ["eq", "gt", "gte", "lt", "lte"],
+    context: "viewer_activity",
+  },
+  {
     id: "addedAt",
     label: "Date added",
     applicableSubjectTypes: WORK_SUBJECT_TYPES,
+    operators: DATE_OPS,
+    context: "temporal",
+  },
+  {
+    id: "releaseDate",
+    label: "Release date",
+    applicableSubjectTypes: [
+      "comic",
+      "movie",
+      "album",
+      "show",
+      "tv_episode",
+      "podcast_episode",
+    ],
     operators: DATE_OPS,
     context: "temporal",
   },
@@ -141,7 +198,7 @@ export const SHELF_RULE_FIELDS: ShelfRuleFieldDefinition[] = [
   {
     id: "collection",
     label: "Collection",
-    applicableSubjectTypes: ["book", "comic", "movie"],
+    applicableSubjectTypes: ["book", "comic", "audiobook", "movie"],
     operators: TEXT_OPS,
     context: "media_metadata",
   },
@@ -153,9 +210,44 @@ export const SHELF_RULE_FIELDS: ShelfRuleFieldDefinition[] = [
     context: "media_metadata",
   },
   {
+    id: "comicSeriesId",
+    label: "Comic series ID",
+    applicableSubjectTypes: ["comic"],
+    operators: ["eq"],
+    context: "media_metadata",
+  },
+  {
+    id: "audiobookSeriesId",
+    label: "Audiobook series ID",
+    applicableSubjectTypes: ["audiobook"],
+    operators: ["eq"],
+    context: "media_metadata",
+  },
+  {
     id: "movieCollectionId",
     label: "Movie collection ID",
     applicableSubjectTypes: ["movie"],
+    operators: ["eq"],
+    context: "media_metadata",
+  },
+  {
+    id: "tvShowId",
+    label: "TV show ID",
+    applicableSubjectTypes: ["show", "tv_episode"],
+    operators: ["eq"],
+    context: "media_metadata",
+  },
+  {
+    id: "podcastShowId",
+    label: "Podcast show ID",
+    applicableSubjectTypes: ["podcast", "podcast_episode"],
+    operators: ["eq"],
+    context: "media_metadata",
+  },
+  {
+    id: "musicArtistId",
+    label: "Music artist ID",
+    applicableSubjectTypes: ["album", "track", "artist"],
     operators: ["eq"],
     context: "media_metadata",
   },
@@ -169,42 +261,98 @@ export const SHELF_RULE_FIELDS: ShelfRuleFieldDefinition[] = [
   {
     id: "availability",
     label: "Availability",
-    applicableSubjectTypes: ["book", "comic"],
+    applicableSubjectTypes: ["book", "comic", "audiobook"],
     operators: ["eq"],
     context: "availability",
   },
   {
+    id: "format",
+    label: "Format",
+    applicableSubjectTypes: ["book", "comic", "audiobook"],
+    operators: ["eq", "in"],
+    context: "media_metadata",
+  },
+  {
+    id: "language",
+    label: "Language",
+    applicableSubjectTypes: ["comic", "movie", "podcast", "podcast_episode"],
+    operators: TEXT_OPS,
+    context: "media_metadata",
+  },
+  {
+    id: "durationSeconds",
+    label: "Duration (seconds)",
+    applicableSubjectTypes: ["movie", "track", "podcast_episode", "show"],
+    operators: ["eq", "gt", "gte", "lt", "lte"],
+    context: "media_metadata",
+  },
+  {
     id: "physicalOwned",
     label: "Physical copy owned",
-    applicableSubjectTypes: ["book", "comic", "album"],
+    applicableSubjectTypes: [
+      "book",
+      "comic",
+      "audiobook",
+      "album",
+      "movie",
+      "show",
+    ],
     operators: ["eq"],
     context: "ownership",
   },
   {
     id: "physicalFormat",
     label: "Physical format",
-    applicableSubjectTypes: ["book", "comic", "album"],
+    applicableSubjectTypes: [
+      "book",
+      "comic",
+      "audiobook",
+      "album",
+      "movie",
+      "show",
+    ],
     operators: TEXT_OPS,
     context: "ownership",
   },
   {
     id: "physicalLocation",
     label: "Physical location",
-    applicableSubjectTypes: ["book", "comic", "album"],
+    applicableSubjectTypes: [
+      "book",
+      "comic",
+      "audiobook",
+      "album",
+      "movie",
+      "show",
+    ],
     operators: TEXT_OPS,
     context: "ownership",
   },
   {
     id: "onLoan",
     label: "On loan",
-    applicableSubjectTypes: ["book", "comic", "album"],
+    applicableSubjectTypes: [
+      "book",
+      "comic",
+      "audiobook",
+      "album",
+      "movie",
+      "show",
+    ],
     operators: ["eq"],
     context: "ownership",
   },
   {
     id: "signed",
     label: "Signed copy",
-    applicableSubjectTypes: ["book", "comic", "album"],
+    applicableSubjectTypes: [
+      "book",
+      "comic",
+      "audiobook",
+      "album",
+      "movie",
+      "show",
+    ],
     operators: ["eq"],
     context: "ownership",
   },
@@ -268,45 +416,70 @@ export function validateShelfExpressionForScope(
       errors.push(`Filter ${node.field} is not supported for ${scope}`);
     }
     if (
-      node.field === "addedAt" &&
+      (node.field === "addedAt" || node.field === "releaseDate") &&
       (typeof node.value !== "string" ||
         Number.isNaN(Date.parse(node.value))) &&
       !isRelativeDateValue(node.value)
     ) {
-      errors.push("Date added filters require an ISO date or relative period");
+      errors.push("Date filters require an ISO date or relative period");
     }
     if (node.field === "favorite" && typeof node.value !== "boolean") {
       errors.push("Favorite filters require a boolean value");
+    }
+    if (
+      (node.field === "rating" || node.field === "durationSeconds") &&
+      (typeof node.value !== "number" || !Number.isFinite(node.value))
+    ) {
+      errors.push(`Filter ${node.field} requires a numeric value`);
     }
     if (node.field === "inLibrary" && typeof node.value !== "boolean") {
       errors.push("Library membership filters require a boolean value");
     }
     if (
-      node.field === "genre" &&
+      (node.field === "genre" ||
+        node.field === "tag" ||
+        node.field === "format") &&
       node.operator === "in" &&
       (!Array.isArray(node.value) ||
         node.value.some((item) => typeof item !== "string"))
     ) {
-      errors.push("Genre 'in' filters require a list of values");
+      errors.push(`Filter ${node.field} 'in' requires a list of values`);
     }
     if (
-      ["title", "creator", "genre", "collection"].includes(node.field) &&
+      ["title", "creator", "genre", "tag", "collection", "language"].includes(
+        node.field,
+      ) &&
       node.operator !== "in" &&
       typeof node.value !== "string"
     ) {
       errors.push(`Filter ${node.field} requires a text value`);
     }
     if (
-      node.field === "bookSeriesId" &&
-      (typeof node.value !== "string" || !/^[0-9a-f-]{36}$/i.test(node.value))
+      node.field === "format" &&
+      node.operator === "eq" &&
+      typeof node.value !== "string"
     ) {
-      errors.push("Book series filters require a stable series ID");
+      errors.push("Format filters require a format value");
     }
     if (
-      node.field === "movieCollectionId" &&
+      ["bookSeriesId", "comicSeriesId", "audiobookSeriesId"].includes(
+        node.field,
+      ) &&
+      (typeof node.value !== "string" || !/^[0-9a-f-]{36}$/i.test(node.value))
+    ) {
+      errors.push(`Filter ${node.field} requires a stable series ID`);
+    }
+    if (
+      [
+        "movieCollectionId",
+        "personId",
+        "tvShowId",
+        "podcastShowId",
+        "musicArtistId",
+      ].includes(node.field) &&
       (typeof node.value !== "string" || !/^[a-z0-9]{6}$/.test(node.value))
     ) {
-      errors.push("Movie collection filters require a stable collection ID");
+      errors.push(`Filter ${node.field} requires a stable 6-character ID`);
     }
     if (
       node.field === "status" &&

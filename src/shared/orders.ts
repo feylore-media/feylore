@@ -313,4 +313,9 @@ export interface OrderDetail {
   entries: OrderEntry[];
   associations: OrderAssociation[];
   editors: OrderEditor[];
+  page?: {
+    totalEntries: number;
+    offset: number;
+    limit: number;
+  };
 }

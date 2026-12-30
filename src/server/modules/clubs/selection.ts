@@ -725,11 +725,14 @@ export class ClubSelectionService {
       name: shelf.name,
       ruleSummary: shelfRuleSummary(shelf.membershipExpression),
     };
-    const pool = await this.shelves.listItems(user, shelfId);
-    if (pool.length > 500)
+    const page = await this.shelves.listItemsPage(user, shelfId, {
+      limit: 501,
+    });
+    if (page.items.length > 500)
       throw new ValidationError(
         "Candidate pool exceeds 500 Works; narrow the Shelf rules",
       );
+    const pool = page.items;
     const snapshots: {
       type: "book" | "movie" | "show";
       id: string;

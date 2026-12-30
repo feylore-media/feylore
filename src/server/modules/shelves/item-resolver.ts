@@ -5,6 +5,8 @@ import type {
   ShelfWorkSummary,
 } from "../../../shared/shelves.js";
 import type { BooksService } from "../books/service.js";
+import type { PhysicalHoldingService } from "../books/physical-holdings.js";
+import type { ComicsService } from "../comics/service.js";
 import type { MoviesService } from "../movies/service.js";
 import type { LibraryMembershipService } from "../library-membership/service.js";
 import type { AudiobooksService } from "../audiobooks/service.js";
@@ -17,6 +19,7 @@ import type { MediaModuleId } from "../../../shared/media-modules.js";
 
 const SUBJECT_MEDIA_MODULE: Partial<Record<string, MediaModuleId>> = {
   book: "books",
+  comic: "comics",
   audiobook: "audiobooks",
   album: "music",
   track: "music",
@@ -24,8 +27,6 @@ const SUBJECT_MEDIA_MODULE: Partial<Record<string, MediaModuleId>> = {
   movie: "video",
   show: "video",
   tv_episode: "video",
-  podcast: "audiobooks",
-  podcast_episode: "audiobooks",
 };
 
 export interface ShelfArtworkSummary {
@@ -45,6 +46,8 @@ export class ShelfItemResolver {
     private readonly tv: TvService,
     private readonly podcasts: PodcastsService,
     private readonly systemSettings: SystemSettingsService,
+    private readonly comics?: ComicsService,
+    private readonly physicalHoldings?: PhysicalHoldingService,
   ) {}
 
   async accessibleIdsForUser(
@@ -64,15 +67,29 @@ export class ShelfItemResolver {
         await this.books.accessibleBookIdsForUser(userId, subjectIds),
       );
     }
+    if (subjectType === "comic") {
+      if (this.comics) {
+        return this.comics.visibleComicIds(userId, subjectIds);
+      }
+    }
     if (["album", "track", "artist"].includes(subjectType)) {
-      return this.music.accessibleShelfSubjectIdsForUser(
+      const accessible = await this.music.accessibleShelfSubjectIdsForUser(
         userId,
         subjectType,
         subjectIds,
       );
+      if (subjectType === "album" && this.physicalHoldings) {
+        const physical = await this.physicalHoldings.workIdsForUser(
+          userId,
+          subjectIds,
+          "album",
+        );
+        for (const id of physical) accessible.add(id);
+      }
+      return accessible;
     }
     if (subjectType === "show" || subjectType === "tv_episode") {
-      return new Set(
+      const accessible = new Set(
         (
           await this.tv.listShelfSummariesForUser(
             userId,
@@ -81,6 +98,15 @@ export class ShelfItemResolver {
           )
         ).map((item) => item.subjectId),
       );
+      if (subjectType === "show" && this.physicalHoldings) {
+        const physical = await this.physicalHoldings.workIdsForUser(
+          userId,
+          subjectIds,
+          "show",
+        );
+        for (const id of physical) accessible.add(id);
+      }
+      return accessible;
     }
     if (subjectType === "podcast" || subjectType === "podcast_episode") {
       return new Set(
@@ -94,11 +120,23 @@ export class ShelfItemResolver {
       );
     }
     if (subjectType === "photo" || subjectType === "ttrpg") return new Set();
-    return this.libraryMembership.accessibleIdsForUser(
+    const accessible = await this.libraryMembership.accessibleIdsForUser(
       userId,
       subjectType,
       subjectIds,
     );
+    if (
+      this.physicalHoldings &&
+      ["audiobook", "movie", "comic"].includes(subjectType)
+    ) {
+      const physical = await this.physicalHoldings.workIdsForUser(
+        userId,
+        subjectIds,
+        subjectType,
+      );
+      for (const id of physical) accessible.add(id);
+    }
+    return accessible;
   }
 
   async resolveMembers(
@@ -200,11 +238,21 @@ export class ShelfItemResolver {
     const podcastSummaryMap = new Map(
       podcastSummaries.map((item) => [item.subjectId, item]),
     );
+    const comicIds = byType.get("comic") ?? [];
+    const comicSummaries =
+      comicIds.length && this.comics
+        ? await this.comics.listShelfSummariesForUser(userId, comicIds)
+        : [];
+    const comicSummaryMap = new Map(
+      comicSummaries.map((item) => [item.subjectId, item]),
+    );
 
     return members.map((m) => {
       let work: BookListItem | MovieListItem | ShelfWorkSummary | null = null;
       if (m.subjectType === "book") {
         work = bookMap.get(m.subjectId) ?? null;
+      } else if (m.subjectType === "comic") {
+        work = comicSummaryMap.get(m.subjectId) ?? null;
       } else if (m.subjectType === "movie") {
         work = movieMap.get(m.subjectId) ?? null;
       } else if (m.subjectType === "audiobook") {
@@ -265,6 +313,12 @@ export class ShelfItemResolver {
         userId,
         byType.get("book") ?? [],
       )),
+      ...(this.comics && (byType.get("comic")?.length ?? 0) > 0
+        ? await this.comics.listShelfSummariesForUser(
+            userId,
+            byType.get("comic")!,
+          )
+        : []),
       ...(await this.movies.listShelfArtworkSummariesForUser(
         userId,
         byType.get("movie") ?? [],

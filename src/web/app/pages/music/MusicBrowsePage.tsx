@@ -8,6 +8,17 @@ import { VirtualizedList } from "../../../components/ui/VirtualizedList";
 import { VirtualizedGrid } from "../../../components/ui/VirtualizedGrid";
 import { MusicFilterBar } from "../../../components/music/MusicFilterBar";
 import { Button } from "../../../components/primitives";
+import { SaveLibraryView } from "../../../components/shelves/SaveLibraryView";
+import { ShelfSelectionBar } from "../../../components/shelves/ShelfSelectionBar";
+import { SelectableCard } from "../../../components/shelves/SelectableCard";
+import { useShelfBulkSelection } from "../../../hooks/shelves/useShelfBulkSelection";
+import {
+  albumsUnsupportedFilters,
+  albumsViewFilter,
+  albumsViewSort,
+} from "../../../components/shelves/saved-view-filter";
+import { usePermission } from "../../auth-context";
+import { PERMISSIONS } from "@shared/permissions";
 import styles from "../../../components/music/music.module.css";
 
 interface MusicBrowsePageProps {
@@ -22,7 +33,18 @@ export function MusicBrowsePage({
   titleKey,
 }: MusicBrowsePageProps) {
   const { t } = useTranslation("music");
+  const canSaveShelf = usePermission(PERMISSIONS.SHELVES_WRITE);
   const [layout, setLayout] = useLibraryLayoutPreference("grid");
+  const {
+    selectionMode,
+    selected,
+    selectedIds,
+    toggleSelectionMode,
+    toggleItem,
+    selectPage,
+    clearSelection,
+    cancel: cancelSelection,
+  } = useShelfBulkSelection();
 
   const {
     albums,
@@ -72,7 +94,33 @@ export function MusicBrowsePage({
         hasActiveFilters={hasActiveFilters}
         layout={layout}
         onLayoutChange={setLayout}
+        selectionMode={canSaveShelf && selectionMode}
+        onToggleSelectionMode={canSaveShelf ? toggleSelectionMode : undefined}
+        toolbarAction={
+          canSaveShelf ? (
+            <SaveLibraryView
+              scope="music"
+              disabled={!!filters.q?.trim()}
+              unsupportedFilters={albumsUnsupportedFilters(filters)}
+              expression={albumsViewFilter(filters)}
+              sortLevels={albumsViewSort(filters)}
+            />
+          ) : undefined
+        }
       />
+
+      {canSaveShelf && selectionMode && (
+        <ShelfSelectionBar
+          scope="music"
+          subjectType="album"
+          selectedIds={selectedIds}
+          currentPageIds={albums.map((a) => a.id)}
+          onSelectPage={() => selectPage(albums.map((a) => a.id))}
+          onClearSelection={clearSelection}
+          onCancel={cancelSelection}
+          onDone={cancelSelection}
+        />
+      )}
 
       <div
         style={{
@@ -154,10 +202,17 @@ export function MusicBrowsePage({
           getItemKey={(album) => album.id}
           resetKey={`${filters.q ?? ""}:${filters.sort}:${filters.order}:${filters.artist ?? ""}:${filters.genre ?? ""}:${filters.releaseType ?? ""}:${String(filters.groupByReleaseGroup ?? true)}`}
           renderItem={(album) => (
-            <AlbumCard
-              album={album}
-              showEditionLabel={filters.groupByReleaseGroup === false}
-            />
+            <SelectableCard
+              selectionMode={canSaveShelf && selectionMode}
+              selected={selected.has(album.id)}
+              label={album.title}
+              onToggle={() => toggleItem(album.id)}
+            >
+              <AlbumCard
+                album={album}
+                showEditionLabel={filters.groupByReleaseGroup === false}
+              />
+            </SelectableCard>
           )}
         />
       ) : (
@@ -169,7 +224,15 @@ export function MusicBrowsePage({
           resetKey={`${filters.q ?? ""}:${filters.sort}:${filters.order}:${filters.artist ?? ""}:${filters.genre ?? ""}`}
           estimateSize={76}
           renderItem={(album, _index, itemLayout) => (
-            <AlbumListRow key={album.id} album={album} layout={itemLayout} />
+            <SelectableCard
+              key={album.id}
+              selectionMode={canSaveShelf && selectionMode}
+              selected={selected.has(album.id)}
+              label={album.title}
+              onToggle={() => toggleItem(album.id)}
+            >
+              <AlbumListRow album={album} layout={itemLayout} />
+            </SelectableCard>
           )}
         />
       )}

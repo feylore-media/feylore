@@ -338,6 +338,7 @@ export class PhysicalHoldingService {
   async workIdsForUser(
     userId: string,
     workIds: string[],
+    workType = "book",
   ): Promise<Set<string>> {
     if (workIds.length === 0) return new Set();
     const rows = await this.db
@@ -346,7 +347,7 @@ export class PhysicalHoldingService {
       .where(
         and(
           eq(schema.physicalHoldings.userId, userId),
-          eq(schema.physicalHoldings.workType, "book"),
+          eq(schema.physicalHoldings.workType, workType),
           inArray(schema.physicalHoldings.workId, workIds),
         ),
       );

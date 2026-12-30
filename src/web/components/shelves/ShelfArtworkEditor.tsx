@@ -6,7 +6,7 @@ import type {
   ShelfPublic,
 } from "@shared/shelves";
 import { api } from "../../app/api";
-import { Button } from "../primitives";
+import { Button, Select } from "../primitives";
 import {
   Dialog,
   DialogBody,
@@ -155,7 +155,7 @@ export function ShelfArtworkEditor({
           </div>
           <label className={styles.field}>
             {t("artworkMode")}
-            <select
+            <Select
               value={mode}
               onChange={(event) => {
                 setMode(event.target.value as ShelfArtworkMode);
@@ -166,12 +166,12 @@ export function ShelfArtworkEditor({
               <option value="automatic">{t("artworkAutomatic")}</option>
               <option value="media">{t("artworkChooseMedia")}</option>
               <option value="upload">{t("artworkUpload")}</option>
-            </select>
+            </Select>
           </label>
           {mode === "media" && (
             <label className={styles.field}>
               {t("artworkMediaLabel")}
-              <select
+              <Select
                 value={selected}
                 onChange={(event) => setSelected(event.target.value)}
                 disabled={loading || candidates.length === 0}
@@ -184,7 +184,7 @@ export function ShelfArtworkEditor({
                     {candidate.title} ({candidate.subjectType})
                   </option>
                 ))}
-              </select>
+              </Select>
               {candidates.length === 0 && !loading && (
                 <span>{t("artworkNoCandidates")}</span>
               )}

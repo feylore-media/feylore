@@ -63,10 +63,21 @@ export async function registerOrdersRoutes(
     const user = requireAuth(request);
     const { id } = request.params as { id: string };
     const query = z
-      .object({ revision: z.coerce.number().int().min(1).optional() })
+      .object({
+        revision: z.coerce.number().int().min(1).optional(),
+        offset: z.coerce.number().int().min(0).optional(),
+        limit: z.coerce.number().int().min(1).max(500).optional(),
+      })
       .parse(request.query);
     return {
-      data: await ctx.orders.getDetail(user, id, query.revision),
+      data: await ctx.orders.getDetail(
+        user,
+        id,
+        query.revision,
+        query.offset !== undefined || query.limit !== undefined
+          ? { offset: query.offset ?? 0, limit: query.limit ?? 100 }
+          : undefined,
+      ),
     };
   });
 

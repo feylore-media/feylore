@@ -21,6 +21,7 @@ import {
   type ShelfSortFieldId,
   type ShelfSortLevel,
 } from "@shared/shelf-sort";
+import { Select } from "../primitives";
 import styles from "./shelf-editor.module.css";
 import { CloseIconButton, DragHandleIcon } from "../icons/UiIconButtons";
 
@@ -84,7 +85,7 @@ function SortableSortRow({
       >
         <DragHandleIcon />
       </button>
-      <select
+      <Select
         className={styles.sortSelect}
         value={level.field}
         aria-label={t("sortField")}
@@ -100,8 +101,8 @@ function SortableSortRow({
             {fieldLabel(f)}
           </option>
         ))}
-      </select>
-      <select
+      </Select>
+      <Select
         className={styles.sortSelect}
         value={level.order}
         aria-label={t("sortOrder")}
@@ -122,7 +123,7 @@ function SortableSortRow({
             defaultValue: t("sortOrder_desc_default"),
           })}
         </option>
-      </select>
+      </Select>
       <CloseIconButton
         className={styles.sortRemove}
         aria-label={t("removeSortLevel", { field: fieldLabel(level.field) })}

@@ -11,6 +11,8 @@ import {
 import type { AuthUser } from "../authorization/service.js";
 import { PERMISSIONS } from "../../../shared/permissions.js";
 import type { BooksService } from "../books/service.js";
+import type { PhysicalHoldingService } from "../books/physical-holdings.js";
+import type { ComicsService } from "../comics/service.js";
 import type { MoviesService } from "../movies/service.js";
 import type { LibraryMembershipService } from "../library-membership/service.js";
 import type { UserStateService } from "../user-state/service.js";
@@ -30,6 +32,8 @@ import type {
   ShelfClonePreview,
   ShelfArtworkCandidate,
   ShelfArtworkMode,
+  ShelfMirrorInfo,
+  ShelfPreviewItem,
 } from "../../../shared/shelves.js";
 import type { ShelfSortLevel } from "../../../shared/shelf-sort.js";
 import type { ShelfExpression } from "../../../shared/shelf-expression.js";
@@ -56,6 +60,8 @@ import type { ClubService } from "../clubs/service.js";
 import type { FileService } from "../files/service.js";
 import { validateLibraryFilter } from "./filter-compiler.js";
 import {
+  convertMirrorToCloneSchema,
+  createShelfMirrorSchema,
   shelfArtworkSelectionSchema,
   shelfCloneOptionsSchema,
 } from "../../../shared/shelves.js";
@@ -102,6 +108,8 @@ export class ShelfService {
     private readonly applicationConfig: ApplicationConfigService,
     private readonly clubs: ClubService,
     private readonly files: FileService,
+    comics?: ComicsService,
+    physicalHoldings?: PhysicalHoldingService,
   ) {
     this.evaluator = new ShelfExpressionEvaluator(db);
     this.resolver = new ShelfItemResolver(
@@ -113,12 +121,22 @@ export class ShelfService {
       tv,
       podcasts,
       systemSettings,
+      comics,
+      physicalHoldings,
     );
     this.membership = new ShelfMembershipService(
       db,
       this.evaluator,
       this.resolver,
     );
+  }
+
+  accessibleSubjectIdsForUser(
+    userId: string,
+    subjectType: string,
+    subjectIds: string[],
+  ): Promise<Set<string>> {
+    return this.resolver.accessibleIdsForUser(userId, subjectType, subjectIds);
   }
 
   setOrderCloner(orderCloner: ShelfOrderCloner) {
@@ -531,6 +549,17 @@ export class ShelfService {
     ) {
       return true;
     }
+    if (shelf.visibility === "collaborative") {
+      return Boolean(
+        await tx.query.shelfGrants.findFirst({
+          where: and(
+            eq(schema.shelfGrants.shelfId, shelf.id),
+            eq(schema.shelfGrants.userId, user.id),
+          ),
+          columns: { shelfId: true },
+        }),
+      );
+    }
     if (shelf.visibility === "club" && shelf.clubId) {
       return Boolean(
         await tx.query.clubMembers.findFirst({
@@ -704,7 +733,12 @@ export class ShelfService {
     const expressions = new Map<string, ShelfExpression>();
     const referencedIds = new Map<string, Set<string>>([
       ["bookSeriesId", new Set()],
+      ["comicSeriesId", new Set()],
+      ["audiobookSeriesId", new Set()],
       ["movieCollectionId", new Set()],
+      ["tvShowId", new Set()],
+      ["podcastShowId", new Set()],
+      ["musicArtistId", new Set()],
     ]);
     const collect = (node: ShelfExpression) => {
       if (node.type === "group") {
@@ -740,8 +774,21 @@ export class ShelfService {
       );
     }
     const seriesIds = [...referencedIds.get("bookSeriesId")!];
+    const comicSeriesIds = [...referencedIds.get("comicSeriesId")!];
+    const audiobookSeriesIds = [...referencedIds.get("audiobookSeriesId")!];
     const collectionIds = [...referencedIds.get("movieCollectionId")!];
-    const [seriesMembers, collectionMembers] = await Promise.all([
+    const tvShowIds = [...referencedIds.get("tvShowId")!];
+    const podcastShowIds = [...referencedIds.get("podcastShowId")!];
+    const musicArtistIds = [...referencedIds.get("musicArtistId")!];
+    const [
+      seriesMembers,
+      comicRows,
+      audiobookSeriesMembers,
+      collectionMembers,
+      accessibleShows,
+      accessiblePodcasts,
+      accessibleArtists,
+    ] = await Promise.all([
       seriesIds.length
         ? tx
             .select({
@@ -750,6 +797,29 @@ export class ShelfService {
             })
             .from(schema.bookSeriesMembers)
             .where(inArray(schema.bookSeriesMembers.seriesId, seriesIds))
+        : Promise.resolve([]),
+      comicSeriesIds.length
+        ? tx
+            .select({
+              seriesId: schema.comics.seriesId,
+              comicId: schema.comics.id,
+            })
+            .from(schema.comics)
+            .where(inArray(schema.comics.seriesId, comicSeriesIds))
+        : Promise.resolve([]),
+      audiobookSeriesIds.length
+        ? tx
+            .select({
+              seriesId: schema.audiobookSeriesMembers.seriesId,
+              audiobookId: schema.audiobookSeriesMembers.audiobookId,
+            })
+            .from(schema.audiobookSeriesMembers)
+            .where(
+              inArray(
+                schema.audiobookSeriesMembers.seriesId,
+                audiobookSeriesIds,
+              ),
+            )
         : Promise.resolve([]),
       collectionIds.length
         ? tx
@@ -762,18 +832,53 @@ export class ShelfService {
               inArray(schema.movieCollectionItems.collectionId, collectionIds),
             )
         : Promise.resolve([]),
+      tvShowIds.length
+        ? this.resolver.accessibleIdsForUser(userId, "show", tvShowIds)
+        : Promise.resolve(new Set<string>()),
+      podcastShowIds.length
+        ? this.resolver.accessibleIdsForUser(userId, "podcast", podcastShowIds)
+        : Promise.resolve(new Set<string>()),
+      musicArtistIds.length
+        ? this.resolver.accessibleIdsForUser(userId, "artist", musicArtistIds)
+        : Promise.resolve(new Set<string>()),
     ]);
-    const [accessibleBooks, accessibleMovies] = await Promise.all([
+    const [
+      accessibleBooks,
+      accessibleComics,
+      accessibleAudiobooks,
+      accessibleMovies,
+    ] = await Promise.all([
       this.books.accessibleBookIdsForUser(userId, [
         ...new Set(seriesMembers.map(({ bookId }) => bookId)),
       ]),
-      this.libraryMembership.accessibleIdsForUser(userId, "movie", [
+      this.resolver.accessibleIdsForUser(userId, "comic", [
+        ...new Set(comicRows.map(({ comicId }) => comicId)),
+      ]),
+      this.resolver.accessibleIdsForUser(userId, "audiobook", [
+        ...new Set(
+          audiobookSeriesMembers.map(({ audiobookId }) => audiobookId),
+        ),
+      ]),
+      this.resolver.accessibleIdsForUser(userId, "movie", [
         ...new Set(collectionMembers.map(({ movieId }) => movieId)),
       ]),
     ]);
     const visibleSeries = new Set(
       seriesMembers
         .filter(({ bookId }) => accessibleBooks.includes(bookId))
+        .map(({ seriesId }) => seriesId),
+    );
+    const visibleComicSeries = new Set(
+      comicRows
+        .filter(
+          (row): row is { seriesId: string; comicId: string } =>
+            !!row.seriesId && accessibleComics.has(row.comicId),
+        )
+        .map(({ seriesId }) => seriesId),
+    );
+    const visibleAudiobookSeries = new Set(
+      audiobookSeriesMembers
+        .filter(({ audiobookId }) => accessibleAudiobooks.has(audiobookId))
         .map(({ seriesId }) => seriesId),
     );
     const visibleCollections = new Set(
@@ -788,9 +893,19 @@ export class ShelfService {
       const visibleIds =
         node.field === "bookSeriesId"
           ? visibleSeries
-          : node.field === "movieCollectionId"
-            ? visibleCollections
-            : null;
+          : node.field === "comicSeriesId"
+            ? visibleComicSeries
+            : node.field === "audiobookSeriesId"
+              ? visibleAudiobookSeries
+              : node.field === "movieCollectionId"
+                ? visibleCollections
+                : node.field === "tvShowId"
+                  ? accessibleShows
+                  : node.field === "podcastShowId"
+                    ? accessiblePodcasts
+                    : node.field === "musicArtistId"
+                      ? accessibleArtists
+                      : null;
       if (!visibleIds) return node;
       if (typeof node.value === "string") {
         return visibleIds.has(node.value)
@@ -896,42 +1011,66 @@ export class ShelfService {
     return rows.length;
   }
 
-  async listAccessible(user: AuthUser, contextScope?: ShelfScopeId) {
+  async listAccessible(
+    user: AuthUser,
+    contextScope?: ShelfScopeId,
+    options?: { ownedOnly?: boolean },
+  ) {
     const owned = await this.db
       .select()
       .from(schema.shelves)
       .where(eq(schema.shelves.ownerUserId, user.id));
 
-    const sharedShelves = user.permissions.has(PERMISSIONS.SHELVES_READ)
+    const sharedShelves =
+      !options?.ownedOnly && user.permissions.has(PERMISSIONS.SHELVES_READ)
+        ? await this.db
+            .select()
+            .from(schema.shelves)
+            .where(
+              or(
+                eq(schema.shelves.visibility, "shared"),
+                eq(schema.shelves.visibility, "collaborative"),
+              ),
+            )
+        : [];
+
+    const grantedShelves = !options?.ownedOnly
       ? await this.db
-          .select()
+          .select({ shelf: schema.shelves })
           .from(schema.shelves)
+          .innerJoin(
+            schema.shelfGrants,
+            eq(schema.shelfGrants.shelfId, schema.shelves.id),
+          )
           .where(
-            or(
-              eq(schema.shelves.visibility, "shared"),
+            and(
               eq(schema.shelves.visibility, "collaborative"),
+              eq(schema.shelfGrants.userId, user.id),
             ),
           )
       : [];
 
-    const clubShelves = await this.db
-      .select({ shelf: schema.shelves })
-      .from(schema.shelves)
-      .innerJoin(
-        schema.clubMembers,
-        eq(schema.clubMembers.clubId, schema.shelves.clubId),
-      )
-      .where(
-        and(
-          eq(schema.shelves.visibility, "club"),
-          eq(schema.clubMembers.userId, user.id),
-        ),
-      );
+    const clubShelves = !options?.ownedOnly
+      ? await this.db
+          .select({ shelf: schema.shelves })
+          .from(schema.shelves)
+          .innerJoin(
+            schema.clubMembers,
+            eq(schema.clubMembers.clubId, schema.shelves.clubId),
+          )
+          .where(
+            and(
+              eq(schema.shelves.visibility, "club"),
+              eq(schema.clubMembers.userId, user.id),
+            ),
+          )
+      : [];
 
     const map = new Map<string, ShelfRow>();
     for (const s of [
       ...owned,
       ...sharedShelves,
+      ...grantedShelves.map(({ shelf }) => shelf),
       ...clubShelves.map(({ shelf }) => shelf),
     ]) {
       map.set(s.id, s);
@@ -944,6 +1083,152 @@ export class ShelfService {
       );
     }
     return shelves;
+  }
+
+  async listShelfPreviews(
+    user: AuthUser,
+    options: { scope?: ShelfScopeId; limit?: number; exactScopeOnly?: boolean },
+  ): Promise<ShelfPreviewItem[]> {
+    if (!user.permissions.has(PERMISSIONS.SHELVES_READ)) return [];
+    const accessible = await this.listAccessible(user, options.scope);
+    const filtered =
+      options.exactScopeOnly && options.scope
+        ? accessible.filter((s) => s.scope === options.scope)
+        : accessible;
+    const top = filtered
+      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
+      .slice(0, options.limit ?? 6);
+    if (!top.length) return [];
+
+    const canReadShared = user.permissions.has(PERMISSIONS.SHELVES_READ);
+    const [publicShelves, repsByShelf] = await Promise.all([
+      this.toPublicMany(user, top),
+      this.membership.getArtworkRepresentatives(user.id, top, canReadShared, 4),
+    ]);
+    const allRefs = [...repsByShelf.values()].flat();
+    const resolvedArtwork = await this.resolver.resolveArtworkMembers(
+      user.id,
+      allRefs,
+    );
+    const coverByKey = new Map<string, string | null>();
+    allRefs.forEach((ref, i) => {
+      coverByKey.set(
+        `${ref.subjectType}:${ref.subjectId}`,
+        resolvedArtwork[i]?.coverFileId ?? null,
+      );
+    });
+    const counts = await Promise.all(
+      top.map(async (shelf) => {
+        try {
+          const page = await this.membership.getUnifiedMembershipPage(
+            user.id,
+            shelf,
+            { limit: 1 },
+            undefined,
+            undefined,
+            canReadShared,
+          );
+          return page.total;
+        } catch {
+          return 0;
+        }
+      }),
+    );
+    return top.map((shelf, index) => {
+      const reps = repsByShelf.get(shelf.id) ?? [];
+      const coverFileIds = reps
+        .map(
+          (ref) =>
+            coverByKey.get(`${ref.subjectType}:${ref.subjectId}`) ?? null,
+        )
+        .filter((id): id is string => id !== null)
+        .slice(0, 4);
+      return {
+        shelf: publicShelves[index]!,
+        coverFileIds,
+        itemCount: counts[index] ?? 0,
+      };
+    });
+  }
+
+  async listAccessibleDirectory(
+    user: AuthUser,
+    query: {
+      q?: string;
+      scope?: ShelfScopeId;
+      kind?: ShelfKind;
+      visibility?: ShelfVisibility;
+      ownedOnly?: boolean;
+      hasRules?: boolean;
+      mirrorOnly?: boolean;
+      sort?: "name" | "updatedAt" | "createdAt";
+      order?: "asc" | "desc";
+      cursor?: string;
+      limit?: number;
+    },
+  ): Promise<{
+    items: ShelfPublic[];
+    total: number;
+    nextCursor?: string;
+  }> {
+    let shelves = await this.listAccessible(user, query.scope, {
+      ownedOnly: query.ownedOnly,
+    });
+    if (query.kind) shelves = shelves.filter((s) => s.kind === query.kind);
+    if (query.visibility) {
+      shelves = shelves.filter((s) => s.visibility === query.visibility);
+    }
+    if (query.ownedOnly) {
+      shelves = shelves.filter((s) => s.ownerUserId === user.id);
+    }
+    if (query.hasRules !== undefined) {
+      shelves = shelves.filter(
+        (s) => Boolean(s.membershipExpression) === query.hasRules,
+      );
+    }
+    if (query.q) {
+      const needle = query.q.toLowerCase();
+      shelves = shelves.filter(
+        (s) =>
+          s.name.toLowerCase().includes(needle) ||
+          (s.description?.toLowerCase().includes(needle) ?? false),
+      );
+    }
+    if (query.mirrorOnly !== undefined && shelves.length > 0) {
+      const mirrorRows = await this.db
+        .select({ shelfId: schema.shelfMirrors.shelfId })
+        .from(schema.shelfMirrors)
+        .where(
+          inArray(
+            schema.shelfMirrors.shelfId,
+            shelves.map((s) => s.id),
+          ),
+        );
+      const mirrorSet = new Set(mirrorRows.map((r) => r.shelfId));
+      shelves = shelves.filter((s) => mirrorSet.has(s.id) === query.mirrorOnly);
+    }
+    const dir = query.order === "desc" ? -1 : 1;
+    shelves.sort((a, b) => {
+      if (query.sort === "updatedAt") {
+        return (a.updatedAt.getTime() - b.updatedAt.getTime()) * dir;
+      }
+      if (query.sort === "createdAt") {
+        return (a.createdAt.getTime() - b.createdAt.getTime()) * dir;
+      }
+      return a.name.localeCompare(b.name) * dir || a.id.localeCompare(b.id);
+    });
+    const total = shelves.length;
+    const offset = query.cursor ? Number(query.cursor) : 0;
+    const limit = query.limit ?? total;
+    const sliced = limit > 0 ? shelves.slice(offset, offset + limit) : [];
+    const items = await this.toPublicMany(user, sliced);
+    return {
+      items,
+      total,
+      ...(offset + items.length < total
+        ? { nextCursor: String(offset + limit) }
+        : {}),
+    };
   }
 
   async listUniverseDirectory(
@@ -992,6 +1277,10 @@ export class ShelfService {
               sql`${user.permissions.has(PERMISSIONS.SHELVES_READ)}`,
             ),
             and(
+              eq(schema.shelves.visibility, "collaborative"),
+              sql`exists (select 1 from shelf_grants grant_row where grant_row.shelf_id=${schema.shelves.id} and grant_row.user_id=${user.id}::uuid)`,
+            ),
+            and(
               eq(schema.shelves.visibility, "club"),
               sql`exists (select 1 from club_members member where member.club_id=${schema.shelves.clubId} and member.user_id=${user.id}::uuid)`,
             ),
@@ -1038,6 +1327,18 @@ export class ShelfService {
       user.permissions.has(PERMISSIONS.SHELVES_READ)
     ) {
       return true;
+    }
+
+    if (shelf.visibility === "collaborative") {
+      return Boolean(
+        await this.db.query.shelfGrants.findFirst({
+          where: and(
+            eq(schema.shelfGrants.shelfId, shelf.id),
+            eq(schema.shelfGrants.userId, user.id),
+          ),
+          columns: { shelfId: true },
+        }),
+      );
     }
 
     if (shelf.visibility === "club" && shelf.clubId) {
@@ -1095,6 +1396,10 @@ export class ShelfService {
       confirmEmptyEditors?: boolean;
     },
   ) {
+    const scope = input.scope ?? "global";
+    if (scope === "photos" || scope === "ttrpg") {
+      throw new ValidationError("This shelf scope is not available in V1");
+    }
     const visibility = input.visibility ?? "private";
     if (visibility === "club") {
       if (!input.clubId)
@@ -1150,6 +1455,9 @@ export class ShelfService {
     scope: ShelfScopeId,
     expression: ShelfExpression,
   ) {
+    if (scope === "photos" || scope === "ttrpg") {
+      throw new ValidationError("This shelf scope is not available in V1");
+    }
     validateLibraryFilter(expression, scope);
     return this.evaluator.previewForUser(user.id, scope, expression);
   }
@@ -1301,6 +1609,17 @@ export class ShelfService {
   ) {
     const shelf = await this.getShelf(shelfId);
     if (!(await this.canEdit(user, shelf))) throw new ForbiddenError();
+    if (await this.isMirror(shelfId)) {
+      const allowedMirrorFields = new Set(["name", "description", "icon"]);
+      const attempted = Object.keys(input).filter(
+        (key) => input[key as keyof typeof input] !== undefined,
+      );
+      if (attempted.some((key) => !allowedMirrorFields.has(key))) {
+        throw new ValidationError(
+          "A Live Mirror only supports local name, description, icon, and artwork overrides",
+        );
+      }
+    }
 
     const effectiveExpression =
       input.membershipExpression !== undefined
@@ -1361,6 +1680,9 @@ export class ShelfService {
     }
 
     if (input.scope && input.scope !== shelf.scope) {
+      if (input.scope === "photos" || input.scope === "ttrpg") {
+        throw new ValidationError("This shelf scope is not available in V1");
+      }
       await this.handleScopeChange(user, shelf, input.scope, input.scopeChange);
     }
 
@@ -1440,9 +1762,17 @@ export class ShelfService {
   }
 
   async toPublicMany(user: AuthUser, shelves: ShelfRow[]) {
-    const artwork = await this.resolveArtworkFileIds(user, shelves);
+    const [artwork, mirrors] = await Promise.all([
+      this.resolveArtworkFileIds(user, shelves),
+      this.resolveMirrorInfoMap(user, shelves),
+    ]);
     return shelves.map((shelf) =>
-      this.toPublic(shelf, user.id, artwork.get(shelf.id) ?? null),
+      this.toPublic(
+        shelf,
+        user.id,
+        artwork.get(shelf.id) ?? null,
+        mirrors.get(shelf.id) ?? null,
+      ),
     );
   }
 
@@ -1450,6 +1780,7 @@ export class ShelfService {
     shelf: ShelfRow,
     viewerUserId: string,
     resolvedArtworkFileId?: string | null,
+    mirror?: ShelfMirrorInfo | null,
   ): ShelfPublic {
     const sortLevels = (shelf.sortLevels ?? []) as ShelfSortLevel[];
     const membershipExpression =
@@ -1474,9 +1805,166 @@ export class ShelfService {
       sortLevels,
       ownerUserId: shelf.ownerUserId,
       isOwner: shelf.ownerUserId === viewerUserId,
+      ...(mirror ? { mirror } : {}),
       createdAt: shelf.createdAt.toISOString(),
       updatedAt: shelf.updatedAt.toISOString(),
     };
+  }
+
+  private async isMirror(shelfId: string): Promise<boolean> {
+    const row = await this.db.query.shelfMirrors.findFirst({
+      where: eq(schema.shelfMirrors.shelfId, shelfId),
+      columns: { shelfId: true },
+    });
+    return Boolean(row);
+  }
+
+  private async resolveMirrorInfoMap(
+    user: AuthUser,
+    shelves: ShelfRow[],
+  ): Promise<Map<string, ShelfMirrorInfo>> {
+    const map = new Map<string, ShelfMirrorInfo>();
+    if (!shelves.length) return map;
+    const mirrorRows = await this.db
+      .select()
+      .from(schema.shelfMirrors)
+      .where(
+        inArray(
+          schema.shelfMirrors.shelfId,
+          shelves.map((s) => s.id),
+        ),
+      );
+    if (!mirrorRows.length) return map;
+    const sourceIds = [
+      ...new Set(
+        mirrorRows
+          .map((row) => row.sourceShelfId)
+          .filter((id): id is string => id !== null),
+      ),
+    ];
+    const sourceShelves = sourceIds.length
+      ? await this.db
+          .select()
+          .from(schema.shelves)
+          .where(inArray(schema.shelves.id, sourceIds))
+      : [];
+    const sourceById = new Map(sourceShelves.map((s) => [s.id, s]));
+    const viewableSourceIds = new Set<string>();
+    for (const source of sourceShelves) {
+      if (await this.canView(user, source)) viewableSourceIds.add(source.id);
+    }
+    for (const row of mirrorRows) {
+      const source = row.sourceShelfId
+        ? sourceById.get(row.sourceShelfId)
+        : undefined;
+      const available = Boolean(source && viewableSourceIds.has(source.id));
+      map.set(row.shelfId, {
+        sourceShelfId: available ? row.sourceShelfId : null,
+        sourceAvailable: available,
+        sourceName: available && source ? source.name : null,
+      });
+    }
+    return map;
+  }
+
+  async createMirror(
+    user: AuthUser,
+    sourceShelfId: string,
+    rawInput: unknown,
+  ): Promise<{ id: string }> {
+    const input = createShelfMirrorSchema.parse(rawInput ?? {});
+    const source = await this.requireView(user, sourceShelfId);
+    if (await this.isMirror(source.id)) {
+      throw new ValidationError("Cannot create a mirror of another mirror");
+    }
+    if (input.parentShelfId) {
+      const parent = await this.getShelf(input.parentShelfId);
+      if (!(await this.canEdit(user, parent))) throw new ForbiddenError();
+      if (await this.isMirror(parent.id)) {
+        throw new ValidationError("A Live Mirror cannot have child shelves");
+      }
+    }
+    const mirrorId = generateId();
+    await this.db.transaction(async (tx) => {
+      await lockShelfHierarchy(tx);
+      const now = new Date();
+      await tx.insert(schema.shelves).values({
+        id: mirrorId,
+        ownerUserId: user.id,
+        kind: source.kind,
+        name: input.name ?? source.name,
+        description: input.description ?? null,
+        icon: source.icon,
+        artworkMode: "automatic",
+        scope: source.scope,
+        visibility: "private",
+        clubId: null,
+        membershipExpression: null,
+        sortLevels: source.sortLevels,
+        createdAt: now,
+        updatedAt: now,
+      });
+      await tx.insert(schema.shelfMirrors).values({
+        shelfId: mirrorId,
+        sourceShelfId: source.id,
+        createdAt: now,
+      });
+      if (input.parentShelfId) {
+        const maxDepth = (await this.applicationConfig.getConfig(tx)).general
+          .shelfNestingLimit;
+        await validateShelfRelationship(
+          tx,
+          input.parentShelfId,
+          mirrorId,
+          maxDepth,
+        );
+        const [row] = await tx
+          .select({
+            maxOrder: sql<number>`coalesce(max(${schema.shelfRelationships.sortOrder}), -1)`,
+          })
+          .from(schema.shelfRelationships)
+          .where(
+            eq(schema.shelfRelationships.parentShelfId, input.parentShelfId),
+          );
+        await tx.insert(schema.shelfRelationships).values({
+          parentShelfId: input.parentShelfId,
+          childShelfId: mirrorId,
+          sortOrder: (row?.maxOrder ?? -1) + 1,
+        });
+      }
+    });
+    return { id: mirrorId };
+  }
+
+  async convertMirrorToClone(
+    user: AuthUser,
+    mirrorShelfId: string,
+    rawOptions: unknown,
+  ) {
+    const options = convertMirrorToCloneSchema.parse(rawOptions ?? {});
+    const mirrorShelf = await this.getShelf(mirrorShelfId);
+    if (!(await this.canEdit(user, mirrorShelf))) throw new ForbiddenError();
+    const mirrorRow = await this.db.query.shelfMirrors.findFirst({
+      where: eq(schema.shelfMirrors.shelfId, mirrorShelfId),
+    });
+    if (!mirrorRow) {
+      throw new ValidationError("This shelf is not a Live Mirror");
+    }
+    if (!mirrorRow.sourceShelfId) {
+      throw new ValidationError(
+        "The source shelf is no longer available to clone",
+      );
+    }
+    const result = await this.clone(user, mirrorRow.sourceShelfId, {
+      name: options.name ?? mirrorShelf.name,
+      includeDescendants: options.includeDescendants,
+      copyOrders: options.copyOrders,
+      preserveAppearance: options.preserveAppearance,
+    });
+    if (options.deleteMirror) {
+      await this.delete(user, mirrorShelfId);
+    }
+    return result;
   }
 
   async getShelf(shelfId: string) {
@@ -1568,6 +2056,7 @@ export class ShelfService {
   async listHierarchyCandidates(user: AuthUser, shelfId: string) {
     const parent = await this.requireView(user, shelfId);
     if (!(await this.canEdit(user, parent))) throw new ForbiddenError();
+    if (await this.isMirror(shelfId)) return [];
     const currentChildren = await this.db
       .select({ id: schema.shelfRelationships.childShelfId })
       .from(schema.shelfRelationships)
@@ -1624,6 +2113,9 @@ export class ShelfService {
     );
     if (parent.id === child.id)
       throw new ValidationError("A Shelf cannot be its own child");
+    if (await this.isMirror(parent.id)) {
+      throw new ValidationError("A Live Mirror cannot have child shelves");
+    }
     await this.db.transaction(async (tx) => {
       await lockShelfHierarchy(tx);
       const alreadyConnected = await tx.query.shelfRelationships.findFirst({
@@ -1692,6 +2184,9 @@ export class ShelfService {
       targetParentShelfId,
       childShelfId,
     );
+    if (await this.isMirror(target.parent.id)) {
+      throw new ValidationError("A Live Mirror cannot have child shelves");
+    }
     if (target.parent.id === source.parent.id) return;
     await this.db.transaction(async (tx) => {
       await lockShelfHierarchy(tx);
@@ -1830,6 +2325,9 @@ export class ShelfService {
   ) {
     const shelf = await this.getShelf(shelfId);
     if (!(await this.canEdit(user, shelf))) throw new ForbiddenError();
+    if (await this.isMirror(shelfId)) {
+      throw new ValidationError("A Live Mirror is read-only");
+    }
 
     if (!isSubjectEligibleForScope(subjectType, shelf.scope as ShelfScopeId)) {
       throw new ValidationError("Item not eligible for shelf scope");
@@ -1863,6 +2361,9 @@ export class ShelfService {
   ) {
     const shelf = await this.getShelf(shelfId);
     if (!(await this.canEdit(user, shelf))) throw new ForbiddenError();
+    if (await this.isMirror(shelfId)) {
+      throw new ValidationError("A Live Mirror is read-only");
+    }
 
     const isManual = await this.membership.isManuallyMember(
       shelfId,
@@ -1875,11 +2376,15 @@ export class ShelfService {
       await this.requireAccessibleSubject(user.id, subjectType, subjectId);
     }
     const existingMembership = (
-      await this.membership.getUnifiedMembership(user.id, shelf)
-    ).find(
-      (member) =>
-        member.subjectType === subjectType && member.subjectId === subjectId,
-    );
+      await this.membership.getUnifiedMembershipPage(
+        user.id,
+        shelf,
+        { limit: 1 },
+        undefined,
+        [{ subjectType, subjectId }],
+        user.permissions.has(PERMISSIONS.SHELVES_READ),
+      )
+    ).items[0];
     if (existingMembership) {
       isRuleMember = existingMembership.membershipSources.includes("rule");
       isInheritedMember =
@@ -1916,6 +2421,9 @@ export class ShelfService {
   ) {
     const shelf = await this.getShelf(shelfId);
     if (!(await this.canEdit(user, shelf))) throw new ForbiddenError();
+    if (await this.isMirror(shelfId)) {
+      throw new ValidationError("A Live Mirror is read-only");
+    }
     if (subjects.length === 0 || subjects.length > 100) {
       throw new ValidationError("Bulk Shelf actions accept 1 to 100 items");
     }
@@ -1971,6 +2479,7 @@ export class ShelfService {
             { limit: subjects.length },
             undefined,
             subjects,
+            user.permissions.has(PERMISSIONS.SHELVES_READ),
           )
         : undefined;
     const effective = new Map(
@@ -2067,6 +2576,7 @@ export class ShelfService {
       user.id,
       shelf,
       source,
+      user.permissions.has(PERMISSIONS.SHELVES_READ),
     );
     return members;
   }
@@ -2083,6 +2593,8 @@ export class ShelfService {
       shelf,
       { cursor: query.cursor, limit: query.limit ?? 50 },
       source,
+      undefined,
+      user.permissions.has(PERMISSIONS.SHELVES_READ),
     );
     return {
       items: page.items.map((member) => this.toItemRef(member)),
@@ -2120,11 +2632,18 @@ export class ShelfService {
           shelf,
           pageQuery,
           source,
+          undefined,
+          user.permissions.has(PERMISSIONS.SHELVES_READ),
         )
       : undefined;
     const members = page
       ? page.items
-      : await this.membership.getUnifiedMembership(user.id, shelf, source);
+      : await this.membership.getUnifiedMembership(
+          user.id,
+          shelf,
+          source,
+          user.permissions.has(PERMISSIONS.SHELVES_READ),
+        );
 
     const resolved = await this.resolver.resolveMembers(user.id, members);
     const sortLevels = (shelf.sortLevels ?? []) as ShelfSortLevel[];
@@ -2142,9 +2661,17 @@ export class ShelfService {
 
     const editors = await this.listEditors(shelf);
 
-    const artwork = await this.resolveArtworkFileIds(user, [shelf]);
+    const [artwork, mirrors] = await Promise.all([
+      this.resolveArtworkFileIds(user, [shelf]),
+      this.resolveMirrorInfoMap(user, [shelf]),
+    ]);
     return {
-      shelf: this.toPublic(shelf, user.id, artwork.get(shelf.id) ?? null),
+      shelf: this.toPublic(
+        shelf,
+        user.id,
+        artwork.get(shelf.id) ?? null,
+        mirrors.get(shelf.id) ?? null,
+      ),
       canEdit: await this.canEdit(user, shelf),
       editors,
       hierarchy: await this.listHierarchy(user, shelfId),
@@ -2167,6 +2694,9 @@ export class ShelfService {
   ) {
     const shelf = await this.getShelf(shelfId);
     if (!(await this.canEdit(user, shelf))) throw new ForbiddenError();
+    if (await this.isMirror(shelfId)) {
+      throw new ValidationError("A Live Mirror is read-only");
+    }
 
     if (
       items.some(
@@ -2284,6 +2814,10 @@ export class ShelfService {
               sql`${user.permissions.has(PERMISSIONS.SHELVES_READ)}`,
             ),
             and(
+              eq(schema.shelves.visibility, "collaborative"),
+              sql`exists (select 1 from shelf_grants grant_row where grant_row.shelf_id=${schema.shelves.id} and grant_row.user_id=${user.id}::uuid)`,
+            ),
+            and(
               eq(schema.shelves.visibility, "club"),
               sql`exists (select 1 from club_members member where member.club_id=${schema.shelves.clubId} and member.user_id=${user.id}::uuid)`,
             ),
@@ -2366,17 +2900,26 @@ export class ShelfService {
       scope_path: string[];
       depth: number;
     }>(
-      `WITH RECURSIVE paths(source_id,shelf_id,shelf_path,scope_path,depth) AS (
+      `WITH RECURSIVE
+       reverse_edges(child_shelf_id, parent_shelf_id, max_depth) AS (
+         SELECT child_shelf_id, parent_shelf_id, 4 FROM shelf_relationships
+         UNION ALL
+         SELECT source_shelf_id, shelf_id, 5 FROM shelf_mirrors WHERE source_shelf_id IS NOT NULL
+       ),
+       paths(source_id,shelf_id,shelf_path,scope_path,depth) AS (
          SELECT shelf.id,shelf.id,ARRAY[shelf.id]::uuid[],ARRAY[shelf.scope]::text[],0
          FROM shelves shelf WHERE shelf.id=ANY($1::uuid[])
          UNION ALL
          SELECT paths.source_id,parent.id,paths.shelf_path || parent.id,paths.scope_path || parent.scope,paths.depth+1
          FROM paths
-         JOIN shelf_relationships relationship ON relationship.child_shelf_id=paths.shelf_id
+         JOIN reverse_edges relationship ON relationship.child_shelf_id=paths.shelf_id
          JOIN shelves parent ON parent.id=relationship.parent_shelf_id
-         WHERE paths.depth<4 AND NOT parent.id=ANY(paths.shelf_path)
+         WHERE paths.depth<relationship.max_depth AND NOT parent.id=ANY(paths.shelf_path)
            AND (parent.owner_user_id=$2::uuid
              OR (parent.visibility IN ('shared','collaborative') AND $3::boolean)
+             OR (parent.visibility='collaborative' AND EXISTS (
+               SELECT 1 FROM shelf_grants grant_row WHERE grant_row.shelf_id=parent.id AND grant_row.user_id=$2::uuid
+             ))
              OR (parent.visibility='club' AND EXISTS (
                SELECT 1 FROM club_members member WHERE member.club_id=parent.club_id AND member.user_id=$2::uuid
              )))

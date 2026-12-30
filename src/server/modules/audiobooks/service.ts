@@ -390,13 +390,26 @@ export class AudiobooksService {
   ): Promise<AudiobookListItem[]> {
     if (audiobookIds.length === 0) return [];
 
-    const memberships = await this.libraryMembership.listForUser(
-      userId,
-      "audiobook",
-    );
-    const membershipMap = new Map(
-      memberships.map((m) => [m.targetId, m.addedAt]),
-    );
+    const [memberships, holdings] = await Promise.all([
+      this.libraryMembership.listForUser(userId, "audiobook"),
+      this.db
+        .select({
+          workId: schema.physicalHoldings.workId,
+          createdAt: schema.physicalHoldings.createdAt,
+        })
+        .from(schema.physicalHoldings)
+        .where(
+          and(
+            eq(schema.physicalHoldings.userId, userId),
+            eq(schema.physicalHoldings.workType, "audiobook"),
+            inArray(schema.physicalHoldings.workId, audiobookIds),
+          ),
+        ),
+    ]);
+    const membershipMap = new Map(holdings.map((h) => [h.workId, h.createdAt]));
+    for (const m of memberships) {
+      membershipMap.set(m.targetId, m.addedAt);
+    }
 
     const accessibleIds = audiobookIds.filter((id) => membershipMap.has(id));
     if (accessibleIds.length === 0) return [];
@@ -423,11 +436,25 @@ export class AudiobooksService {
     userId: string,
     audiobookIds: string[],
   ) {
-    const accessibleIds = await this.libraryMembership.accessibleIdsForUser(
-      userId,
-      "audiobook",
-      audiobookIds,
-    );
+    if (audiobookIds.length === 0) return [];
+    const [accessibleIds, holdingRows] = await Promise.all([
+      this.libraryMembership.accessibleIdsForUser(
+        userId,
+        "audiobook",
+        audiobookIds,
+      ),
+      this.db
+        .select({ workId: schema.physicalHoldings.workId })
+        .from(schema.physicalHoldings)
+        .where(
+          and(
+            eq(schema.physicalHoldings.userId, userId),
+            eq(schema.physicalHoldings.workType, "audiobook"),
+            inArray(schema.physicalHoldings.workId, audiobookIds),
+          ),
+        ),
+    ]);
+    for (const row of holdingRows) accessibleIds.add(row.workId);
     if (!accessibleIds.size) return [];
     const rows = await this.db
       .select({

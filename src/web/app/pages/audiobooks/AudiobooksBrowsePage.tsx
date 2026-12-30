@@ -12,6 +12,17 @@ import { AudiobooksFilterBar } from "../../../components/audiobooks/AudiobooksFi
 import { VirtualizedGrid } from "../../../components/ui/VirtualizedGrid";
 import { VirtualizedList } from "../../../components/ui/VirtualizedList";
 import { Button } from "../../../components/primitives";
+import { SaveLibraryView } from "../../../components/shelves/SaveLibraryView";
+import { ShelfSelectionBar } from "../../../components/shelves/ShelfSelectionBar";
+import { SelectableCard } from "../../../components/shelves/SelectableCard";
+import { useShelfBulkSelection } from "../../../hooks/shelves/useShelfBulkSelection";
+import {
+  audiobooksUnsupportedFilters,
+  audiobooksViewFilter,
+  audiobooksViewSort,
+} from "../../../components/shelves/saved-view-filter";
+import { usePermission } from "../../auth-context";
+import { PERMISSIONS } from "@shared/permissions";
 import styles from "../../../components/audiobooks/audiobooks.module.css";
 
 interface AudiobooksBrowsePageProps {
@@ -35,7 +46,18 @@ export function AudiobooksBrowsePage({
   lockView = false,
 }: AudiobooksBrowsePageProps) {
   const { t } = useTranslation("audiobooks");
+  const canSaveShelf = usePermission(PERMISSIONS.SHELVES_WRITE);
   const [layout, setLayout] = useLibraryLayoutPreference("grid");
+  const {
+    selectionMode,
+    selected,
+    selectedIds,
+    toggleSelectionMode,
+    toggleItem,
+    selectPage,
+    clearSelection,
+    cancel: cancelSelection,
+  } = useShelfBulkSelection();
 
   const {
     audiobooks,
@@ -90,7 +112,33 @@ export function AudiobooksBrowsePage({
         layout={layout}
         onLayoutChange={setLayout}
         lockView={lockView}
+        selectionMode={canSaveShelf && selectionMode}
+        onToggleSelectionMode={canSaveShelf ? toggleSelectionMode : undefined}
+        toolbarAction={
+          canSaveShelf ? (
+            <SaveLibraryView
+              scope="audiobooks"
+              disabled={!!filters.q?.trim()}
+              unsupportedFilters={audiobooksUnsupportedFilters(filters)}
+              expression={audiobooksViewFilter(filters)}
+              sortLevels={audiobooksViewSort(filters)}
+            />
+          ) : undefined
+        }
       />
+
+      {canSaveShelf && selectionMode && (
+        <ShelfSelectionBar
+          scope="audiobooks"
+          subjectType="audiobook"
+          selectedIds={selectedIds}
+          currentPageIds={audiobooks.map((a) => a.id)}
+          onSelectPage={() => selectPage(audiobooks.map((a) => a.id))}
+          onClearSelection={clearSelection}
+          onCancel={cancelSelection}
+          onDone={cancelSelection}
+        />
+      )}
 
       {error && (
         <div className={styles.errorBanner} role="alert">
@@ -135,12 +183,29 @@ export function AudiobooksBrowsePage({
             resetKey={JSON.stringify(filters)}
             minItemWidth={136}
             gap={16}
-            renderItem={(audiobook) => <AudiobookCard audiobook={audiobook} />}
+            renderItem={(audiobook) => (
+              <SelectableCard
+                selectionMode={canSaveShelf && selectionMode}
+                selected={selected.has(audiobook.id)}
+                label={audiobook.title}
+                onToggle={() => toggleItem(audiobook.id)}
+              >
+                <AudiobookCard audiobook={audiobook} />
+              </SelectableCard>
+            )}
           />
         ) : (
           <AudiobookGrid>
             {audiobooks.map((audiobook) => (
-              <AudiobookCard key={audiobook.id} audiobook={audiobook} />
+              <SelectableCard
+                key={audiobook.id}
+                selectionMode={canSaveShelf && selectionMode}
+                selected={selected.has(audiobook.id)}
+                label={audiobook.title}
+                onToggle={() => toggleItem(audiobook.id)}
+              >
+                <AudiobookCard audiobook={audiobook} />
+              </SelectableCard>
             ))}
           </AudiobookGrid>
         )

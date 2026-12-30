@@ -17,6 +17,18 @@ export const SHELF_SCOPE_IDS = [
 
 export type ShelfScopeId = (typeof SHELF_SCOPE_IDS)[number];
 
+/** Active V1 Shelf scopes (Photos is excluded; TTRPG uses Book-scoped curation). */
+export const ACTIVE_SHELF_SCOPE_IDS = [
+  "global",
+  "books",
+  "comics",
+  "audiobooks",
+  "music",
+  "movies",
+  "tv",
+  "podcasts",
+] as const;
+
 export interface ShelfScopeDefinition {
   id: ShelfScopeId;
   i18nKey: string;
@@ -80,7 +92,7 @@ export const SHELF_SCOPES: ShelfScopeDefinition[] = [
   {
     id: "podcasts",
     i18nKey: "scopes.podcasts",
-    shellNavKey: "audiobooks",
+    shellNavKey: "podcasts",
     subjectTypes: PODCAST_TYPES,
   },
   {

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../app/api";
 import type { AudiobooksQueryFilters } from "../../hooks/audiobooks/useAudiobooksQuery";
-import { Input, SearchField, Select } from "../primitives";
+import { Button, Input, SearchField, Select } from "../primitives";
 import {
   LibraryFilters,
   LibraryLayoutControl,
@@ -25,6 +26,9 @@ interface AudiobooksFilterBarProps {
   layout: "grid" | "list";
   onLayoutChange: (layout: "grid" | "list") => void;
   lockView?: boolean;
+  selectionMode?: boolean;
+  onToggleSelectionMode?: () => void;
+  toolbarAction?: ReactNode;
 }
 
 export function AudiobooksFilterBar({
@@ -36,6 +40,9 @@ export function AudiobooksFilterBar({
   layout,
   onLayoutChange,
   lockView = false,
+  selectionMode,
+  onToggleSelectionMode,
+  toolbarAction,
 }: AudiobooksFilterBarProps) {
   const { t } = useTranslation("audiobooks");
   const [moreOpen, setMoreOpen] = useState(false);
@@ -108,6 +115,17 @@ export function AudiobooksFilterBar({
         gridLabel={t("gridView")}
         listLabel={t("listView")}
       />
+      {onToggleSelectionMode && (
+        <Button
+          type="button"
+          variant={selectionMode ? "primary" : "default"}
+          aria-pressed={selectionMode}
+          onClick={onToggleSelectionMode}
+        >
+          {t("select", { ns: "books", defaultValue: "Select" })}
+        </Button>
+      )}
+      {toolbarAction}
       <LibraryFilters
         open={moreOpen}
         onOpenChange={setMoreOpen}

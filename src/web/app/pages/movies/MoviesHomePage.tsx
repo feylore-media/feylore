@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { MovieCollectionPublic, MovieListItem } from "@shared/movies";
 import type { PlannedItemPublic } from "@shared/video-domain";
-import type { ShelfPublic, ShelfDetail } from "@shared/shelves";
+import type { ShelfPreviewItem } from "@shared/shelves";
 import { fetchMovies } from "../../../hooks/movies/useMoviesQuery";
 import { MovieCard } from "../../../components/movies/MovieCard";
 import { MovieGridSkeleton } from "../../../components/movies/MovieGrid";
@@ -15,7 +15,7 @@ import { api } from "../../api";
 import styles from "../../../components/movies/movies.module.css";
 
 interface ShelfPreviewData {
-  shelf: ShelfPublic;
+  shelf: ShelfPreviewItem["shelf"];
   covers: (string | null)[];
   itemCount: number;
 }
@@ -43,31 +43,14 @@ export function MoviesHomePage() {
       api<{ data: MovieCollectionPublic[] }>("/movies/collections")
         .then((r) => r.data ?? [])
         .catch(() => []),
-      api<{ data: ShelfPublic[] }>("/shelves?scope=movies")
-        .then(async (r) => {
-          const top = (r.data ?? []).slice(0, 6);
-          return Promise.all(
-            top.map(async (shelf) => {
-              try {
-                const detail = await api<{ data: ShelfDetail }>(
-                  `/shelves/${shelf.id}`,
-                );
-                const movies = detail.data.items
-                  .map((i) => i.work)
-                  .filter(
-                    (w): w is MovieListItem => w != null && "directors" in w,
-                  );
-                return {
-                  shelf,
-                  covers: movies.slice(0, 4).map((m) => m.coverFileId),
-                  itemCount: detail.data.items.length,
-                };
-              } catch {
-                return { shelf, covers: [], itemCount: 0 };
-              }
-            }),
-          );
-        })
+      api<{ data: ShelfPreviewItem[] }>("/shelves/previews?scope=movies&limit=6")
+        .then((r) =>
+          (r.data ?? []).map((item) => ({
+            shelf: item.shelf,
+            covers: item.coverFileIds,
+            itemCount: item.itemCount,
+          })),
+        )
         .catch(() => []),
     ])
       .then(([cont, recent, favs, planned, cols, shelves]) => {

@@ -27,12 +27,19 @@ export async function validateShelfRelationship(
 ): Promise<void> {
   const result = await tx.execute(sql`
     WITH RECURSIVE
+    edges(parent_shelf_id, child_shelf_id) AS (
+      SELECT parent_shelf_id, child_shelf_id FROM shelf_relationships
+      UNION ALL
+      SELECT source_shelf_id AS parent_shelf_id, shelf_id AS child_shelf_id
+      FROM shelf_mirrors
+      WHERE source_shelf_id IS NOT NULL
+    ),
     reachable(shelf_id) AS (
       SELECT ${childShelfId}::uuid
       UNION
       SELECT relationship.child_shelf_id
       FROM reachable
-      JOIN shelf_relationships AS relationship
+      JOIN edges AS relationship
         ON relationship.parent_shelf_id = reachable.shelf_id
     ),
     ancestors(shelf_id, depth) AS (
@@ -76,9 +83,19 @@ export async function listVisibleShelfPaths(
   db: Database,
   userId: string,
   rootShelfId: string,
+  canReadShared = true,
 ): Promise<ShelfHierarchyPath[]> {
   const result = await db.execute(sql`
-    WITH RECURSIVE visible_paths(shelf_id, depth, shelf_path, scope_path, order_path) AS (
+    WITH RECURSIVE
+    hierarchy_edges(parent_shelf_id, child_shelf_id, sort_order, max_depth) AS (
+      SELECT parent_shelf_id, child_shelf_id, sort_order, ${SHELF_HIERARCHY_MAX_DEPTH}::int
+      FROM shelf_relationships
+      UNION ALL
+      SELECT shelf_id, source_shelf_id, 0, ${SHELF_HIERARCHY_MAX_DEPTH + 1}::int
+      FROM shelf_mirrors
+      WHERE source_shelf_id IS NOT NULL
+    ),
+    visible_paths(shelf_id, depth, shelf_path, scope_path, order_path) AS (
       SELECT shelf.id, 0, ARRAY[shelf.id], ARRAY[shelf.scope], ARRAY[]::int[]
       FROM shelves AS shelf
       WHERE shelf.id = ${rootShelfId}::uuid
@@ -88,14 +105,25 @@ export async function listVisibleShelfPaths(
              visible_paths.scope_path || child.scope,
              visible_paths.order_path || relationship.sort_order
       FROM visible_paths
-      JOIN shelf_relationships AS relationship
+      JOIN hierarchy_edges AS relationship
         ON relationship.parent_shelf_id = visible_paths.shelf_id
       JOIN shelves AS child ON child.id = relationship.child_shelf_id
-      WHERE visible_paths.depth < ${SHELF_HIERARCHY_MAX_DEPTH}
+      WHERE visible_paths.depth < relationship.max_depth
         AND NOT child.id = ANY(visible_paths.shelf_path)
         AND (
           child.owner_user_id = ${userId}::uuid
-          OR child.visibility IN ('shared', 'collaborative')
+          OR (
+            child.visibility IN ('shared', 'collaborative')
+            AND ${canReadShared}
+          )
+          OR (
+            child.visibility = 'collaborative'
+            AND EXISTS (
+              SELECT 1 FROM shelf_grants AS grant_row
+              WHERE grant_row.shelf_id = child.id
+                AND grant_row.user_id = ${userId}::uuid
+            )
+          )
           OR (
             child.visibility = 'club'
             AND EXISTS (

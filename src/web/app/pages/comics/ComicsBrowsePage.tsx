@@ -3,7 +3,16 @@ import { Link, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { ComicListItem } from "@shared/comics";
 import { api } from "../../api";
-import { Input, Select } from "../../../components/primitives";
+import { Button, Input, Select } from "../../../components/primitives";
+import { SaveLibraryView } from "../../../components/shelves/SaveLibraryView";
+import { ShelfSelectionBar } from "../../../components/shelves/ShelfSelectionBar";
+import { SelectableCard } from "../../../components/shelves/SelectableCard";
+import { useShelfBulkSelection } from "../../../hooks/shelves/useShelfBulkSelection";
+import {
+  comicsUnsupportedFilters,
+  comicsViewFilter,
+  comicsViewSort,
+} from "../../../components/shelves/saved-view-filter";
 import { BookCover } from "../../../components/books/BookCover";
 import {
   EmptyState,
@@ -227,6 +236,17 @@ function ComicsCatalog({ home = false }: { home?: boolean }) {
   const canStream = usePermission(PERMISSIONS.FILES_STREAM);
   const { t } = useTranslation("comics");
   const canAddMedia = usePermission(PERMISSIONS.INGEST_WRITE);
+  const canSaveShelf = usePermission(PERMISSIONS.SHELVES_WRITE);
+  const {
+    selectionMode,
+    selected,
+    selectedIds,
+    toggleSelectionMode,
+    toggleItem,
+    selectPage,
+    clearSelection,
+    cancel: cancelSelection,
+  } = useShelfBulkSelection();
   const [searchParams, setSearchParams] = useSearchParams();
   const search = searchParams.get("q") ?? "";
   const view = searchParams.get("view") === "continue" ? "continue" : undefined;
@@ -308,7 +328,38 @@ function ComicsCatalog({ home = false }: { home?: boolean }) {
             <option value="read">{t("read")}</option>
           </Select>
         </label>
+        {canSaveShelf && (
+          <>
+            <Button
+              type="button"
+              variant={selectionMode ? "primary" : "default"}
+              aria-pressed={selectionMode}
+              onClick={toggleSelectionMode}
+            >
+              {t("select", { ns: "books", defaultValue: "Select" })}
+            </Button>
+            <SaveLibraryView
+              scope="comics"
+              disabled={!!search.trim()}
+              unsupportedFilters={comicsUnsupportedFilters({ q: search })}
+              expression={comicsViewFilter({ view, readingStatus })}
+              sortLevels={comicsViewSort()}
+            />
+          </>
+        )}
       </header>
+      {canSaveShelf && selectionMode && (
+        <ShelfSelectionBar
+          scope="comics"
+          subjectType="comic"
+          selectedIds={selectedIds}
+          currentPageIds={query.data.data.map((c) => c.id)}
+          onSelectPage={() => selectPage(query.data.data.map((c) => c.id))}
+          onClearSelection={clearSelection}
+          onCancel={cancelSelection}
+          onDone={cancelSelection}
+        />
+      )}
       {query.data.data.length === 0 ? (
         <EmptyState
           ns="comics"
@@ -319,34 +370,38 @@ function ComicsCatalog({ home = false }: { home?: boolean }) {
         <>
           <div className={styles.grid}>
             {query.data.data.map((comic) => (
-              <Link
-                className={styles.card}
+              <SelectableCard
                 key={comic.id}
-                to={`/comics/${comic.slug}`}
+                selectionMode={canSaveShelf && selectionMode}
+                selected={selected.has(comic.id)}
+                label={comic.title}
+                onToggle={() => toggleItem(comic.id)}
               >
-                <BookCover
-                  coverUrl={
-                    canStream && comic.correctedCoverId
-                      ? `/api/v1/comics/${comic.id}/representations/${comic.correctedCoverId}/cover`
-                      : undefined
-                  }
-                  coverFileId={comic.coverFileId}
-                  title={comic.title}
-                />
-                <span className={styles.cardTitle}>{comic.title}</span>
-                {comic.series ? (
-                  <span className={styles.cardMeta}>
-                    {comic.series.title}
-                    {comic.issueNumberText
-                      ? ` · #${comic.issueNumberText}`
-                      : ""}
-                  </span>
-                ) : comic.issueNumberText ? (
-                  <span className={styles.cardMeta}>
-                    #{comic.issueNumberText}
-                  </span>
-                ) : null}
-              </Link>
+                <Link className={styles.card} to={`/comics/${comic.slug}`}>
+                  <BookCover
+                    coverUrl={
+                      canStream && comic.correctedCoverId
+                        ? `/api/v1/comics/${comic.id}/representations/${comic.correctedCoverId}/cover`
+                        : undefined
+                    }
+                    coverFileId={comic.coverFileId}
+                    title={comic.title}
+                  />
+                  <span className={styles.cardTitle}>{comic.title}</span>
+                  {comic.series ? (
+                    <span className={styles.cardMeta}>
+                      {comic.series.title}
+                      {comic.issueNumberText
+                        ? ` · #${comic.issueNumberText}`
+                        : ""}
+                    </span>
+                  ) : comic.issueNumberText ? (
+                    <span className={styles.cardMeta}>
+                      #{comic.issueNumberText}
+                    </span>
+                  ) : null}
+                </Link>
+              </SelectableCard>
             ))}
           </div>
           <Pagination

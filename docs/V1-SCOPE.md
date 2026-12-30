@@ -242,9 +242,7 @@ UI, and Wave E performance/release acceptance remain open.
 The current cross-wave status, Photo/TTRPG blockers, filter parity and E1–E4
 closure proposal are recorded in [SHELF-WAVE-E0-RECONCILIATION.md](./SHELF-WAVE-E0-RECONCILIATION.md).
 
-Shelf mirroring/synchronization is V2. V1 cloning does not create an ongoing
-relationship. Advanced rule capabilities beyond the shared V1 filtering
-contract remain outside V1.
+Narrowly scoped live Shelf Mirroring (read-only live reference to an accessible canonical Shelf, without background synchronization or mirror chains) is V1. V1 cloning creates an independent one-time copy. Advanced rule capabilities beyond the shared V1 filtering contract remain outside V1.
 
 ### Cross-domain shared Orders
 
@@ -1184,7 +1182,7 @@ V2 primarily expands the social, personalization, integration, and library-manag
 
 - **Mark media as owned**, including future physical-edition/copy management.
 - **Wishlist** and acquisition-oriented workflows.
-- **Shelf mirroring** — ongoing synchronization between shelves. V1 supports one-time cloning and multiple-parent child relationships without synchronization.
+- **Shelf synchronization** — background copying/synchronization of membership rows between shelves. V1 supports one-time cloning, multiple-parent child relationships, and lightweight read-only Live Mirrors without a synchronization engine.
 - **Re-order sidebar modules.**
 - **Series-focused views.**
 - **Advanced shelf capabilities** beyond the V1 rules engine and scope-aware membership system.

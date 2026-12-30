@@ -9,9 +9,28 @@ import { podcastShowPath } from "../../../routes/paths";
 import mx from "../../../components/music/music-experience.module.css";
 import { PERMISSIONS } from "@shared/permissions";
 import { usePermission } from "../../auth-context";
+import { SaveLibraryView } from "../../../components/shelves/SaveLibraryView";
+import { ShelfSelectionBar } from "../../../components/shelves/ShelfSelectionBar";
+import { SelectableCard } from "../../../components/shelves/SelectableCard";
+import { useShelfBulkSelection } from "../../../hooks/shelves/useShelfBulkSelection";
+import {
+  podcastsViewFilter,
+  podcastsViewSort,
+} from "../../../components/shelves/saved-view-filter";
 
 export function PodcastShowsPage() {
   const canAddMedia = usePermission(PERMISSIONS.INGEST_WRITE);
+  const canSaveShelf = usePermission(PERMISSIONS.SHELVES_WRITE);
+  const {
+    selectionMode,
+    selected,
+    selectedIds,
+    toggleSelectionMode,
+    toggleItem,
+    selectPage,
+    clearSelection,
+    cancel: cancelSelection,
+  } = useShelfBulkSelection();
   const [shows, setShows] = useState<PodcastShowListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAddFeed, setShowAddFeed] = useState(false);
@@ -128,8 +147,39 @@ export function PodcastShowsPage() {
             {showCreateLocal ? "Cancel" : "+ Local Show"}
           </Button>
           </> : null}
+          {canSaveShelf && (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                variant={selectionMode ? "primary" : "default"}
+                aria-pressed={selectionMode}
+                onClick={toggleSelectionMode}
+              >
+                Select
+              </Button>
+              <SaveLibraryView
+                scope="podcasts"
+                expression={podcastsViewFilter()}
+                sortLevels={podcastsViewSort()}
+              />
+            </>
+          )}
         </div>
       </div>
+
+      {canSaveShelf && selectionMode && (
+        <ShelfSelectionBar
+          scope="podcasts"
+          subjectType="podcast"
+          selectedIds={selectedIds}
+          currentPageIds={shows.map((s) => s.id)}
+          onSelectPage={() => selectPage(shows.map((s) => s.id))}
+          onClearSelection={clearSelection}
+          onCancel={cancelSelection}
+          onDone={cancelSelection}
+        />
+      )}
 
       {message && (
         <div className={mx.statusToast} role="status">
@@ -223,32 +273,39 @@ export function PodcastShowsPage() {
       ) : (
         <div className={mx.albumRow}>
           {shows.map((show) => (
-            <Link
+            <SelectableCard
               key={show.id}
-              to={podcastShowPath(show.slug)}
-              style={{
-                textDecoration: "none",
-                color: "inherit",
-                display: "flex",
-                flexDirection: "column",
-                gap: "6px",
-              }}
+              selectionMode={canSaveShelf && selectionMode}
+              selected={selected.has(show.id)}
+              label={show.title}
+              onToggle={() => toggleItem(show.id)}
             >
-              <AlbumCover coverFileId={show.coverFileId ?? null} title={show.title} />
-              <div style={{ fontWeight: 600, fontSize: "0.875rem" }}>
-                {show.title}
-              </div>
-              <div style={{ fontSize: "0.75rem", color: "var(--color-text-muted)" }}>
-                {[
-                  show.author,
-                  show.showType === "serial" ? "Serial" : null,
-                  show.isPrivate ? "Private" : null,
-                  show.local ? "Local" : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </div>
-            </Link>
+              <Link
+                to={podcastShowPath(show.slug)}
+                style={{
+                  textDecoration: "none",
+                  color: "inherit",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "6px",
+                }}
+              >
+                <AlbumCover coverFileId={show.coverFileId ?? null} title={show.title} />
+                <div style={{ fontWeight: 600, fontSize: "0.875rem" }}>
+                  {show.title}
+                </div>
+                <div style={{ fontSize: "0.75rem", color: "var(--color-text-muted)" }}>
+                  {[
+                    show.author,
+                    show.showType === "serial" ? "Serial" : null,
+                    show.isPrivate ? "Private" : null,
+                    show.local ? "Local" : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </div>
+              </Link>
+            </SelectableCard>
           ))}
         </div>
       )}

@@ -28,6 +28,7 @@ import {
 } from "../../../components/ui";
 import { WorkDetailSection } from "../../../components/work-detail/WorkDetailSection";
 import { RelatedMediaSection } from "../../../components/work-detail/RelatedMediaSection";
+import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
 import { WorkDetailTabNav } from "../../../components/work-detail/WorkDetailTabNav";
 import { WorkIdentity } from "../../../components/work-detail/WorkIdentity";
 import workStyles from "../../../components/work-detail/work-detail.module.css";
@@ -574,6 +575,8 @@ export function ComicDetailPage() {
               canRead={Boolean(readableRep)}
             />
           </WorkDetailSection>
+
+          <WorkShelfDiscovery subjectType="comic" subjectId={comic.id} />
 
           {comic.externalSources.length > 0 && (
             <WorkDetailSection label={t("externalSources")} rule>

@@ -10,7 +10,11 @@ import {
 import { MoviesFilterBar } from "../../../components/movies/MoviesFilterBar";
 import { Button } from "../../../components/primitives";
 import { SaveLibraryView } from "../../../components/shelves/SaveLibraryView";
+import { ShelfSelectionBar } from "../../../components/shelves/ShelfSelectionBar";
+import { SelectableCard } from "../../../components/shelves/SelectableCard";
+import { useShelfBulkSelection } from "../../../hooks/shelves/useShelfBulkSelection";
 import {
+  moviesUnsupportedFilters,
   moviesViewFilter,
   moviesViewSort,
 } from "../../../components/shelves/saved-view-filter";
@@ -35,6 +39,16 @@ export function MoviesBrowsePage({
 }: MoviesBrowsePageProps) {
   const { t } = useTranslation("movies");
   const canSaveShelf = usePermission(PERMISSIONS.SHELVES_WRITE);
+  const {
+    selectionMode,
+    selected,
+    selectedIds,
+    toggleSelectionMode,
+    toggleItem,
+    selectPage,
+    clearSelection,
+    cancel: cancelSelection,
+  } = useShelfBulkSelection();
   const [movieCollectionId, setMovieCollectionId] = useState<string | null>(
     null,
   );
@@ -111,12 +125,15 @@ export function MoviesBrowsePage({
         onClearFilters={clearFilters}
         hasActiveFilters={hasActiveFilters}
         lockView={lockView}
+        selectionMode={canSaveShelf && selectionMode}
+        onToggleSelectionMode={canSaveShelf ? toggleSelectionMode : undefined}
         toolbarAction={
           canSaveShelf &&
           (!filters.collection || movieCollectionId !== null) ? (
             <SaveLibraryView
               scope="movies"
               disabled={!!filters.q?.trim()}
+              unsupportedFilters={moviesUnsupportedFilters(filters)}
               expression={moviesViewFilter({
                 ...filters,
                 collection: movieCollectionId ?? undefined,
@@ -126,6 +143,19 @@ export function MoviesBrowsePage({
           ) : undefined
         }
       />
+
+      {canSaveShelf && selectionMode && (
+        <ShelfSelectionBar
+          scope="movies"
+          subjectType="movie"
+          selectedIds={selectedIds}
+          currentPageIds={movies.map((m) => m.id)}
+          onSelectPage={() => selectPage(movies.map((m) => m.id))}
+          onClearSelection={clearSelection}
+          onCancel={cancelSelection}
+          onDone={cancelSelection}
+        />
+      )}
 
       {error && (
         <div className={styles.errorBanner} role="alert">
@@ -162,12 +192,29 @@ export function MoviesBrowsePage({
           resetKey={JSON.stringify(filters)}
           minItemWidth={152}
           gap={16}
-          renderItem={(movie) => <MovieCard movie={movie} />}
+          renderItem={(movie) => (
+            <SelectableCard
+              selectionMode={canSaveShelf && selectionMode}
+              selected={selected.has(movie.id)}
+              label={movie.title}
+              onToggle={() => toggleItem(movie.id)}
+            >
+              <MovieCard movie={movie} />
+            </SelectableCard>
+          )}
         />
       ) : (
         <MovieGrid>
           {movies.map((movie) => (
-            <MovieCard key={movie.id} movie={movie} />
+            <SelectableCard
+              key={movie.id}
+              selectionMode={canSaveShelf && selectionMode}
+              selected={selected.has(movie.id)}
+              label={movie.title}
+              onToggle={() => toggleItem(movie.id)}
+            >
+              <MovieCard movie={movie} />
+            </SelectableCard>
           ))}
         </MovieGrid>
       )}

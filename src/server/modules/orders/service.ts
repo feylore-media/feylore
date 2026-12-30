@@ -407,6 +407,7 @@ export class OrderService {
     user: AuthUser,
     orderId: string,
     revisionNumber?: number,
+    pageQuery?: { offset?: number; limit?: number },
   ): Promise<OrderDetail> {
     const order = await this.requireView(user, orderId);
     const revision = await this.getRevision(
@@ -414,7 +415,18 @@ export class OrderService {
       revisionNumber ?? order.currentRevisionNumber,
     );
     if (!revision) throw new NotFoundError("Order revision not found");
-    const storedEntries = await this.getStoredRevisionEntries(revision.id);
+    const offset = pageQuery?.offset ?? 0;
+    const limit = pageQuery?.limit;
+    const [storedEntries, countRow] = await Promise.all([
+      this.getStoredRevisionEntries(revision.id, offset, limit),
+      limit !== undefined
+        ? this.db
+            .select({ count: sql<number>`count(*)::int` })
+            .from(schema.mediaOrderRevisionEntries)
+            .where(eq(schema.mediaOrderRevisionEntries.revisionId, revision.id))
+            .then((rows) => rows[0])
+        : Promise.resolve(undefined),
+    ]);
     const entries = await this.forViewer(user.id, storedEntries);
     const currentRevision = await this.getRevision(
       order.id,
@@ -428,6 +440,15 @@ export class OrderService {
       entries,
       associations: await this.listVisibleAssociations(user, order.id),
       editors: await this.listEditors(order.id),
+      ...(limit !== undefined
+        ? {
+            page: {
+              totalEntries: countRow?.count ?? entries.length,
+              offset,
+              limit,
+            },
+          }
+        : {}),
     };
   }
 
@@ -530,7 +551,7 @@ export class OrderService {
       for (const [type, ids] of idsByType) {
         accessibleByType.set(
           type,
-          await this.libraryMembership.accessibleIdsForUser(user.id, type, [
+          await this.shelves.accessibleSubjectIdsForUser(user.id, type, [
             ...ids,
           ]),
         );
@@ -588,7 +609,7 @@ export class OrderService {
         "Selected media domain does not match the entry",
       );
     }
-    const accessibleIds = await this.libraryMembership.accessibleIdsForUser(
+    const accessibleIds = await this.shelves.accessibleSubjectIdsForUser(
       user.id,
       input.subjectType,
       [input.subjectId],
@@ -1161,9 +1182,7 @@ export class OrderService {
     for (const [type, ids] of idsByType) {
       accessibleByType.set(
         type,
-        await this.libraryMembership.accessibleIdsForUser(userId, type, [
-          ...ids,
-        ]),
+        await this.shelves.accessibleSubjectIdsForUser(userId, type, [...ids]),
       );
     }
 

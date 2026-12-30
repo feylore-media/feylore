@@ -419,6 +419,8 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     applicationConfig,
     clubs,
     files,
+    comics,
+    physicalHoldings,
   );
   const goals = new GoalService(db);
   const challenges = new ChallengeService(db, systemSettings);

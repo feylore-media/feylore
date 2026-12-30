@@ -5,6 +5,7 @@ import { SHELF_SCOPE_IDS } from "@shared/shelf-scopes";
 import type { ShelfScopeId } from "@shared/shelf-scopes";
 import { ShelfVisibilityIndicator } from "./ShelfVisibilityIndicator";
 import { ShelfArtworkView } from "./ShelfArtworkView";
+import { Tag } from "../ui";
 import pageStyles from "../../app/pages/pages.module.css";
 import styles from "./shelves.module.css";
 
@@ -41,6 +42,23 @@ export function ShelvesList({ shelves, layout }: ShelvesPageProps) {
                   visibility={shelf.visibility}
                   isOwner={shelf.isOwner}
                 />
+                {shelf.mirror && (
+                  <Tag
+                    role={shelf.mirror.sourceAvailable ? "accent" : "warning"}
+                    variant="soft"
+                  >
+                    {shelf.mirror.sourceAvailable
+                      ? t("liveMirrorBadge", { defaultValue: "Live mirror" })
+                      : t("mirrorUnavailableBadge", {
+                          defaultValue: "Unavailable mirror",
+                        })}
+                  </Tag>
+                )}
+                {!shelf.mirror && shelf.membershipExpression && (
+                  <Tag role="neutral" variant="outline">
+                    {t("autoRulesBadge", { defaultValue: "Rules" })}
+                  </Tag>
+                )}
               </span>
             </Link>
           </li>
@@ -72,6 +90,23 @@ export function ShelvesList({ shelves, layout }: ShelvesPageProps) {
             {" "}
             · {t(`scopes.${s.scope as ShelfScopeId}`)}
           </span>
+          {s.mirror && (
+            <Tag
+              role={s.mirror.sourceAvailable ? "accent" : "warning"}
+              variant="soft"
+            >
+              {s.mirror.sourceAvailable
+                ? t("liveMirrorBadge", { defaultValue: "Live mirror" })
+                : t("mirrorUnavailableBadge", {
+                    defaultValue: "Unavailable mirror",
+                  })}
+            </Tag>
+          )}
+          {!s.mirror && s.membershipExpression && (
+            <Tag role="neutral" variant="outline">
+              {t("autoRulesBadge", { defaultValue: "Rules" })}
+            </Tag>
+          )}
         </li>
       ))}
     </ul>

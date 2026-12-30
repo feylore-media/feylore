@@ -67,6 +67,12 @@ export interface ShelfEditorPublic {
   cosmetics?: ProfileCosmetics | null;
 }
 
+export interface ShelfMirrorInfo {
+  sourceShelfId: string | null;
+  sourceAvailable: boolean;
+  sourceName: string | null;
+}
+
 export interface ShelfPublic {
   id: string;
   kind: ShelfKind;
@@ -82,6 +88,7 @@ export interface ShelfPublic {
   sortLevels: ShelfSortLevel[];
   ownerUserId: string;
   isOwner: boolean;
+  mirror?: ShelfMirrorInfo | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -136,6 +143,26 @@ export interface ShelfItemsPage {
   total: number;
   nextCursor?: string;
 }
+
+export interface ShelfPreviewItem {
+  shelf: ShelfPublic;
+  coverFileIds: (string | null)[];
+  itemCount: number;
+}
+
+export const shelfDirectoryQuerySchema = z.object({
+  q: z.string().trim().max(120).optional(),
+  scope: z.enum(SHELF_SCOPE_IDS).optional(),
+  kind: z.enum(SHELF_KINDS).optional(),
+  visibility: z.enum(SHELF_VISIBILITY_MODES).optional(),
+  ownedOnly: z.coerce.boolean().optional(),
+  hasRules: z.coerce.boolean().optional(),
+  mirrorOnly: z.coerce.boolean().optional(),
+  sort: z.enum(["name", "updatedAt", "createdAt"]).default("name"),
+  order: z.enum(["asc", "desc"]).default("asc"),
+  cursor: z.string().max(16).regex(/^\d+$/).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+});
 
 export interface ResolvedShelfItem extends ShelfItemRef {
   work: BookListItem | MovieListItem | ShelfWorkSummary | null;
@@ -210,6 +237,20 @@ export const shelfCloneOptionsSchema = z.object({
   preserveAppearance: z.boolean().default(true),
 });
 export type ShelfCloneOptions = z.infer<typeof shelfCloneOptionsSchema>;
+
+export const createShelfMirrorSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  description: z.string().max(1000).nullable().optional(),
+  parentShelfId: z.string().uuid().optional(),
+});
+
+export const convertMirrorToCloneSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  includeDescendants: z.boolean().default(false),
+  copyOrders: z.boolean().default(false),
+  preserveAppearance: z.boolean().default(true),
+  deleteMirror: z.boolean().default(true),
+});
 
 export interface ShelfClonePreview {
   name: string;

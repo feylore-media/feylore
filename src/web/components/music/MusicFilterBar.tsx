@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { AlbumsQueryFilters } from "../../hooks/music/useAlbumsQuery";
 import { Button, Input, Select } from "../primitives";
@@ -16,6 +17,9 @@ interface MusicFilterBarProps {
   hasActiveFilters: boolean;
   layout: "grid" | "list";
   onLayoutChange: (layout: "grid" | "list") => void;
+  selectionMode?: boolean;
+  onToggleSelectionMode?: () => void;
+  toolbarAction?: ReactNode;
 }
 
 export function MusicFilterBar({
@@ -27,6 +31,9 @@ export function MusicFilterBar({
   hasActiveFilters,
   layout,
   onLayoutChange,
+  selectionMode,
+  onToggleSelectionMode,
+  toolbarAction,
 }: MusicFilterBarProps) {
   const { t } = useTranslation("music");
 
@@ -79,6 +86,17 @@ export function MusicFilterBar({
         gridLabel={t("gridView")}
         listLabel={t("listView")}
       />
+      {onToggleSelectionMode && (
+        <Button
+          type="button"
+          variant={selectionMode ? "primary" : "default"}
+          aria-pressed={selectionMode}
+          onClick={onToggleSelectionMode}
+        >
+          {t("select", { ns: "books", defaultValue: "Select" })}
+        </Button>
+      )}
+      {toolbarAction}
     </LibraryToolbar>
   );
 }

@@ -19,6 +19,7 @@ import type { LibrarySettings } from "@shared/settings";
 import { Button, ButtonLink } from "../../../components/primitives";
 import { SaveLibraryView } from "../../../components/shelves/SaveLibraryView";
 import {
+  booksUnsupportedFilters,
   booksViewFilter,
   booksViewSort,
 } from "../../../components/shelves/saved-view-filter";
@@ -238,6 +239,7 @@ export function BooksBrowsePage({
             <SaveLibraryView
               scope="books"
               disabled={!!filters.q?.trim()}
+              unsupportedFilters={booksUnsupportedFilters(filters)}
               expression={booksViewFilter(filters)}
               sortLevels={booksViewSort(filters)}
             />

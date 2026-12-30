@@ -4,7 +4,8 @@ import { useNavigate } from "react-router";
 import type { ShelfExpression } from "@shared/shelf-expression";
 import type { ShelfScopeId } from "@shared/shelf-scopes";
 import type { ShelfSortLevel } from "@shared/shelf-sort";
-import { Button } from "../primitives";
+import { Button, Input, Select } from "../primitives";
+import { FormField } from "../ui";
 import {
   Dialog,
   DialogBody,
@@ -22,11 +23,13 @@ export function SaveLibraryView({
   expression,
   sortLevels,
   disabled = false,
+  unsupportedFilters = [],
 }: {
   scope: ShelfScopeId;
   expression: ShelfExpression;
   sortLevels: ShelfSortLevel[];
   disabled?: boolean;
+  unsupportedFilters?: string[];
 }) {
   const { t } = useTranslation("shelves");
   const navigate = useNavigate();
@@ -90,6 +93,8 @@ export function SaveLibraryView({
     }
   }
 
+  const hasUnsupported = unsupportedFilters.length > 0;
+
   return (
     <>
       <Dialog
@@ -112,26 +117,50 @@ export function SaveLibraryView({
           <DialogHeader>
             <DialogTitle>{t("saveViewTitle")}</DialogTitle>
           </DialogHeader>
-          <DialogDescription>{t("saveViewDescription")}</DialogDescription>
+          <DialogDescription>
+            {t("saveViewUnifiedDescription", {
+              defaultValue:
+                "Create a shelf from this view. You can add, change, or remove membership rules anytime.",
+            })}
+          </DialogDescription>
           <DialogBody>
-            <label>
-              {t("saveViewName")}
-              <input
+            {hasUnsupported && (
+              <p role="status">
+                {t("saveViewUnsupportedNote", {
+                  filters: unsupportedFilters.join(", "),
+                  defaultValue: `Note: ${unsupportedFilters.join(", ")} cannot be represented in automatic shelf rules and will be omitted.`,
+                })}
+              </p>
+            )}
+            <FormField label={t("saveViewName")} htmlFor="save-view-name">
+              <Input
+                id="save-view-name"
                 value={name}
                 maxLength={120}
                 onChange={(event) => setName(event.target.value)}
               />
-            </label>
-            <label>
-              {t("saveViewMembership")}
-              <select
+            </FormField>
+            <FormField
+              label={t("saveViewMembership")}
+              htmlFor="save-view-mode"
+            >
+              <Select
+                id="save-view-mode"
                 value={mode}
                 onChange={(event) => setMode(event.target.value as typeof mode)}
               >
-                <option value="snapshot">{t("saveViewSnapshot")}</option>
-                <option value="dynamic">{t("saveViewDynamic")}</option>
-              </select>
-            </label>
+                <option value="dynamic">
+                  {t("saveViewKeepUpdated", {
+                    defaultValue: "Keep filters updated (automatic membership)",
+                  })}
+                </option>
+                <option value="snapshot">
+                  {t("saveViewSnapshotResults", {
+                    defaultValue: "Save current results (manual membership)",
+                  })}
+                </option>
+              </Select>
+            </FormField>
             <p>
               {total === null
                 ? t("saveViewPreviewing")
@@ -151,6 +180,7 @@ export function SaveLibraryView({
           <DialogFooter>
             <Button
               type="button"
+              variant="primary"
               disabled={saving || !name.trim() || total === null}
               onClick={() => void save()}
             >

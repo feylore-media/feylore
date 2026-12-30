@@ -9,7 +9,7 @@ This matrix tracks implementation and acceptance evidence across the Feylore mod
 8. **Books** — Verified & Accepted for implemented V1 scope ([BOOKS-MATURITY-TRACKER.md](BOOKS-MATURITY-TRACKER.md))
 9. **Audiobooks** — Implemented & Verified for core playback, M4B packaging/write-back/restore/export, ownership parity & 500-track scale ([AUDIOBOOKS-MATURITY-TRACKER.md](AUDIOBOOKS-MATURITY-TRACKER.md))
 10. **People** — Verified & Accepted for core infrastructure, canonical Movies/TV consolidation, `< 200 ms` p95 100k/1M directory & profile performance, 5-tab hub, deduplicated `external_releases`/Calendar/wishlist reconciliation, `person:` search, live Wikidata/OpenLibrary/TVmaze/RSS enrichment (TMDB key & MusicBrainz live unverified), and interactive browser acceptance ([PEOPLE-MATURITY-TRACKER.md](PEOPLE-MATURITY-TRACKER.md))
-11. **Shelves**
+11. **Shelves** — Implemented & Verified for core non-disableable infrastructure, Unified Shelf UX, Live Mirroring (V1), cross-domain rules & saved views, revisioned Orders, UI 1.0 primitives, and `< 200 ms` p95 100k/5k/1M benchmarks ([SHELVES-MATURITY-TRACKER.md](SHELVES-MATURITY-TRACKER.md))
 12. **Universes**
 13. **Clubs**
 
