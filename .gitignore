@@ -17,6 +17,7 @@ docs/audit/*
 !docs/audit/COMICS-MATURITY-TRACKER.md
 !docs/audit/BOOKS-MATURITY-TRACKER.md
 !docs/audit/AUDIOBOOKS-MATURITY-TRACKER.md
+!docs/audit/PEOPLE-MATURITY-TRACKER.md
 docs/reference/
 
 # Environment and secrets

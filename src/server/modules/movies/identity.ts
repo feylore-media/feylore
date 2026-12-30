@@ -19,7 +19,10 @@ export async function isMovieSlugTaken(
   return row != null;
 }
 
-export async function isMovieIdTaken(db: Database, id: string): Promise<boolean> {
+export async function isMovieIdTaken(
+  db: Database,
+  id: string,
+): Promise<boolean> {
   const row = await db.query.movies.findFirst({
     where: eq(schema.movies.id, id),
     columns: { id: true },
@@ -72,78 +75,6 @@ export async function promoteMovieSlugIfPending(
 }
 
 export function pendingMovieIdentity(id: string) {
-  return createPendingIdentityFields(id);
-}
-
-export async function isMoviePersonSlugTaken(
-  db: Database,
-  slug: string,
-): Promise<boolean> {
-  const row = await db.query.moviePeople.findFirst({
-    where: eq(schema.moviePeople.slug, slug),
-    columns: { id: true },
-  });
-  return row != null;
-}
-
-export async function isMoviePersonIdTaken(
-  db: Database,
-  id: string,
-): Promise<boolean> {
-  const row = await db.query.moviePeople.findFirst({
-    where: eq(schema.moviePeople.id, id),
-    columns: { id: true },
-  });
-  return row != null;
-}
-
-export async function generateUniqueMoviePersonId(
-  db: Database,
-): Promise<string> {
-  return generateUniqueEntityId((id) => isMoviePersonIdTaken(db, id));
-}
-
-export async function allocateMoviePersonCanonicalSlug(
-  db: Database,
-  name: string,
-): Promise<string | null> {
-  return allocateCanonicalSlugFromTitle(name, (slug) =>
-    isMoviePersonSlugTaken(db, slug),
-  );
-}
-
-export async function getMoviePersonBySlug(db: Database, slug: string) {
-  const person = await db.query.moviePeople.findFirst({
-    where: eq(schema.moviePeople.slug, slug),
-  });
-  if (!person) throw new NotFoundError("Person not found");
-  return person;
-}
-
-export async function promoteMoviePersonSlugIfPending(
-  db: Database,
-  personId: string,
-  name: string,
-): Promise<void> {
-  const person = await db.query.moviePeople.findFirst({
-    where: eq(schema.moviePeople.id, personId),
-  });
-  if (!person || person.slugStatus !== "pending") return;
-
-  const canonicalSlug = await allocateMoviePersonCanonicalSlug(db, name);
-  if (!canonicalSlug) return;
-
-  await db
-    .update(schema.moviePeople)
-    .set({
-      slug: canonicalSlug,
-      slugStatus: "canonical",
-      updatedAt: new Date(),
-    })
-    .where(eq(schema.moviePeople.id, personId));
-}
-
-export function pendingMoviePersonIdentity(id: string) {
   return createPendingIdentityFields(id);
 }
 

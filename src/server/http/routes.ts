@@ -207,6 +207,19 @@ import {
 } from "../modules/metadata/book-metadata-editor.js";
 import { reextractBookImportedMetadata } from "../modules/metadata/book-reextract-metadata.js";
 import { getPeopleBySlug } from "../modules/people/identity.js";
+import { PersonActivityService } from "../modules/people/activity.js";
+import { PersonEnrichmentService } from "../modules/people/enrichment.js";
+import { getViewerAllowedTargetTypes } from "../modules/people/visibility.js";
+import {
+  readUserPreferenceJsonKey,
+  setUserPreferenceJsonKey,
+} from "../modules/settings/user-preference-json.js";
+import {
+  PEOPLE_DIRECTORY_PREFERENCES_KEY,
+  peopleDirectoryPreferencesSchema,
+  peopleListQuerySchema,
+  personFollowPreferencesSchema,
+} from "../../shared/people.js";
 import { buildPersonMetadataEditor } from "../modules/people/person-metadata-editor.js";
 import { adoptPersonPhoto } from "../modules/people/person-photo.js";
 import {
@@ -3295,8 +3308,8 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.MOVIES_READ);
     const { slug } = request.params as { slug: string };
-    const person = await ctx.db.query.moviePeople.findFirst({
-      where: eq(schema.moviePeople.slug, slug),
+    const person = await ctx.db.query.people.findFirst({
+      where: eq(schema.people.slug, slug),
     });
     if (!person) throw new NotFoundError("Person not found");
 
@@ -3311,25 +3324,26 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
     const creditRows = await ctx.db
       .select({
-        movieId: schema.movieCredits.movieId,
+        movieId: schema.personCredits.targetId,
         movieSlug: schema.movies.slug,
         movieTitle: schema.movies.title,
-        role: schema.movieCredits.role,
-        character: schema.movieCredits.character,
-        sortOrder: schema.movieCredits.sortOrder,
+        role: schema.personCredits.role,
+        character: schema.personCredits.character,
+        sortOrder: schema.personCredits.sortOrder,
       })
-      .from(schema.movieCredits)
+      .from(schema.personCredits)
       .innerJoin(
         schema.movies,
-        eq(schema.movieCredits.movieId, schema.movies.id),
+        eq(schema.personCredits.targetId, schema.movies.id),
       )
       .where(
         and(
-          eq(schema.movieCredits.personId, person.id),
-          inArray(schema.movieCredits.movieId, accessibleMovieIds),
+          eq(schema.personCredits.targetType, "movie"),
+          eq(schema.personCredits.peopleId, person.id),
+          inArray(schema.personCredits.targetId, accessibleMovieIds),
         ),
       )
-      .orderBy(asc(schema.movieCredits.sortOrder));
+      .orderBy(asc(schema.personCredits.sortOrder));
 
     if (creditRows.length === 0) {
       throw new ForbiddenError("Person not in your library");
@@ -3339,7 +3353,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       data: {
         id: person.id,
         slug: person.slug,
-        slugStatus: person.slugStatus,
+        slugStatus: "canonical" as const,
         name: person.name,
         sortName: person.sortName,
         credits: creditRows.map((row) => ({
@@ -4967,7 +4981,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         );
       }
       if (type === "person") {
-        return enabledModules.has("people");
+        return true;
       }
       return true;
     };
@@ -5010,6 +5024,9 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const comicIds = result.results
       .filter((r) => r.type === "comic")
       .map((r) => r.id);
+    const personIds = result.results
+      .filter((r) => r.type === "person")
+      .map((r) => r.id);
     const slugByBookId = new Map<string, string>();
     const slugByAudiobookId = new Map<string, string>();
     const slugByPodcastId = new Map<string, string>();
@@ -5017,7 +5034,17 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const slugByArtistId = new Map<string, string>();
     const slugByMovieId = new Map<string, string>();
     const slugByComicId = new Map<string, string>();
+    const slugByPersonId = new Map<string, string>();
     const hrefByPodcastEpisodeId = new Map<string, string>();
+    if (personIds.length > 0) {
+      const personRows = await ctx.db
+        .select({ id: schema.people.id, slug: schema.people.slug })
+        .from(schema.people)
+        .where(inArray(schema.people.id, personIds));
+      for (const row of personRows) {
+        slugByPersonId.set(row.id, row.slug);
+      }
+    }
     if (bookIds.length > 0) {
       const bookRows = await ctx.db
         .select({ id: schema.books.id, slug: schema.books.slug })
@@ -5153,6 +5180,14 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
           ...r,
           slug,
           href: slug ? `/music/artists/${slug}` : undefined,
+        };
+      }
+      if (r.type === "person") {
+        const slug = slugByPersonId.get(r.id);
+        return {
+          ...r,
+          slug,
+          href: slug ? `/people/${slug}` : undefined,
         };
       }
       if (r.type === "track") {
@@ -5647,68 +5682,292 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   // --- People: Creative Identity Graph ---
 
-  app.get("/api/v1/people", async (request) => {
+  const PEOPLE_READ_PERMISSIONS = [
+    PERMISSIONS.BOOKS_READ,
+    PERMISSIONS.COMICS_READ,
+    PERMISSIONS.AUDIOBOOKS_READ,
+    PERMISSIONS.PODCASTS_READ,
+    PERMISSIONS.MUSIC_READ,
+    PERMISSIONS.MOVIES_READ,
+    PERMISSIONS.TV_READ,
+    PERMISSIONS.PEOPLE_WRITE,
+  ];
+
+  const requirePeopleRead = (request: FastifyRequest) => {
     const user = requireAuth(request);
-    if (
-      ![
-        PERMISSIONS.BOOKS_READ,
-        PERMISSIONS.COMICS_READ,
-        PERMISSIONS.AUDIOBOOKS_READ,
-        PERMISSIONS.PODCASTS_READ,
-        PERMISSIONS.MUSIC_READ,
-        PERMISSIONS.MOVIES_READ,
-        PERMISSIONS.TV_READ,
-      ].some((permission) => user.permissions.has(permission))
-    )
+    if (!PEOPLE_READ_PERMISSIONS.some((p) => user.permissions.has(p))) {
       throw new ForbiddenError();
-    const enabledModules = await ctx.systemSettings.getEnabledModules();
-    if (!enabledModules.includes("people")) {
-      throw new ModuleDisabledError("people", "People module is disabled");
     }
-    const query = z
-      .object({
-        page: z.coerce.number().min(1).default(1),
-        size: z.coerce.number().min(1).max(100).default(42),
-        sort: z.enum(["az", "za"]).default("az"),
-        letter: z.string().length(1).optional(),
-        entityType: z.enum(["person", "group", "organization"]).optional(),
-      })
-      .parse(request.query);
-    const result = await ctx.people.listPeople(query);
+    return user;
+  };
+
+  app.get("/api/v1/people/preferences", async (request) => {
+    const user = requirePeopleRead(request);
+    const stored = await readUserPreferenceJsonKey(
+      ctx.db,
+      user.id,
+      PEOPLE_DIRECTORY_PREFERENCES_KEY,
+    );
+    const parsed = peopleDirectoryPreferencesSchema.safeParse(stored ?? {});
+    return {
+      data: parsed.success
+        ? parsed.data
+        : peopleDirectoryPreferencesSchema.parse({}),
+    };
+  });
+
+  app.put("/api/v1/people/preferences", async (request) => {
+    const user = requirePeopleRead(request);
+    const body = peopleDirectoryPreferencesSchema.parse(request.body);
+    await setUserPreferenceJsonKey(
+      ctx.db,
+      user.id,
+      PEOPLE_DIRECTORY_PREFERENCES_KEY,
+      body,
+    );
+    return { data: body };
+  });
+
+  app.get("/api/v1/people", async (request) => {
+    const user = requirePeopleRead(request);
+    const query = peopleListQuerySchema.parse(request.query);
+    const enabledModules = await ctx.systemSettings.getEnabledModules();
+    const result = await ctx.people.listPeople(query, {
+      user,
+      enabledModules,
+    });
     return { data: result };
   });
 
   app.get("/api/v1/people/:slug", async (request) => {
-    const user = requireAuth(request);
-    if (
-      ![
-        PERMISSIONS.BOOKS_READ,
-        PERMISSIONS.COMICS_READ,
-        PERMISSIONS.AUDIOBOOKS_READ,
-        PERMISSIONS.PODCASTS_READ,
-        PERMISSIONS.MUSIC_READ,
-        PERMISSIONS.MOVIES_READ,
-        PERMISSIONS.TV_READ,
-      ].some((permission) => user.permissions.has(permission))
-    )
-      throw new ForbiddenError();
+    const user = requirePeopleRead(request);
     const enabledModules = await ctx.systemSettings.getEnabledModules();
-    if (!enabledModules.includes("people")) {
-      throw new ModuleDisabledError("people", "People module is disabled");
-    }
     const { slug } = request.params as { slug: string };
-    const profile = await ctx.people.getProfile(slug, user.id);
+    const profile = await ctx.people.getProfile(slug, user, enabledModules);
     if (!profile) throw new NotFoundError("People entity not found");
-    const [favorite, tracked] = await Promise.all([
-      ctx.userState.getFavorite(user.id, "person", profile.id),
-      ctx.releaseTracks.isTracked(user.id, "person", profile.id),
+    const allowedDomains = new Set(
+      getViewerAllowedTargetTypes(user, enabledModules),
+    );
+    const activitySvc = new PersonActivityService(ctx.db);
+    const enrichmentSvc = new PersonEnrichmentService(ctx.db, {
+      events: ctx.domainEvents,
+    });
+    const [favorite, followPreferences, activity, enrichment] =
+      await Promise.all([
+        ctx.userState.getFavorite(user.id, "person", profile.id),
+        ctx.releaseTracks.getFollowPreferences(user.id, "person", profile.id),
+        activitySvc.listPersonActivity(profile.id, user.id, allowedDomains),
+        enrichmentSvc.getSummary(profile.id),
+      ]);
+    // Cache-first on-open: enqueue bounded background refresh without blocking response
+    void enrichmentSvc
+      .checkAndEnqueueStaleRefresh(profile.id, ctx.jobs)
+      .catch(() => {});
+    return {
+      data: {
+        ...profile,
+        upcoming: activity.upcoming,
+        recentActivity: activity.recentActivity,
+        enrichment,
+        favorite,
+        tracked: followPreferences.tracked,
+        followPreferences: {
+          mediaDomains: followPreferences.mediaDomains,
+          roleCategories: followPreferences.roleCategories,
+          showInCalendar: followPreferences.showInCalendar,
+          notifyReleases: followPreferences.notifyReleases,
+          notifyEvents: followPreferences.notifyEvents,
+        },
+      },
+    };
+  });
+
+  app.get("/api/v1/people/:slug/activity", async (request) => {
+    const user = requirePeopleRead(request);
+    const enabledModules = await ctx.systemSettings.getEnabledModules();
+    const { slug } = request.params as { slug: string };
+    const person = await getPeopleBySlug(ctx.db, slug);
+    const allowedDomains = new Set(
+      getViewerAllowedTargetTypes(user, enabledModules),
+    );
+    const activitySvc = new PersonActivityService(ctx.db);
+    const enrichmentSvc = new PersonEnrichmentService(ctx.db, {
+      events: ctx.domainEvents,
+    });
+    const [activity, enrichment] = await Promise.all([
+      activitySvc.listPersonActivity(person.id, user.id, allowedDomains),
+      enrichmentSvc.getSummary(person.id),
     ]);
-    return { data: { ...profile, favorite, tracked } };
+    return { data: { ...activity, enrichment } };
+  });
+
+  app.post("/api/v1/people/:slug/activity/refresh", async (request, reply) => {
+    const user = requirePeopleRead(request);
+    const { slug } = request.params as { slug: string };
+    const person = await getPeopleBySlug(ctx.db, slug);
+    const enrichmentSvc = new PersonEnrichmentService(ctx.db, {
+      events: ctx.domainEvents,
+    });
+    const isAdmin = user.permissions.has(PERMISSIONS.SYSTEM_SETTINGS_WRITE);
+    const res = await enrichmentSvc.requestManualRefresh(
+      person.id,
+      ctx.jobs,
+      isAdmin,
+    );
+    reply.status(res.throttled ? 200 : 202);
+    return { data: res };
+  });
+
+  app.post("/api/v1/people/:slug/activity", async (request, reply) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.PEOPLE_WRITE);
+    const { slug } = request.params as { slug: string };
+    const person = await getPeopleBySlug(ctx.db, slug);
+    const body = z
+      .object({
+        activityType: z.enum([
+          "publication",
+          "screen_release",
+          "music_release",
+          "podcast_appearance",
+          "public_appearance",
+          "performance",
+          "announcement",
+          "official_news",
+        ]),
+        mediaDomain: z.string().max(40).nullable().optional(),
+        title: z.string().trim().min(1).max(300),
+        summary: z.string().trim().max(2000).nullable().optional(),
+        url: z.string().trim().url().max(2048).nullable().optional(),
+        location: z.string().trim().max(300).nullable().optional(),
+        rawDate: z.string().trim().max(80).nullable().optional(),
+        startsAt: z.string().trim().max(80).nullable().optional(),
+        status: z
+          .enum([
+            "confirmed",
+            "tentative",
+            "changed",
+            "postponed",
+            "cancelled",
+            "completed",
+          ])
+          .optional(),
+      })
+      .parse(request.body);
+    const id = await new PersonActivityService(ctx.db).createManualActivityItem(
+      person.id,
+      body,
+    );
+    reply.status(201);
+    return { data: { id } };
+  });
+
+  app.put("/api/v1/people/:slug/activity/:itemId/state", async (request) => {
+    const user = requirePeopleRead(request);
+    const { itemId } = request.params as { slug: string; itemId: string };
+    const body = z
+      .object({
+        addedToCalendar: z.boolean().optional(),
+        dismissed: z.boolean().optional(),
+      })
+      .parse(request.body);
+    const state = await new PersonActivityService(
+      ctx.db,
+    ).updateActivityItemState(user.id, itemId, body);
+    return { data: state };
+  });
+
+  app.put(
+    "/api/v1/people/:slug/releases/:releaseId/wishlist",
+    async (request) => {
+      const user = requirePeopleRead(request);
+      const { releaseId } = request.params as {
+        slug: string;
+        releaseId: string;
+      };
+      const body = z.object({ wishlisted: z.boolean() }).parse(request.body);
+      const wishlisted = await new PersonActivityService(
+        ctx.db,
+      ).setExternalReleaseWishlist(user.id, releaseId, body.wishlisted);
+      return { data: { wishlisted } };
+    },
+  );
+
+  app.post("/api/v1/people/:slug/sources", async (request, reply) => {
+    const user = requirePeopleRead(request);
+    const { slug } = request.params as { slug: string };
+    const person = await getPeopleBySlug(ctx.db, slug);
+    const body = z
+      .object({
+        sourceKind: z.enum([
+          "rss",
+          "atom",
+          "website",
+          "substack",
+          "youtube_rss",
+          "bluesky_rss",
+          "mastodon_rss",
+          "eventbrite_link",
+          "ticketmaster_link",
+          "manual",
+        ]),
+        label: z.string().trim().max(200).nullable().optional(),
+        url: z.string().trim().url().max(2048),
+        feedUrl: z.string().trim().url().max(2048).nullable().optional(),
+      })
+      .parse(request.body);
+    const source = await new PersonActivityService(ctx.db).addActivitySource(
+      person.id,
+      user.id,
+      body,
+    );
+    reply.status(201);
+    return { data: { source } };
+  });
+
+  app.delete("/api/v1/people/:slug/sources/:sourceId", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.PEOPLE_WRITE);
+    const { slug, sourceId } = request.params as {
+      slug: string;
+      sourceId: string;
+    };
+    const person = await getPeopleBySlug(ctx.db, slug);
+    await new PersonActivityService(ctx.db).deleteActivitySource(
+      person.id,
+      sourceId,
+    );
+    return { data: { ok: true } };
+  });
+
+  app.get("/api/v1/people/:slug/follow", async (request) => {
+    const user = requirePeopleRead(request);
+    const { slug } = request.params as { slug: string };
+    const person = await getPeopleBySlug(ctx.db, slug);
+    const prefs = await ctx.releaseTracks.getFollowPreferences(
+      user.id,
+      "person",
+      person.id,
+    );
+    return { data: prefs };
+  });
+
+  app.put("/api/v1/people/:slug/follow", async (request) => {
+    const user = requirePeopleRead(request);
+    const { slug } = request.params as { slug: string };
+    const person = await getPeopleBySlug(ctx.db, slug);
+    const body = personFollowPreferencesSchema.parse(request.body);
+    const prefs = await ctx.releaseTracks.updateFollowPreferences(
+      user.id,
+      "person",
+      person.id,
+      body,
+    );
+    return { data: prefs };
   });
 
   app.put("/api/v1/people/:slug/favorite", async (request) => {
-    const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
+    const user = requirePeopleRead(request);
     const { slug } = request.params as { slug: string };
     const person = await getPeopleBySlug(ctx.db, slug);
     const body = favoriteUpdateSchema.parse(request.body);
@@ -5722,8 +5981,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   });
 
   app.put("/api/v1/people/:slug/track", async (request) => {
-    const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
+    const user = requirePeopleRead(request);
     const { slug } = request.params as { slug: string };
     const person = await getPeopleBySlug(ctx.db, slug);
     const body = trackUpdateSchema.parse(request.body);
@@ -5737,8 +5995,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   });
 
   app.get("/api/v1/people/:slug/metadata/editor", async (request) => {
-    const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
+    requirePeopleRead(request);
     const { slug } = request.params as { slug: string };
     const person = await getPeopleBySlug(ctx.db, slug);
     const editor = await buildPersonMetadataEditor(
@@ -5935,8 +6192,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   });
 
   app.get("/api/v1/people/:slug/links", async (request) => {
-    const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
+    requirePeopleRead(request);
     const { slug } = request.params as { slug: string };
     const person = await getPeopleBySlug(ctx.db, slug);
     return { data: { links: await ctx.people.listPersonLinks(person.id) } };
@@ -6008,7 +6264,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/people/:slug/duplicates", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
+    ctx.authz.require(user, PERMISSIONS.PEOPLE_WRITE);
     const { slug } = request.params as { slug: string };
     const person = await getPeopleBySlug(ctx.db, slug);
     return {
@@ -6149,6 +6405,59 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       })
       .parse(request.query);
     const result = await ctx.people.listPeopleByMediaType("movie", query);
+    return { data: result };
+  });
+
+  app.get("/api/v1/comics/creators/people", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.COMICS_READ);
+    const query = z
+      .object({
+        page: z.coerce.number().min(1).default(1),
+        size: z.coerce.number().min(1).max(100).default(42),
+        sort: z.enum(["az", "za"]).default("az"),
+        letter: z.string().length(1).optional(),
+        entityType: z.enum(["person", "group", "organization"]).optional(),
+      })
+      .parse(request.query);
+    const result = await ctx.people.listPeopleByMediaType(
+      "comic",
+      query,
+      undefined,
+      user.id,
+    );
+    return { data: result };
+  });
+
+  app.get("/api/v1/tv/people/list", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.TV_READ);
+    const query = z
+      .object({
+        page: z.coerce.number().min(1).default(1),
+        size: z.coerce.number().min(1).max(100).default(42),
+        sort: z.enum(["az", "za"]).default("az"),
+        letter: z.string().length(1).optional(),
+        entityType: z.enum(["person", "group", "organization"]).optional(),
+      })
+      .parse(request.query);
+    const result = await ctx.people.listPeopleByMediaType("tvShow", query);
+    return { data: result };
+  });
+
+  app.get("/api/v1/podcasts/hosts/people", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.PODCASTS_READ);
+    const query = z
+      .object({
+        page: z.coerce.number().min(1).default(1),
+        size: z.coerce.number().min(1).max(100).default(42),
+        sort: z.enum(["az", "za"]).default("az"),
+        letter: z.string().length(1).optional(),
+        entityType: z.enum(["person", "group", "organization"]).optional(),
+      })
+      .parse(request.query);
+    const result = await ctx.people.listPeopleByMediaType("podcast", query);
     return { data: result };
   });
 }

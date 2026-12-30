@@ -79,43 +79,41 @@ export function AdminModulesPage() {
       )}
       <ul className={styles.list}>
         {selected.map((m) => (
-            <li key={m.id}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={m.enabled}
-                  disabled={!write || busy}
-                  onChange={(e) => {
-                    setDraft(
-                      draft.map((row) =>
-                        row.id === m.id
-                          ? { ...row, enabled: e.target.checked }
-                          : row,
-                      ),
-                    );
-                    setImpact(undefined);
-                  }}
-                />
-                {t(`metadata:modules.${m.id}`, { defaultValue: m.name })}
-              </label>
-              <p>
-                {m.enabled
-                  ? t("admin:waveA.enabled")
-                  : t("admin:waveA.disabled")}
-              </p>
-              {!moduleId ? (
-                <Link to={`/admin/library/modules/${m.id}`}>
-                  {t("admin:waveA.details")}
-                </Link>
-              ) : (
-                <Link to="/admin/processing">
-                  {t("admin:processingSettings", {
-                    defaultValue: "Media processing & presets",
-                  })}
-                </Link>
-              )}
-            </li>
-          ))}
+          <li key={m.id}>
+            <label>
+              <input
+                type="checkbox"
+                checked={m.id === "people" ? true : m.enabled}
+                disabled={!write || busy || m.id === "people"}
+                onChange={(e) => {
+                  setDraft(
+                    draft.map((row) =>
+                      row.id === m.id
+                        ? { ...row, enabled: e.target.checked }
+                        : row,
+                    ),
+                  );
+                  setImpact(undefined);
+                }}
+              />
+              {t(`metadata:modules.${m.id}`, { defaultValue: m.name })}
+            </label>
+            <p>
+              {m.enabled ? t("admin:waveA.enabled") : t("admin:waveA.disabled")}
+            </p>
+            {!moduleId ? (
+              <Link to={`/admin/library/modules/${m.id}`}>
+                {t("admin:waveA.details")}
+              </Link>
+            ) : (
+              <Link to="/admin/processing">
+                {t("admin:processingSettings", {
+                  defaultValue: "Media processing & presets",
+                })}
+              </Link>
+            )}
+          </li>
+        ))}
       </ul>
       <div className={styles.actions}>
         <Button

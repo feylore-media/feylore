@@ -307,8 +307,15 @@ export class PostgresSearchIndex implements SearchIndex {
     }
 
     const term = query.q.trim().normalize();
-    const tagsOnly = tagPrefix.test(term);
-    const needle = term.replace(tagPrefix, "").trim();
+    const personMatch = /^person:\s*(?:"([^"]+)"|(.+))$/i.exec(term);
+    const personOnly = Boolean(personMatch);
+    const personNeedle = (personMatch?.[1] ?? personMatch?.[2] ?? "").trim();
+    if (personOnly && !personNeedle) return { results: [] };
+
+    const tagsOnly = !personOnly && tagPrefix.test(term);
+    const needle = personOnly
+      ? personNeedle
+      : term.replace(tagPrefix, "").trim();
     if (!needle) return { results: [] };
     const access = query.userId ? canTag(query.userId) : sql<boolean>`false`;
     const personal = sql<
@@ -327,13 +334,30 @@ export class PostgresSearchIndex implements SearchIndex {
     if (!labels.length || labels.length > 8) return { results: [] };
     const tagged = sql`(${access} AND ${sql.join(labels.map(matchTag), sql` AND `)})`;
     const vector = sql`to_tsvector('english', coalesce(${doc.title}, '') || ' ' || coalesce(${doc.body}, ''))`;
-    const textQuery = sql`plainto_tsquery('english', ${term})`;
+    const textQuery = sql`plainto_tsquery('english', ${needle})`;
+    const personVisible = query.userId
+      ? sql`(
+          EXISTS (SELECT 1 FROM user_favorites uf WHERE uf.user_id=${query.userId}::uuid AND uf.subject_type='person' AND uf.subject_id=${schema.searchDocuments.entityId})
+          OR EXISTS (SELECT 1 FROM user_release_tracks urt WHERE urt.user_id=${query.userId}::uuid AND urt.subject_type='person' AND urt.subject_id=${schema.searchDocuments.entityId})
+          OR EXISTS (SELECT 1 FROM person_credits pc WHERE pc.people_id=${schema.searchDocuments.entityId} AND (
+            (pc.target_type='book' AND (EXISTS (SELECT 1 FROM library_memberships lm WHERE lm.user_id=${query.userId}::uuid AND lm.target_type='book' AND lm.target_id=pc.target_id) OR EXISTS (SELECT 1 FROM physical_holdings ph WHERE ph.user_id=${query.userId}::uuid AND ph.work_type='book' AND ph.work_id=pc.target_id)))
+            OR (pc.target_type='comic' AND (EXISTS (SELECT 1 FROM library_memberships lm WHERE lm.user_id=${query.userId}::uuid AND lm.target_type='comic' AND lm.target_id=pc.target_id) OR EXISTS (SELECT 1 FROM physical_holdings ph WHERE ph.user_id=${query.userId}::uuid AND ph.work_type='comic' AND ph.work_id=pc.target_id)))
+            OR (pc.target_type IN ('audiobook','movie','album') AND EXISTS (SELECT 1 FROM library_memberships lm WHERE lm.user_id=${query.userId}::uuid AND lm.target_type=pc.target_type AND lm.target_id=pc.target_id))
+            OR (pc.target_type='tvShow' AND EXISTS (SELECT 1 FROM library_memberships lm WHERE lm.user_id=${query.userId}::uuid AND lm.target_type='show' AND lm.target_id=pc.target_id))
+            OR (pc.target_type='podcast' AND EXISTS (SELECT 1 FROM podcast_shows ps WHERE ps.id=pc.target_id AND (ps.local_owner_id IS NULL OR ps.local_owner_id=${query.userId}::uuid)))
+          ))
+        )`
+      : sql`false`;
+
     const conditions = [
       sql`NOT EXISTS(SELECT 1 FROM podcast_shows ps WHERE ps.local_owner_id IS NOT NULL AND ps.local_owner_id IS DISTINCT FROM ${query.userId ?? null}::uuid AND ((${schema.searchDocuments.entityType}='podcast' AND ps.id=${schema.searchDocuments.entityId}) OR (${schema.searchDocuments.entityType}='podcast_episode' AND EXISTS(SELECT 1 FROM podcast_episodes pe WHERE pe.show_id=ps.id AND pe.id::text=${schema.searchDocuments.entityId}))))`,
       sql`(${schema.searchDocuments.entityType}<>'comic' OR EXISTS(SELECT 1 FROM library_memberships lm WHERE lm.user_id=${query.userId ?? null}::uuid AND lm.target_type='comic' AND lm.target_id=${schema.searchDocuments.entityId}))`,
-      tagsOnly
-        ? tagged
-        : sql`(${vector} @@ ${textQuery} OR strpos(lower(${doc.title}),lower(${term}))>0 OR ${tagged})`,
+      sql`(${schema.searchDocuments.entityType}<>'person' OR ${personVisible})`,
+      personOnly
+        ? sql`(${schema.searchDocuments.entityType}='person' AND (strpos(lower(${doc.title}),lower(${needle}))>0 OR strpos(lower(${doc.body}),lower(${needle}))>0))`
+        : tagsOnly
+          ? tagged
+          : sql`(${vector} @@ ${textQuery} OR strpos(lower(${doc.title}),lower(${needle}))>0 OR ${tagged})`,
     ];
 
     if (query.types && query.types.length > 0) {

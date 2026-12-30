@@ -20,9 +20,7 @@ export function PeopleEntityCard({ entity }: Props) {
       {entity.nextWork && (
         <div className={styles.cardNextWork}>
           {entity.nextWork.title}
-          {entity.nextWork.date && (
-            <> — {new Date(entity.nextWork.date).getFullYear()}</>
-          )}
+          {entity.nextWork.date && <> — {entity.nextWork.date}</>}
         </div>
       )}
     </Link>

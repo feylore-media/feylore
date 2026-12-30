@@ -39,11 +39,18 @@ export class SystemSettingsService {
     const filtered = enabled.filter((m): m is MediaModuleId =>
       isMediaModuleId(m),
     );
+    // People is core platform infrastructure and cannot be disabled via legacy settings.
+    if (!filtered.includes("people")) {
+      filtered.push("people");
+    }
     return filtered;
   }
 
   async setEnabledModules(modules: MediaModuleId[]): Promise<MediaModuleId[]> {
     const valid = modules.filter(isMediaModuleId);
+    if (!valid.includes("people")) {
+      valid.push("people");
+    }
     const existing = await this.db.query.systemSettings.findFirst({
       where: eq(schema.systemSettings.key, MODULES_ENABLED_KEY),
     });

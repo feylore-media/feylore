@@ -10,6 +10,7 @@ import {
   sql,
   ilike,
   isNull,
+  type SQL,
 } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
@@ -33,6 +34,18 @@ import type { CanonicalFieldId } from "../../../shared/metadata-fields.js";
 import type { MetadataProvenanceOrigin } from "../../../shared/metadata-provenance.js";
 import { NotFoundError, ValidationError } from "../../../shared/errors.js";
 import { PERSON_COLUMN_BY_FIELD } from "./person-canonical.js";
+import type { AuthUser } from "../authorization/service.js";
+import type { MediaModuleId } from "../../../shared/media-modules.js";
+import {
+  classifyCredit,
+  mediaFilterToTargetTypes,
+  roleCategoryLabel,
+} from "../../../shared/people-roles.js";
+import {
+  accessibleCreditTargetSql,
+  getViewerAllowedTargetTypes,
+} from "./visibility.js";
+import type { DatePrecision } from "../../../shared/upcoming.js";
 
 const BOOK_PEOPLE_ROLES = ["author", "illustrator", "contributor"];
 const AUDIOBOOK_PEOPLE_ROLES = ["author", "narrator"];
@@ -86,18 +99,287 @@ function deriveRoleLabels(
 export class PeopleService {
   constructor(private readonly db: Database) {}
 
-  async listPeople(query: PeopleListQuery): Promise<PeoplePaginatedResponse> {
-    const { page, size, sort, letter, entityType } = query;
+  async listPeople(
+    query: PeopleListQuery,
+    viewer?: { user: AuthUser; enabledModules: readonly MediaModuleId[] },
+  ): Promise<PeoplePaginatedResponse> {
+    const {
+      page,
+      size,
+      scope,
+      sort,
+      letter,
+      q,
+      entityType,
+      media,
+      roles,
+      includeGroups,
+      excludeGroups,
+      relationship,
+      activity,
+      metadata,
+    } = query;
 
-    const where = and(
-      entityType ? eq(schema.people.entityType, entityType) : undefined,
-      letter ? ilike(schema.people.sortName, `${letter}%`) : undefined,
+    const allowedTargetTypes = viewer
+      ? getViewerAllowedTargetTypes(viewer.user, viewer.enabledModules)
+      : null;
+
+    if (allowedTargetTypes && allowedTargetTypes.length === 0) {
+      return {
+        items: [],
+        pagination: { page, size, total: 0, totalPages: 0 },
+        availableLetters: [],
+      };
+    }
+
+    const viewerId = viewer?.user.id ?? null;
+
+    // Build credit-level predicates shared across directory filters
+    const creditFilters: SQL[] = [];
+    if (allowedTargetTypes) {
+      creditFilters.push(
+        inArray(schema.personCredits.targetType, allowedTargetTypes),
+      );
+    }
+    if (viewerId) {
+      creditFilters.push(
+        accessibleCreditTargetSql(
+          viewerId,
+          schema.personCredits.targetType,
+          schema.personCredits.targetId,
+        ),
+      );
+    }
+    if (media && media.length > 0) {
+      const targetTypes = media.flatMap(mediaFilterToTargetTypes);
+      const effectiveTypes = allowedTargetTypes
+        ? targetTypes.filter((t) => allowedTargetTypes.includes(t))
+        : targetTypes;
+      if (effectiveTypes.length === 0) {
+        return {
+          items: [],
+          pagination: { page, size, total: 0, totalPages: 0 },
+          availableLetters: [],
+        };
+      }
+      creditFilters.push(
+        inArray(schema.personCredits.targetType, effectiveTypes),
+      );
+    }
+    if (roles && roles.length > 0) {
+      creditFilters.push(inArray(schema.personCredits.roleCategory, roles));
+    }
+    if (includeGroups && includeGroups.length > 0) {
+      creditFilters.push(
+        inArray(schema.personCredits.creditGroup, includeGroups),
+      );
+    }
+    if (excludeGroups && excludeGroups.length > 0) {
+      creditFilters.push(
+        sql`(${schema.personCredits.creditGroup} IS NULL OR ${schema.personCredits.creditGroup} NOT IN (${sql.join(
+          excludeGroups.map((g) => sql`${g}`),
+          sql`, `,
+        )}))`,
+      );
+    }
+
+    const conditions: SQL[] = [];
+
+    if (entityType) {
+      conditions.push(eq(schema.people.entityType, entityType));
+    }
+    if (letter) {
+      conditions.push(ilike(schema.people.sortName, `${letter}%`));
+    }
+    if (q) {
+      const pattern = `%${q}%`;
+      conditions.push(
+        sql`(${schema.people.name} ILIKE ${pattern} OR ${schema.people.sortName} ILIKE ${pattern} OR EXISTS (SELECT 1 FROM unnest(${schema.people.alternateNames}) a WHERE a ILIKE ${pattern}))`,
+      );
+    }
+
+    if (scope === "favorites" && viewerId) {
+      conditions.push(
+        sql`EXISTS (SELECT 1 FROM user_favorites uf WHERE uf.user_id = ${viewerId} AND uf.subject_type = 'person' AND uf.subject_id = ${schema.people.id})`,
+      );
+    } else if (scope === "following" && viewerId) {
+      conditions.push(
+        sql`EXISTS (SELECT 1 FROM user_release_tracks urt WHERE urt.user_id = ${viewerId} AND urt.subject_type = 'person' AND urt.subject_id = ${schema.people.id})`,
+      );
+    } else if (scope === "upcoming") {
+      const today = new Date().toISOString().slice(0, 10);
+      conditions.push(
+        sql`(
+          EXISTS (
+            SELECT 1 FROM external_release_credits erc
+            JOIN external_releases er ON er.id = erc.external_release_id
+            WHERE erc.people_id = ${schema.people.id}
+              AND er.status <> 'cancelled'
+              AND (er.release_bucket IS NULL OR er.release_bucket >= ${today.slice(0, 7)})
+          )
+          OR EXISTS (
+            SELECT 1 FROM person_activity_items pai
+            WHERE pai.people_id = ${schema.people.id}
+              AND pai.activity_type IN ('public_appearance', 'performance', 'publication', 'screen_release', 'music_release', 'podcast_appearance')
+              AND pai.status <> 'cancelled'
+              AND pai.status <> 'completed'
+              AND (pai.release_bucket IS NULL OR pai.release_bucket >= ${today.slice(0, 7)})
+          )
+        )`,
+      );
+    }
+
+    // For non-favorites/following scopes or when media/role/group filters are active,
+    // require matching accessible credits so incidental/unauthorized people don't leak.
+    const hasCreditSpecificFilter = Boolean(
+      (media && media.length > 0) ||
+      (roles && roles.length > 0) ||
+      (includeGroups && includeGroups.length > 0) ||
+      (excludeGroups && excludeGroups.length > 0),
     );
+    if (hasCreditSpecificFilter || (viewerId && scope === "all")) {
+      const creditCond =
+        creditFilters.length > 0 ? and(...creditFilters) : sql`true`;
+      conditions.push(
+        sql`EXISTS (SELECT 1 FROM person_credits WHERE person_credits.people_id = ${schema.people.id} AND ${creditCond})`,
+      );
+    }
+
+    if (relationship && viewerId) {
+      if (relationship === "owned") {
+        conditions.push(
+          sql`EXISTS (
+            SELECT 1 FROM person_credits pc
+            JOIN physical_holdings ph ON ph.user_id = ${viewerId} AND ph.work_type = pc.target_type AND ph.work_id = pc.target_id
+            WHERE pc.people_id = ${schema.people.id}
+          )`,
+        );
+      } else if (relationship === "consumed") {
+        conditions.push(
+          sql`EXISTS (
+            SELECT 1 FROM person_credits pc
+            JOIN reading_progress rp ON rp.user_id = ${viewerId} AND rp.work_type = pc.target_type AND rp.work_id = pc.target_id AND rp.status = 'finished'
+            WHERE pc.people_id = ${schema.people.id}
+          )`,
+        );
+      } else if (relationship === "wishlisted") {
+        conditions.push(
+          sql`EXISTS (
+            SELECT 1 FROM person_credits pc
+            JOIN user_planned_items upi ON upi.user_id = ${viewerId} AND upi.subject_type = pc.target_type AND upi.subject_id = pc.target_id AND upi.intent = 'acquisition_wishlist'
+            WHERE pc.people_id = ${schema.people.id}
+          )`,
+        );
+      } else if (relationship === "credited") {
+        conditions.push(
+          sql`EXISTS (SELECT 1 FROM person_credits pc WHERE pc.people_id = ${schema.people.id})`,
+        );
+      }
+    }
+
+    if (activity) {
+      const todayBucket = new Date().toISOString().slice(0, 7);
+      if (activity === "upcoming_releases") {
+        conditions.push(
+          sql`EXISTS (
+            SELECT 1 FROM external_release_credits erc
+            JOIN external_releases er ON er.id = erc.external_release_id
+            WHERE erc.people_id = ${schema.people.id}
+              AND er.status <> 'cancelled'
+              AND (er.release_bucket IS NULL OR er.release_bucket >= ${todayBucket})
+          )`,
+        );
+      } else if (activity === "upcoming_events") {
+        conditions.push(
+          sql`EXISTS (
+            SELECT 1 FROM person_activity_items pai
+            WHERE pai.people_id = ${schema.people.id}
+              AND pai.activity_type IN ('public_appearance', 'performance')
+              AND pai.status NOT IN ('cancelled', 'completed')
+              AND (pai.release_bucket IS NULL OR pai.release_bucket >= ${todayBucket})
+          )`,
+        );
+      } else if (activity === "recent_releases") {
+        const thirtyDaysAgo = new Date(Date.now() - 30 * 86400_000);
+        conditions.push(
+          sql`EXISTS (
+            SELECT 1 FROM person_activity_items pai
+            WHERE pai.people_id = ${schema.people.id}
+              AND pai.verified_at >= ${thirtyDaysAgo}
+          )`,
+        );
+      }
+    }
+
+    if (metadata === "missing_photo") {
+      conditions.push(isNull(schema.people.photoFileId));
+    } else if (metadata === "missing_bio") {
+      conditions.push(
+        sql`(${schema.people.bio} IS NULL OR length(trim(${schema.people.bio})) = 0)`,
+      );
+    } else if (metadata === "unresolved_identity") {
+      conditions.push(
+        sql`NOT EXISTS (SELECT 1 FROM person_provider_identifiers ppi WHERE ppi.people_id = ${schema.people.id})`,
+      );
+    }
+
+    const where = conditions.length > 0 ? and(...conditions) : undefined;
 
     const [{ total }] = await this.db
       .select({ total: count() })
       .from(schema.people)
       .where(where);
+
+    const accessibleCountExpr = viewerId
+      ? sql<number>`(SELECT count(DISTINCT (pc.target_type, pc.target_id)) FROM person_credits pc WHERE pc.people_id = ${schema.people.id} AND ${accessibleCreditTargetSql(viewerId, sql`pc.target_type`, sql`pc.target_id`)})`
+      : sql<number>`(SELECT count(DISTINCT (pc.target_type, pc.target_id)) FROM person_credits pc WHERE pc.people_id = ${schema.people.id})`;
+
+    const orderByExpr = (() => {
+      switch (sort) {
+        case "za":
+          return [sql`${schema.people.sortName} DESC`, asc(schema.people.id)];
+        case "most_works":
+          return [
+            sql`${accessibleCountExpr} DESC`,
+            asc(schema.people.sortName),
+            asc(schema.people.id),
+          ];
+        case "most_consumed":
+          return viewerId
+            ? [
+                sql`(SELECT count(DISTINCT (rp.work_type, rp.work_id)) FROM person_credits pc JOIN reading_progress rp ON rp.user_id = ${viewerId} AND rp.work_type = pc.target_type AND rp.work_id = pc.target_id AND rp.status = 'finished' WHERE pc.people_id = ${schema.people.id}) DESC`,
+                asc(schema.people.sortName),
+              ]
+            : [asc(schema.people.sortName), asc(schema.people.id)];
+        case "recently_added":
+          return [sql`${schema.people.createdAt} DESC`, asc(schema.people.id)];
+        case "upcoming_release":
+          return [
+            sql`(SELECT min(er.release_bucket) FROM external_release_credits erc JOIN external_releases er ON er.id = erc.external_release_id WHERE erc.people_id = ${schema.people.id} AND er.release_bucket IS NOT NULL AND er.status <> 'cancelled') ASC NULLS LAST`,
+            asc(schema.people.sortName),
+          ];
+        case "upcoming_event":
+          return [
+            sql`(SELECT min(pai.release_bucket) FROM person_activity_items pai WHERE pai.people_id = ${schema.people.id} AND pai.activity_type IN ('public_appearance', 'performance') AND pai.release_bucket IS NOT NULL AND pai.status NOT IN ('cancelled', 'completed')) ASC NULLS LAST`,
+            asc(schema.people.sortName),
+          ];
+        case "recent_activity":
+          return [
+            sql`(SELECT max(coalesce(pai.published_at, pai.verified_at)) FROM person_activity_items pai WHERE pai.people_id = ${schema.people.id}) DESC NULLS LAST`,
+            asc(schema.people.sortName),
+          ];
+        case "recently_favorited":
+          return viewerId
+            ? [
+                sql`(SELECT uf.created_at FROM user_favorites uf WHERE uf.user_id = ${viewerId} AND uf.subject_type = 'person' AND uf.subject_id = ${schema.people.id}) DESC NULLS LAST`,
+                asc(schema.people.sortName),
+              ]
+            : [asc(schema.people.sortName), asc(schema.people.id)];
+        case "az":
+        default:
+          return [asc(schema.people.sortName), asc(schema.people.id)];
+      }
+    })();
 
     const peopleRows = await this.db
       .select({
@@ -110,38 +392,111 @@ export class PeopleService {
       })
       .from(schema.people)
       .where(where)
-      .orderBy(
-        sort === "az"
-          ? asc(schema.people.sortName)
-          : sql`${schema.people.sortName} DESC`,
-        asc(schema.people.id),
-      )
+      .orderBy(...orderByExpr)
       .limit(size)
       .offset((page - 1) * size);
 
     const peopleIds = peopleRows.map((p) => p.id);
 
-    let creditCounts = new Map<string, Map<string, number>>();
-    let upcomingMap = new Map<
-      string,
-      { title: string; date: string; targetType: string; slug: string }
-    >();
+    const creditCounts = new Map<string, Map<string, number>>();
+    const roleCategoryCounts = new Map<string, Map<string, number>>();
+    const upcomingMap = new Map<string, PeopleEntityCard["nextWork"]>();
+    const favoriteIds = new Set<string>();
+    const trackedIds = new Set<string>();
 
     if (peopleIds.length > 0) {
-      const creditRows = await this.db
-        .select({
-          peopleId: schema.personCredits.peopleId,
-          targetType: schema.personCredits.targetType,
-          cnt: countDistinct(schema.personCredits.targetId),
-        })
-        .from(schema.personCredits)
-        .where(inArray(schema.personCredits.peopleId, peopleIds))
-        .groupBy(
-          schema.personCredits.peopleId,
-          schema.personCredits.targetType,
-        );
+      const batchCreditWhere = and(
+        inArray(schema.personCredits.peopleId, peopleIds),
+        allowedTargetTypes
+          ? inArray(schema.personCredits.targetType, allowedTargetTypes)
+          : undefined,
+        viewerId
+          ? accessibleCreditTargetSql(
+              viewerId,
+              schema.personCredits.targetType,
+              schema.personCredits.targetId,
+            )
+          : undefined,
+      );
 
-      creditCounts = new Map();
+      const [creditRows, roleRows, extUpcomingRows, favRows, trackRows] =
+        await Promise.all([
+          this.db
+            .select({
+              peopleId: schema.personCredits.peopleId,
+              targetType: schema.personCredits.targetType,
+              cnt: countDistinct(schema.personCredits.targetId),
+            })
+            .from(schema.personCredits)
+            .where(batchCreditWhere)
+            .groupBy(
+              schema.personCredits.peopleId,
+              schema.personCredits.targetType,
+            ),
+          this.db
+            .select({
+              peopleId: schema.personCredits.peopleId,
+              roleCategory: schema.personCredits.roleCategory,
+              cnt: count(),
+            })
+            .from(schema.personCredits)
+            .where(batchCreditWhere)
+            .groupBy(
+              schema.personCredits.peopleId,
+              schema.personCredits.roleCategory,
+            ),
+          this.db
+            .select({
+              peopleId: schema.externalReleaseCredits.peopleId,
+              title: schema.externalReleases.title,
+              releaseDate: schema.externalReleases.releaseDate,
+              releaseBucket: schema.externalReleases.releaseBucket,
+              releaseWindowLabel: schema.externalReleases.releaseWindowLabel,
+              datePrecision: schema.externalReleases.datePrecision,
+              mediaDomain: schema.externalReleases.mediaDomain,
+            })
+            .from(schema.externalReleaseCredits)
+            .innerJoin(
+              schema.externalReleases,
+              eq(
+                schema.externalReleaseCredits.externalReleaseId,
+                schema.externalReleases.id,
+              ),
+            )
+            .where(
+              and(
+                inArray(schema.externalReleaseCredits.peopleId, peopleIds),
+                ne(schema.externalReleases.status, "cancelled"),
+                sql`(${schema.externalReleases.releaseBucket} IS NULL OR ${schema.externalReleases.releaseBucket} >= ${new Date().toISOString().slice(0, 7)})`,
+              ),
+            )
+            .orderBy(asc(schema.externalReleases.releaseBucket)),
+          viewerId
+            ? this.db
+                .select({ subjectId: schema.userFavorites.subjectId })
+                .from(schema.userFavorites)
+                .where(
+                  and(
+                    eq(schema.userFavorites.userId, viewerId),
+                    eq(schema.userFavorites.subjectType, "person"),
+                    inArray(schema.userFavorites.subjectId, peopleIds),
+                  ),
+                )
+            : Promise.resolve([]),
+          viewerId
+            ? this.db
+                .select({ subjectId: schema.userReleaseTracks.subjectId })
+                .from(schema.userReleaseTracks)
+                .where(
+                  and(
+                    eq(schema.userReleaseTracks.userId, viewerId),
+                    eq(schema.userReleaseTracks.subjectType, "person"),
+                    inArray(schema.userReleaseTracks.subjectId, peopleIds),
+                  ),
+                )
+            : Promise.resolve([]),
+        ]);
+
       for (const row of creditRows) {
         let byType = creditCounts.get(row.peopleId);
         if (!byType) {
@@ -151,57 +506,81 @@ export class PeopleService {
         byType.set(row.targetType, row.cnt);
       }
 
-      const upcomingBooks = await this.db
-        .select({
-          peopleId: schema.personCredits.peopleId,
-          targetType: schema.personCredits.targetType,
-          targetId: schema.personCredits.targetId,
-          title: schema.books.title,
-          releaseDate: schema.books.createdAt,
-          slug: schema.books.slug,
-        })
-        .from(schema.personCredits)
-        .innerJoin(
-          schema.books,
-          and(
-            eq(schema.personCredits.targetType, "book"),
-            eq(schema.personCredits.targetId, schema.books.id),
-          ),
-        )
-        .where(inArray(schema.personCredits.peopleId, peopleIds))
-        .orderBy(asc(schema.books.createdAt))
-        .limit(peopleIds.length);
+      for (const row of roleRows) {
+        let byCat = roleCategoryCounts.get(row.peopleId);
+        if (!byCat) {
+          byCat = new Map();
+          roleCategoryCounts.set(row.peopleId, byCat);
+        }
+        byCat.set(row.roleCategory, row.cnt);
+      }
 
-      upcomingMap = new Map();
-      for (const row of upcomingBooks) {
+      for (const row of extUpcomingRows) {
         if (!upcomingMap.has(row.peopleId)) {
           upcomingMap.set(row.peopleId, {
             title: row.title,
-            date: row.releaseDate?.toISOString() ?? "",
-            targetType: row.targetType,
-            slug: row.slug,
+            date:
+              row.releaseWindowLabel ??
+              row.releaseDate ??
+              row.releaseBucket ??
+              "",
+            targetType: row.mediaDomain,
+            slug: null,
+            isExternal: true,
+            datePrecision: row.datePrecision as DatePrecision,
           });
         }
       }
+
+      for (const r of favRows) favoriteIds.add(r.subjectId);
+      for (const r of trackRows) trackedIds.add(r.subjectId);
     }
 
-    const availableLettersRows = await this.db
-      .select({
-        letter: sql<string>`upper(left(${schema.people.sortName}, 1))`,
-      })
-      .from(schema.people)
-      .groupBy(sql`upper(left(${schema.people.sortName}, 1))`)
-      .orderBy(sql`upper(left(${schema.people.sortName}, 1))`);
+    // Compute available letters ignoring the active `letter` filter; skip full 100k scan on huge unfiltered directories
+    let availableLetters: string[];
+    if (scope === "all" && total > 5000 && !q) {
+      availableLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+    } else {
+      const letterConditions = conditions.filter((_, idx) => {
+        if (!letter) return true;
+        const expectedOffset = entityType ? 1 : 0;
+        return idx !== expectedOffset;
+      });
+      const availableLettersRows = await this.db
+        .select({
+          letter: sql<string>`upper(left(${schema.people.sortName}, 1))`,
+        })
+        .from(schema.people)
+        .where(
+          letterConditions.length > 0 ? and(...letterConditions) : undefined,
+        )
+        .groupBy(sql`upper(left(${schema.people.sortName}, 1))`)
+        .orderBy(sql`upper(left(${schema.people.sortName}, 1))`);
+      availableLetters = availableLettersRows.map((r) => r.letter);
+    }
 
-    const items: PeopleEntityCard[] = peopleRows.map((p) => ({
-      id: p.id,
-      slug: p.slug,
-      name: p.name,
-      entityType: p.entityType as PeopleEntityType,
-      photoFileId: p.photoFileId,
-      roleLabels: deriveRoleLabels(creditCounts, p.id),
-      nextWork: upcomingMap.get(p.id) ?? null,
-    }));
+    const items: PeopleEntityCard[] = peopleRows.map((p) => {
+      const countsMap = creditCounts.get(p.id);
+      const accessibleWorksCount = countsMap
+        ? [...countsMap.values()].reduce((acc, n) => acc + n, 0)
+        : 0;
+      return {
+        id: p.id,
+        slug: p.slug,
+        name: p.name,
+        entityType: p.entityType as PeopleEntityType,
+        photoFileId: p.photoFileId,
+        roleLabels: deriveRoleLabelsFromCategories(
+          roleCategoryCounts.get(p.id),
+          countsMap,
+        ),
+        creditCounts: countsMap ? Object.fromEntries(countsMap) : undefined,
+        accessibleWorksCount,
+        favorite: viewerId ? favoriteIds.has(p.id) : undefined,
+        tracked: viewerId ? trackedIds.has(p.id) : undefined,
+        nextWork: upcomingMap.get(p.id) ?? null,
+      };
+    });
 
     return {
       items,
@@ -211,18 +590,26 @@ export class PeopleService {
         total,
         totalPages: Math.ceil(total / size),
       },
-      availableLetters: availableLettersRows.map((r) => r.letter),
+      availableLetters,
     };
   }
 
   async getProfile(
     slug: string,
-    userId?: string,
+    viewerOrUserId?: string | AuthUser,
+    enabledModules?: readonly MediaModuleId[],
   ): Promise<PeopleEntityProfile> {
     const person = await this.db.query.people.findFirst({
       where: eq(schema.people.slug, slug),
     });
     if (!person) return null as unknown as PeopleEntityProfile;
+
+    const userId =
+      typeof viewerOrUserId === "string" ? viewerOrUserId : viewerOrUserId?.id;
+    const allowedTargetTypes =
+      typeof viewerOrUserId === "object" && viewerOrUserId && enabledModules
+        ? getViewerAllowedTargetTypes(viewerOrUserId, enabledModules)
+        : null;
 
     const [relationshipRows, linkRows] = await Promise.all([
       this.db
@@ -250,7 +637,11 @@ export class PeopleService {
         .orderBy(asc(schema.personLinks.sortOrder)),
     ]);
 
-    const credits = await this.buildCreditItems(person.id, userId);
+    const credits = await this.buildCreditItems(
+      person.id,
+      userId,
+      allowedTargetTypes,
+    );
 
     const creditCounts: Record<string, number> = {};
     for (const credit of credits) {
@@ -304,13 +695,20 @@ export class PeopleService {
   private async buildCreditItems(
     personId: string,
     userId?: string,
+    allowedTargetTypes: string[] | null = null,
   ): Promise<PeopleCreditItem[]> {
+    if (allowedTargetTypes && allowedTargetTypes.length === 0) return [];
+
     const creditRows = await this.db
       .select({
         id: schema.personCredits.id,
         targetType: schema.personCredits.targetType,
         targetId: schema.personCredits.targetId,
         role: schema.personCredits.role,
+        roleCategory: schema.personCredits.roleCategory,
+        creditGroup: schema.personCredits.creditGroup,
+        department: schema.personCredits.department,
+        isPrincipal: schema.personCredits.isPrincipal,
         character: schema.personCredits.character,
         sortOrder: schema.personCredits.sortOrder,
         bookTitle: schema.books.title,
@@ -323,14 +721,23 @@ export class PeopleService {
         movieSlug: schema.movies.slug,
         movieCoverFileId: schema.movies.coverFileId,
         movieReleaseDate: schema.movies.releaseDate,
+        tvTitle: schema.tvShows.title,
+        tvSlug: schema.tvShows.slug,
+        tvCoverFileId: schema.tvShows.coverFileId,
+        tvPremiereDate: schema.tvShows.premiereDate,
         albumTitle: schema.albums.title,
         albumSlug: schema.albums.slug,
         albumCoverFileId: schema.albums.coverFileId,
         albumReleaseDate: schema.albums.releaseDate,
+        trackTitle: schema.musicTracks.title,
+        trackAlbumId: schema.musicTracks.albumId,
         comicTitle: schema.comics.title,
         comicSlug: schema.comics.slug,
         comicCoverFileId: schema.comics.coverFileId,
         comicReleaseDate: schema.comics.releaseDate,
+        podcastTitle: schema.podcastShows.title,
+        podcastSlug: schema.podcastShows.slug,
+        podcastCoverFileId: schema.podcastShows.coverFileId,
       })
       .from(schema.personCredits)
       .leftJoin(
@@ -355,10 +762,27 @@ export class PeopleService {
         ),
       )
       .leftJoin(
+        schema.tvShows,
+        and(
+          eq(schema.personCredits.targetType, "tvShow"),
+          eq(schema.personCredits.targetId, schema.tvShows.id),
+        ),
+      )
+      .leftJoin(
         schema.albums,
         and(
           eq(schema.personCredits.targetType, "album"),
           eq(schema.personCredits.targetId, schema.albums.id),
+        ),
+      )
+      .leftJoin(
+        schema.musicTracks,
+        and(
+          eq(schema.personCredits.targetType, "track"),
+          eq(
+            sql`${schema.personCredits.targetId}`,
+            sql`${schema.musicTracks.id}::text`,
+          ),
         ),
       )
       .leftJoin(
@@ -368,14 +792,24 @@ export class PeopleService {
           eq(schema.personCredits.targetId, schema.comics.id),
         ),
       )
+      .leftJoin(
+        schema.podcastShows,
+        and(
+          eq(schema.personCredits.targetType, "podcast"),
+          eq(schema.personCredits.targetId, schema.podcastShows.id),
+        ),
+      )
       .where(
         and(
           eq(schema.personCredits.peopleId, personId),
+          allowedTargetTypes
+            ? inArray(schema.personCredits.targetType, allowedTargetTypes)
+            : undefined,
           userId
-            ? or(
-                ne(schema.personCredits.targetType, "comic"),
-                sql`EXISTS (SELECT 1 FROM library_memberships lm WHERE lm.user_id=${userId} AND lm.target_type='comic' AND lm.target_id=${schema.personCredits.targetId})`,
-                sql`EXISTS (SELECT 1 FROM physical_holdings ph WHERE ph.user_id=${userId} AND ph.work_type='comic' AND ph.work_id=${schema.personCredits.targetId})`,
+            ? accessibleCreditTargetSql(
+                userId,
+                schema.personCredits.targetType,
+                schema.personCredits.targetId,
               )
             : undefined,
         ),
@@ -406,8 +840,11 @@ export class PeopleService {
         row.bookTitle ??
         row.audiobookTitle ??
         row.movieTitle ??
+        row.tvTitle ??
         row.albumTitle ??
+        row.trackTitle ??
         row.comicTitle ??
+        row.podcastTitle ??
         null;
       if (!libraryTitle) return [];
 
@@ -415,15 +852,19 @@ export class PeopleService {
         row.bookSlug ??
         row.audiobookSlug ??
         row.movieSlug ??
+        row.tvSlug ??
         row.albumSlug ??
         row.comicSlug ??
+        row.podcastSlug ??
         null;
       const libraryCover =
         row.bookCoverFileId ??
         row.audiobookCoverFileId ??
         row.movieCoverFileId ??
+        row.tvCoverFileId ??
         row.albumCoverFileId ??
         row.comicCoverFileId ??
+        row.podcastCoverFileId ??
         null;
 
       let releaseDate: string | null = null;
@@ -431,6 +872,8 @@ export class PeopleService {
         releaseDate = releaseDates.get(row.targetId) ?? null;
       } else if (row.targetType === "movie") {
         releaseDate = normalizeReleaseDate(row.movieReleaseDate);
+      } else if (row.targetType === "tvShow") {
+        releaseDate = normalizeReleaseDate(row.tvPremiereDate);
       } else if (row.targetType === "album") {
         releaseDate = normalizeReleaseDate(row.albumReleaseDate);
       } else if (row.targetType === "comic") {
@@ -448,6 +891,10 @@ export class PeopleService {
           targetTitle: libraryTitle,
           targetCoverFileId: libraryCover,
           role: row.role,
+          roleCategory: row.roleCategory,
+          creditGroup: row.creditGroup,
+          department: row.department,
+          isPrincipal: row.isPrincipal,
           character: row.character,
           sortOrder: row.sortOrder ?? 0,
           releaseDate,
@@ -756,6 +1203,9 @@ export class PeopleService {
       sortName,
     });
 
+    await this.indexPeopleInSearch([
+      { id, name: input.name, sortName, alternateNames: [] },
+    ]);
     return { id, slug };
   }
 
@@ -812,9 +1262,12 @@ export class PeopleService {
       name: string;
       role: string;
       character?: string;
+      department?: string;
       sortOrder: number;
     }>,
   ): Promise<Map<string, string>> {
+    if (entries.length === 0) return new Map();
+
     const resolved = await this.resolvePeopleBatch(
       entries.map((e) => ({ name: e.name })),
     );
@@ -830,22 +1283,32 @@ export class PeopleService {
         ),
       );
 
-    if (entries.length > 0) {
-      await this.db
-        .insert(schema.personCredits)
-        .values(
-          entries.map((e) => ({
+    await this.db
+      .insert(schema.personCredits)
+      .values(
+        entries.map((e) => {
+          const classification = classifyCredit({
+            role: e.role,
+            targetType,
+            department: e.department,
+            sortOrder: e.sortOrder,
+          });
+          return {
             id: crypto.randomUUID(),
             peopleId: resolved.get(e.name) as string,
             targetType,
             targetId,
             role: e.role,
+            roleCategory: classification.roleCategory,
+            creditGroup: classification.creditGroup,
+            department: e.department ?? null,
+            isPrincipal: classification.isPrincipal,
             character: e.character ?? null,
             sortOrder: e.sortOrder,
-          })),
-        )
-        .onConflictDoNothing();
-    }
+          };
+        }),
+      )
+      .onConflictDoNothing();
 
     return resolved;
   }
@@ -1051,75 +1514,214 @@ export class PeopleService {
       targetId: string;
       role: string;
       character?: string;
+      department?: string;
       sortOrder?: number;
       provenance?: { sourceKey: string; origin: "adopt" };
     }>,
   ): Promise<void> {
     if (credits.length === 0) return;
-    await this.db.insert(schema.personCredits).values(
-      credits.map((c) => ({
-        id: crypto.randomUUID(),
-        peopleId: c.peopleId,
-        targetType: c.targetType,
-        targetId: c.targetId,
-        role: c.role,
-        character: c.character ?? null,
-        sortOrder: c.sortOrder ?? 0,
-      })),
-    );
+    await this.db
+      .insert(schema.personCredits)
+      .values(
+        credits.map((c) => {
+          const classification = classifyCredit({
+            role: c.role,
+            targetType: c.targetType,
+            department: c.department,
+            sortOrder: c.sortOrder ?? 0,
+          });
+          return {
+            id: crypto.randomUUID(),
+            peopleId: c.peopleId,
+            targetType: c.targetType,
+            targetId: c.targetId,
+            role: c.role,
+            roleCategory: classification.roleCategory,
+            creditGroup: classification.creditGroup,
+            department: c.department ?? null,
+            isPrincipal: classification.isPrincipal,
+            character: c.character ?? null,
+            sortOrder: c.sortOrder ?? 0,
+          };
+        }),
+      )
+      .onConflictDoNothing();
   }
 
   async resolvePeopleBatch(
     references: Array<{
       name: string;
       entityType?: PeopleEntityType;
+      provider?: string;
+      providerIdentifier?: string;
     }>,
   ): Promise<Map<string, string>> {
     const result = new Map<string, string>();
-    const unresolved: Array<{
-      name: string;
-      entityType: PeopleEntityType;
-    }> = [];
+    if (references.length === 0) return result;
 
-    const normalizedNames = references.map((r) => ({
+    const normalizedRefs = references.map((r) => ({
       name: r.name,
       entityType: (r.entityType ?? "person") as PeopleEntityType,
       normalized: r.name.toLowerCase().trim(),
+      provider: r.provider,
+      providerIdentifier: r.providerIdentifier,
     }));
 
-    const existingByName = await this.db
-      .select({ id: schema.people.id, name: schema.people.name })
-      .from(schema.people)
-      .where(
-        or(
-          ...normalizedNames.map((n) =>
-            and(
-              sql`lower(${schema.people.name}) = lower(${n.name})`,
-              eq(schema.people.entityType, n.entityType),
+    // 1. Resolve by stable provider identifier when supplied
+    const providerPairs = normalizedRefs.filter(
+      (r) => r.provider && r.providerIdentifier,
+    );
+    if (providerPairs.length > 0) {
+      const idRows = await this.db
+        .select({
+          peopleId: schema.personProviderIdentifiers.peopleId,
+          provider: schema.personProviderIdentifiers.provider,
+          identifier: schema.personProviderIdentifiers.identifier,
+        })
+        .from(schema.personProviderIdentifiers)
+        .where(
+          or(
+            ...providerPairs.map((p) =>
+              and(
+                eq(schema.personProviderIdentifiers.provider, p.provider!),
+                eq(
+                  schema.personProviderIdentifiers.identifier,
+                  p.providerIdentifier!,
+                ),
+              ),
             ),
           ),
-        ),
+        );
+      const idMap = new Map(
+        idRows.map((r) => [`${r.provider}:${r.identifier}`, r.peopleId]),
       );
-
-    const nameToId = new Map(
-      existingByName.map((r) => [r.name.toLowerCase().trim(), r.id]),
-    );
-
-    for (const ref of normalizedNames) {
-      const existingId = nameToId.get(ref.normalized);
-      if (existingId) {
-        result.set(ref.name, existingId);
-      } else {
-        unresolved.push(ref);
+      for (const ref of normalizedRefs) {
+        if (ref.provider && ref.providerIdentifier) {
+          const hit = idMap.get(`${ref.provider}:${ref.providerIdentifier}`);
+          if (hit) result.set(ref.name, hit);
+        }
       }
     }
 
-    for (const ref of unresolved) {
-      const { id } = await this.createPeopleEntity({
-        name: ref.name,
-        entityType: ref.entityType,
-      });
-      result.set(ref.name, id);
+    // 2. Resolve remaining by exact normalized name + entityType
+    const stillUnresolved = normalizedRefs.filter((r) => !result.has(r.name));
+    if (stillUnresolved.length > 0) {
+      const uniqueLowerNames = [
+        ...new Set(stillUnresolved.map((r) => r.normalized)),
+      ];
+      const existingByName = await this.db
+        .select({
+          id: schema.people.id,
+          name: schema.people.name,
+          entityType: schema.people.entityType,
+        })
+        .from(schema.people)
+        .where(inArray(sql`lower(${schema.people.name})`, uniqueLowerNames));
+
+      const nameToId = new Map<string, string>();
+      for (const row of existingByName) {
+        const key = `${row.entityType}:${row.name.toLowerCase().trim()}`;
+        if (!nameToId.has(key)) nameToId.set(key, row.id);
+      }
+
+      for (const ref of stillUnresolved) {
+        const hit = nameToId.get(`${ref.entityType}:${ref.normalized}`);
+        if (hit) result.set(ref.name, hit);
+      }
+    }
+
+    // 3. Conservative exact alias match (only when unambiguous: exactly 1 match)
+    const afterName = normalizedRefs.filter((r) => !result.has(r.name));
+    if (afterName.length > 0) {
+      const uniqueAliasNames = [...new Set(afterName.map((r) => r.normalized))];
+      const aliasMatches = await this.db
+        .select({
+          id: schema.people.id,
+          entityType: schema.people.entityType,
+          alternateNames: schema.people.alternateNames,
+        })
+        .from(schema.people)
+        .where(
+          sql`EXISTS (SELECT 1 FROM unnest(${schema.people.alternateNames}) a WHERE lower(a) IN (${sql.join(
+            uniqueAliasNames.map((n) => sql`${n}`),
+            sql`, `,
+          )}))`,
+        );
+
+      const aliasCandidates = new Map<string, Set<string>>();
+      for (const row of aliasMatches) {
+        for (const alias of row.alternateNames) {
+          const key = `${row.entityType}:${alias.toLowerCase().trim()}`;
+          let set = aliasCandidates.get(key);
+          if (!set) {
+            set = new Set();
+            aliasCandidates.set(key, set);
+          }
+          set.add(row.id);
+        }
+      }
+
+      for (const ref of afterName) {
+        const set = aliasCandidates.get(`${ref.entityType}:${ref.normalized}`);
+        if (set && set.size === 1) {
+          result.set(ref.name, [...set][0]!);
+        }
+      }
+    }
+
+    // 4. Batch-create unique remaining unresolved People
+    const toCreateMap = new Map<
+      string,
+      { name: string; entityType: PeopleEntityType }
+    >();
+    for (const ref of normalizedRefs) {
+      if (!result.has(ref.name)) {
+        const key = `${ref.entityType}:${ref.normalized}`;
+        if (!toCreateMap.has(key)) {
+          toCreateMap.set(key, { name: ref.name, entityType: ref.entityType });
+        }
+      }
+    }
+
+    if (toCreateMap.size > 0) {
+      const createdValues: Array<{
+        id: string;
+        slug: string;
+        entityType: PeopleEntityType;
+        name: string;
+        sortName: string;
+      }> = [];
+      const createdKeyToId = new Map<string, string>();
+      for (const [key, item] of toCreateMap) {
+        const id = await generateUniquePeopleId(this.db);
+        const slug = await allocatePeopleCanonicalSlug(this.db, item.name);
+        if (!slug) throw new Error("Could not generate slug for people entity");
+        createdValues.push({
+          id,
+          slug,
+          entityType: item.entityType,
+          name: item.name.trim(),
+          sortName: this.deriveSortName(item.name),
+        });
+        createdKeyToId.set(key, id);
+      }
+
+      await this.db.insert(schema.people).values(createdValues);
+      await this.indexPeopleInSearch(
+        createdValues.map((v) => ({
+          id: v.id,
+          name: v.name,
+          sortName: v.sortName,
+          alternateNames: [],
+        })),
+      );
+
+      for (const ref of normalizedRefs) {
+        if (!result.has(ref.name)) {
+          const id = createdKeyToId.get(`${ref.entityType}:${ref.normalized}`);
+          if (id) result.set(ref.name, id);
+        }
+      }
     }
 
     return result;
@@ -1170,6 +1772,52 @@ export class PeopleService {
       .update(schema.people)
       .set({ ...patch, updatedAt: new Date() })
       .where(eq(schema.people.id, personId));
+    if (
+      patch.name !== undefined ||
+      patch.sortName !== undefined ||
+      patch.alternateNames !== undefined
+    ) {
+      const updated = await this.getPersonRow(personId);
+      if (updated) {
+        await this.indexPeopleInSearch([
+          {
+            id: updated.id,
+            name: updated.name,
+            sortName: updated.sortName,
+            alternateNames: updated.alternateNames,
+          },
+        ]);
+      }
+    }
+  }
+
+  private async indexPeopleInSearch(
+    entries: Array<{
+      id: string;
+      name: string;
+      sortName: string;
+      alternateNames: string[];
+    }>,
+  ): Promise<void> {
+    if (entries.length === 0) return;
+    const ids = entries.map((e) => e.id);
+    await this.db
+      .delete(schema.searchDocuments)
+      .where(
+        and(
+          eq(schema.searchDocuments.entityType, "person"),
+          inArray(schema.searchDocuments.entityId, ids),
+        ),
+      );
+    await this.db.insert(schema.searchDocuments).values(
+      entries.map((e) => ({
+        id: crypto.randomUUID(),
+        entityType: "person",
+        entityId: e.id,
+        title: e.name,
+        body: [e.sortName, ...e.alternateNames].filter(Boolean).join(" "),
+      })),
+    );
   }
 
   async getPersonLink(linkId: string): Promise<PersonLinkEditorRow> {
@@ -1560,6 +2208,89 @@ export class PeopleService {
           eq(schema.fieldOverrides.subjectId, sourcePersonId),
         ),
       );
+    // Preserve user favorites and follows (release tracks) across merge
+    await this.db.execute(sql`
+      INSERT INTO user_favorites (user_id, subject_type, subject_id, created_at)
+      SELECT user_id, 'person', ${targetPersonId}, created_at
+      FROM user_favorites
+      WHERE subject_type = 'person' AND subject_id = ${sourcePersonId}
+      ON CONFLICT (user_id, subject_type, subject_id) DO NOTHING
+    `);
+    await this.db
+      .delete(schema.userFavorites)
+      .where(
+        and(
+          eq(schema.userFavorites.subjectType, "person"),
+          eq(schema.userFavorites.subjectId, sourcePersonId),
+        ),
+      );
+
+    await this.db.execute(sql`
+      INSERT INTO user_release_tracks (
+        id, user_id, subject_type, subject_id, media_domains, role_categories, show_in_calendar, notify_releases, notify_events, created_at
+      )
+      SELECT
+        gen_random_uuid(), user_id, 'person', ${targetPersonId}, media_domains, role_categories, show_in_calendar, notify_releases, notify_events, created_at
+      FROM user_release_tracks
+      WHERE subject_type = 'person' AND subject_id = ${sourcePersonId}
+      ON CONFLICT (user_id, subject_type, subject_id) DO NOTHING
+    `);
+    await this.db
+      .delete(schema.userReleaseTracks)
+      .where(
+        and(
+          eq(schema.userReleaseTracks.subjectType, "person"),
+          eq(schema.userReleaseTracks.subjectId, sourcePersonId),
+        ),
+      );
+
+    // Preserve external release credits, activity sources, and activity items
+    await this.db.execute(sql`
+      INSERT INTO external_release_credits (
+        id, external_release_id, people_id, role, role_category, credit_group, character, sort_order, created_at
+      )
+      SELECT
+        gen_random_uuid(), external_release_id, ${targetPersonId}, role, role_category, credit_group, character, sort_order, created_at
+      FROM external_release_credits
+      WHERE people_id = ${sourcePersonId}
+      ON CONFLICT (external_release_id, people_id, role) DO NOTHING
+    `);
+
+    await this.db.execute(sql`
+      INSERT INTO person_activity_sources (
+        id, people_id, source_kind, label, url, feed_url, etag, last_modified, refresh_interval_minutes,
+        last_checked_at, last_succeeded_at, next_eligible_at, consecutive_failures, last_error, enabled, provenance, created_by_user_id, created_at, updated_at
+      )
+      SELECT
+        gen_random_uuid(), ${targetPersonId}, source_kind, label, url, feed_url, etag, last_modified, refresh_interval_minutes,
+        last_checked_at, last_succeeded_at, next_eligible_at, consecutive_failures, last_error, enabled, provenance, created_by_user_id, created_at, updated_at
+      FROM person_activity_sources
+      WHERE people_id = ${sourcePersonId}
+      ON CONFLICT (people_id, url) DO NOTHING
+    `);
+
+    await this.db.execute(sql`
+      INSERT INTO person_activity_items (
+        id, people_id, source_id, activity_type, media_domain, source_key, external_id, dedupe_key, title, summary, url, location,
+        starts_at, ends_at, date_precision, release_date, release_bucket, release_window_label, timezone, status, published_at, verified_at, created_at, updated_at
+      )
+      SELECT
+        gen_random_uuid(), ${targetPersonId}, NULL, activity_type, media_domain, source_key, external_id, dedupe_key, title, summary, url, location,
+        starts_at, ends_at, date_precision, release_date, release_bucket, release_window_label, timezone, status, published_at, verified_at, created_at, updated_at
+      FROM person_activity_items
+      WHERE people_id = ${sourcePersonId}
+      ON CONFLICT (people_id, source_key, dedupe_key) DO NOTHING
+    `);
+
+    await this.db
+      .delete(schema.searchDocuments)
+      .where(
+        and(
+          eq(schema.searchDocuments.entityType, "person"),
+          eq(schema.searchDocuments.entityId, sourcePersonId),
+        ),
+      );
+
     await this.db
       .delete(schema.people)
       .where(eq(schema.people.id, sourcePersonId));
@@ -1641,6 +2372,21 @@ function releaseDatePriority(subjectType: string, providerKey: string): number {
   return priority < 0 ? -1 : priority;
 }
 
+function deriveRoleLabelsFromCategories(
+  roleCategoryCounts: Map<string, number> | undefined,
+  creditCounts: Map<string, number> | undefined,
+): string[] {
+  if (roleCategoryCounts && roleCategoryCounts.size > 0) {
+    const sorted = [...roleCategoryCounts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([cat]) => roleCategoryLabel(cat));
+    const unique = [...new Set(sorted)].slice(0, 3);
+    if (unique.length > 0) return unique;
+  }
+  if (creditCounts) return deriveRoleLabelsForPerson(creditCounts);
+  return ["Contributor"];
+}
+
 function deriveRoleLabelsForPerson(counts: Map<string, number>): string[] {
   const labels: string[] = [];
   if ((counts.get("book") ?? 0) > 0) labels.push("Author");
@@ -1648,7 +2394,10 @@ function deriveRoleLabelsForPerson(counts: Map<string, number>): string[] {
   if ((counts.get("movie") ?? 0) + (counts.get("tvShow") ?? 0) > 0) {
     labels.push("Actor");
   }
-  if ((counts.get("album") ?? 0) > 0) labels.push("Artist");
-  if ((counts.get("podcast") ?? 0) > 0) labels.push("Podcast");
+  if ((counts.get("album") ?? 0) + (counts.get("track") ?? 0) > 0) {
+    labels.push("Musician");
+  }
+  if ((counts.get("podcast") ?? 0) > 0) labels.push("Host");
+  if ((counts.get("comic") ?? 0) > 0) labels.push("Comic Artist");
   return labels.length > 0 ? labels : ["Contributor"];
 }

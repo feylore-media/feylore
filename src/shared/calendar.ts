@@ -1,6 +1,6 @@
 import type { CalendarDomain, DatePrecision } from "./upcoming.js";
 
-export type CalendarSourceId = "library" | "club";
+export type CalendarSourceId = "library" | "club" | "people";
 export type CalendarView = "agenda" | "month";
 
 export const CALENDAR_DOMAINS: readonly CalendarDomain[] = [
@@ -18,6 +18,7 @@ export const CALENDAR_DOMAINS: readonly CalendarDomain[] = [
 export const CALENDAR_SOURCES: readonly CalendarSourceId[] = [
   "library",
   "club",
+  "people",
 ];
 
 /** Default "All Media" selection; TTRPG has no provider in V1 and starts off. */
@@ -34,6 +35,7 @@ export const CALENDAR_DEFAULT_DOMAINS: readonly CalendarDomain[] = [
 export const CALENDAR_DEFAULT_SOURCES: readonly CalendarSourceId[] = [
   "library",
   "club",
+  "people",
 ];
 
 /** How far into the past the default agenda window reaches. */

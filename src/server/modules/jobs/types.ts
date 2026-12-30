@@ -11,6 +11,8 @@ export const JOB_TYPES = {
   METADATA_ENRICHMENT_CYCLE: "metadata.enrichment.cycle",
   METADATA_ENRICHMENT_APPLY: "metadata.enrichment.apply",
   PERSON_METADATA_FETCH: "metadata.person.fetch",
+  PERSON_ACTIVITY_REFRESH: "people.activity.refresh",
+  PEOPLE_FOLLOWED_SWEEP: "people.followed.sweep",
   METADATA_PERSISTENCE_SYNC: "metadata.persistence.sync",
   MEDIA_CONVERT: "media.convert",
   MEDIA_ALIGN: "media.align",

@@ -142,7 +142,7 @@ describe("navigation module filtering", () => {
     ).toBe(true);
   });
 
-  it("shows People when enabled and hides it when disabled", () => {
+  it("always shows People in navigation as core platform infrastructure", () => {
     expect(
       isNavKeyEnabled(
         "people",
@@ -156,7 +156,7 @@ describe("navigation module filtering", () => {
         DEFAULT_ENABLED_MODULES.filter((m) => m !== "people"),
         DEFAULT_ENABLED_FEATURE_MODULES,
       ),
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it("gates Movies and TV under the video media module", () => {

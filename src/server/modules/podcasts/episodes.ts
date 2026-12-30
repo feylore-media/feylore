@@ -9,6 +9,7 @@ import {
 } from "./identity.js";
 import type { PostgresSearchIndex } from "../search/index.js";
 import type { CoverPipeline } from "../metadata/cover.js";
+import { PeopleService } from "../people/service.js";
 
 export async function savePodcastEpisodes(
   db: Database,
@@ -45,6 +46,40 @@ export async function savePodcastEpisodes(
     .where(eq(schema.podcastShows.id, showId));
 
   await promotePodcastShowSlugIfPending(db, showId, parsed.title);
+
+  const effectivePersons =
+    parsed.persons.length > 0 ? parsed.persons : (show.personsJson ?? []);
+  const podcastCreditEntries: Array<{
+    name: string;
+    role: string;
+    sortOrder: number;
+  }> = [];
+  const seenNames = new Set<string>();
+  for (const p of effectivePersons) {
+    const name = p.name?.trim();
+    if (!name) continue;
+    seenNames.add(name.toLowerCase());
+    podcastCreditEntries.push({
+      name,
+      role: p.role?.trim() || "host",
+      sortOrder: podcastCreditEntries.length,
+    });
+  }
+  const authorName = (parsed.author ?? show.author)?.trim();
+  if (authorName && !seenNames.has(authorName.toLowerCase())) {
+    podcastCreditEntries.push({
+      name: authorName,
+      role: "host",
+      sortOrder: podcastCreditEntries.length,
+    });
+  }
+  if (podcastCreditEntries.length > 0) {
+    await new PeopleService(db).syncTargetCredits(
+      "podcast",
+      showId,
+      podcastCreditEntries,
+    );
+  }
 
   const feedGuids = new Set(parsed.episodes.map((e) => e.guid));
   const newEpisodeIds: string[] = [];

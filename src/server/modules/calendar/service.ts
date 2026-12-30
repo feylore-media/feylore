@@ -201,6 +201,9 @@ export class CalendarService {
     const takeClub =
       (sources === null || sources.includes("club")) &&
       (domains === null || domains.includes("club"));
+    const takePeople =
+      (sources === null || sources.includes("people")) &&
+      (domains === null || domains.length > 0);
 
     if (takeClub) {
       const clubEvents = await this.clubUpcoming.globalRange(
@@ -209,6 +212,10 @@ export class CalendarService {
         new Date(`${to}T23:59:59.999Z`),
       );
       events.push(...clubEvents.map(clubEventToUpcoming));
+    }
+
+    if (takePeople) {
+      events.push(...(await this.peopleUpcoming(user, from, to, domains)));
     }
 
     if (takeLibrary) {
@@ -899,28 +906,237 @@ export class CalendarService {
     return events;
   }
 
+  private async peopleUpcoming(
+    user: AuthUser,
+    from: string,
+    to: string,
+    domains: CalendarDomain[] | null,
+  ): Promise<UpcomingEvent[]> {
+    const out: UpcomingEvent[] = [];
+
+    // 1. Followed People's upcoming external releases (deduplicated by release ID)
+    const releaseRows = await this.db
+      .select({
+        release: schema.externalReleases,
+        personName: schema.people.name,
+        personSlug: schema.people.slug,
+        role: schema.externalReleaseCredits.role,
+        mediaDomainsFilter: schema.userReleaseTracks.mediaDomains,
+      })
+      .from(schema.userReleaseTracks)
+      .innerJoin(
+        schema.people,
+        eq(schema.userReleaseTracks.subjectId, schema.people.id),
+      )
+      .innerJoin(
+        schema.externalReleaseCredits,
+        eq(schema.externalReleaseCredits.peopleId, schema.people.id),
+      )
+      .innerJoin(
+        schema.externalReleases,
+        eq(
+          schema.externalReleaseCredits.externalReleaseId,
+          schema.externalReleases.id,
+        ),
+      )
+      .where(
+        and(
+          eq(schema.userReleaseTracks.userId, user.id),
+          eq(schema.userReleaseTracks.subjectType, "person"),
+          eq(schema.userReleaseTracks.showInCalendar, true),
+        ),
+      );
+
+    const byReleaseId = new Map<
+      string,
+      {
+        release: typeof schema.externalReleases.$inferSelect;
+        people: CalendarPerson[];
+      }
+    >();
+
+    for (const row of releaseRows) {
+      const domain = (
+        row.release.mediaDomain === "tvShow" ? "tv" : row.release.mediaDomain
+      ) as CalendarDomain;
+      if (domains && !domains.includes(domain)) continue;
+      if (
+        row.mediaDomainsFilter &&
+        row.mediaDomainsFilter.length > 0 &&
+        !row.mediaDomainsFilter.includes(row.release.mediaDomain)
+      ) {
+        continue;
+      }
+      const parsed = parseReleaseDate(
+        row.release.releaseDate ??
+          row.release.releaseWindowLabel ??
+          row.release.releaseBucket,
+      );
+      if (
+        parsed.precision === "unknown" ||
+        !releaseInWindow(parsed, from, to)
+      ) {
+        continue;
+      }
+      let entry = byReleaseId.get(row.release.id);
+      if (!entry) {
+        entry = { release: row.release, people: [] };
+        byReleaseId.set(row.release.id, entry);
+      }
+      if (!entry.people.some((p) => p.href === `/people/${row.personSlug}`)) {
+        entry.people.push({
+          name: row.personName,
+          href: `/people/${row.personSlug}`,
+          role: row.role,
+        });
+      }
+    }
+
+    for (const { release, people } of byReleaseId.values()) {
+      const domain = (
+        release.mediaDomain === "tvShow" ? "tv" : release.mediaDomain
+      ) as CalendarDomain;
+      const precision = release.datePrecision as DatePrecision;
+      out.push({
+        id: `people:release:${release.id}`,
+        domain,
+        kind: "upcoming_release",
+        startsAt: null,
+        endsAt: null,
+        datePrecision: precision,
+        releaseDate: release.releaseDate,
+        releaseEndDate: null,
+        releaseBucket: release.releaseBucket ?? release.releaseDate,
+        releaseWindowLabel: release.releaseWindowLabel,
+        timezone: null,
+        label: release.title,
+        title: release.title,
+        href: release.url ?? people[0]?.href ?? "/people",
+        description: release.summary,
+        artworkFileId: null,
+        workId: release.linkedWorkId,
+        expressionId: null,
+        manifestationId: null,
+        people,
+        series: [],
+        reasons: ["people"],
+        userIntent: null,
+        status: release.status as EventStatus,
+        source: "people",
+        discoveredAt: release.createdAt.toISOString(),
+        updatedAt: release.updatedAt.toISOString(),
+      });
+    }
+
+    // 2. Explicitly pinned public events (`user_person_activity_state.added_to_calendar`)
+    const pinnedRows = await this.db
+      .select({
+        item: schema.personActivityItems,
+        personName: schema.people.name,
+        personSlug: schema.people.slug,
+      })
+      .from(schema.userPersonActivityState)
+      .innerJoin(
+        schema.personActivityItems,
+        eq(
+          schema.userPersonActivityState.activityItemId,
+          schema.personActivityItems.id,
+        ),
+      )
+      .innerJoin(
+        schema.people,
+        eq(schema.personActivityItems.peopleId, schema.people.id),
+      )
+      .where(
+        and(
+          eq(schema.userPersonActivityState.userId, user.id),
+          eq(schema.userPersonActivityState.addedToCalendar, true),
+          eq(schema.userPersonActivityState.dismissed, false),
+        ),
+      );
+
+    for (const { item, personName, personSlug } of pinnedRows) {
+      const domain = (
+        item.mediaDomain === "tvShow" ? "tv" : (item.mediaDomain ?? "book")
+      ) as CalendarDomain;
+      if (domains && !domains.includes(domain)) continue;
+      const parsed = parseReleaseDate(
+        item.releaseDate ?? item.releaseWindowLabel ?? item.releaseBucket,
+      );
+      if (
+        parsed.precision === "unknown" ||
+        !releaseInWindow(parsed, from, to)
+      ) {
+        continue;
+      }
+      out.push({
+        id: `people:event:${item.id}`,
+        domain,
+        kind: item.activityType,
+        startsAt: item.startsAt?.toISOString() ?? null,
+        endsAt: item.endsAt?.toISOString() ?? null,
+        datePrecision: item.datePrecision as DatePrecision,
+        releaseDate: item.releaseDate,
+        releaseEndDate: null,
+        releaseBucket: item.releaseBucket ?? item.releaseDate,
+        releaseWindowLabel: item.releaseWindowLabel,
+        timezone: item.timezone,
+        label: item.title,
+        title: item.title,
+        href: item.url ?? `/people/${personSlug}`,
+        description: item.summary,
+        artworkFileId: null,
+        workId: null,
+        expressionId: null,
+        manifestationId: null,
+        people: [{ name: personName, href: `/people/${personSlug}` }],
+        series: [],
+        reasons: ["people", "pinned"],
+        userIntent: null,
+        status: item.status as EventStatus,
+        source: "people",
+        discoveredAt: item.createdAt.toISOString(),
+        updatedAt: item.updatedAt.toISOString(),
+      });
+    }
+
+    return out;
+  }
+
   private async moviePeople(
     ids: string[],
   ): Promise<Map<string, CalendarPerson[]>> {
     if (!ids.length) return new Map();
     const rows = await this.db
       .select({
-        movieId: schema.movieCredits.movieId,
-        sortOrder: schema.movieCredits.sortOrder,
-        role: schema.movieCredits.role,
-        name: schema.moviePeople.name,
+        movieId: schema.personCredits.targetId,
+        sortOrder: schema.personCredits.sortOrder,
+        role: schema.personCredits.role,
+        name: schema.people.name,
+        slug: schema.people.slug,
       })
-      .from(schema.movieCredits)
+      .from(schema.personCredits)
       .innerJoin(
-        schema.moviePeople,
-        eq(schema.movieCredits.personId, schema.moviePeople.id),
+        schema.people,
+        eq(schema.personCredits.peopleId, schema.people.id),
       )
-      .where(inArray(schema.movieCredits.movieId, ids))
-      .orderBy(asc(schema.movieCredits.sortOrder));
+      .where(
+        and(
+          eq(schema.personCredits.targetType, "movie"),
+          inArray(schema.personCredits.targetId, ids),
+        ),
+      )
+      .orderBy(asc(schema.personCredits.sortOrder));
     const out = new Map<string, CalendarPerson[]>();
     for (const row of rows) {
       const list = out.get(row.movieId) ?? [];
-      if (list.length < 4) list.push({ name: row.name, role: row.role });
+      if (list.length < 4) {
+        list.push({
+          name: row.name,
+          role: row.role,
+          href: `/people/${row.slug}`,
+        });
+      }
       out.set(row.movieId, list);
     }
     return out;

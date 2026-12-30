@@ -10,14 +10,15 @@ export type CalendarDomain =
   | "ttrpg";
 
 export type DatePrecision =
-  | "timestamp"
-  | "day"
-  | "month"
-  | "season"
-  | "year"
-  | "unknown";
+  "timestamp" | "day" | "month" | "season" | "year" | "unknown";
 
-export type EventStatus = "confirmed" | "tentative" | "changed";
+export type EventStatus =
+  | "confirmed"
+  | "tentative"
+  | "changed"
+  | "postponed"
+  | "cancelled"
+  | "completed";
 
 export interface CalendarPerson {
   name: string;

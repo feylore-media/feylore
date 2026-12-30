@@ -151,7 +151,10 @@ export function builtInTasks() {
       audiobookId: workId.optional(),
       archiveAction: z.enum(["convert", "write", "restore"]).optional(),
       audiobookAction: z.enum(["convert", "write", "restore"]).optional(),
-      preview: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+      preview: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional(),
       validateOutput: z.boolean().optional(),
       snapshotId: z.string().max(128).optional(),
       writeInput: z.record(z.string(), z.unknown()).optional(),
@@ -180,6 +183,13 @@ export function builtInTasks() {
       mode: z.enum(["ingest", "providers_only"]).optional(),
     },
     [JOB_TYPES.PERSON_METADATA_FETCH]: { personId: workId },
+    [JOB_TYPES.PERSON_ACTIVITY_REFRESH]: {
+      personId: workId,
+      force: z.boolean().optional(),
+    },
+    [JOB_TYPES.PEOPLE_FOLLOWED_SWEEP]: {
+      limit: z.number().int().min(1).max(100).optional(),
+    },
     [JOB_TYPES.METADATA_PERSISTENCE_SYNC]: { bookId: workId },
     [JOB_TYPES.ARTWORK_FETCH]: {
       bookId: workId.optional(),
@@ -248,7 +258,8 @@ export function builtInTasks() {
                 "event",
                 ...(key === JOB_TYPES.METADATA_CACHE_CLEANUP ||
                 key === JOB_TYPES.STATS_BACKFILL ||
-                key === JOB_TYPES.SEARCH_INDEX
+                key === JOB_TYPES.SEARCH_INDEX ||
+                key === JOB_TYPES.PEOPLE_FOLLOWED_SWEEP
                   ? ["manual" as const, "cron" as const, "interval" as const]
                   : ["manual" as const]),
               ],

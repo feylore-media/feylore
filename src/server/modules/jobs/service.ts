@@ -31,6 +31,7 @@ import type { ComicsService } from "../comics/service.js";
 import type { PodcastsService } from "../podcasts/service.js";
 import type { PeopleService } from "../people/service.js";
 import { runPersonMetadataResolution } from "../people/people-metadata-resolution.js";
+import { PersonEnrichmentService } from "../people/enrichment.js";
 import type { MetadataService } from "../metadata/service.js";
 import type { MetadataPolicyService } from "../metadata/policy.js";
 import type { MetadataCanonicalService } from "../metadata/canonical.js";
@@ -868,6 +869,70 @@ export async function registerJobHandlers(
         await jobService.updateStatus(data.feyloreJobId, "failed", {
           error: err instanceof Error ? err.message : "Unknown error",
         });
+      }
+    },
+  );
+
+  const personEnrichment = new PersonEnrichmentService(db);
+
+  await jobService.execution.register(
+    JOB_TYPES.PERSON_ACTIVITY_REFRESH,
+    async (payload) => {
+      const data = payload as {
+        personId: string;
+        force?: boolean;
+        feyloreJobId?: string;
+      };
+      if (!data.personId) return;
+      if (data.feyloreJobId) {
+        await jobService.updateStatus(data.feyloreJobId, "running");
+      }
+      try {
+        const res = await personEnrichment.refreshPersonActivity(
+          data.personId,
+          {
+            force: data.force,
+          },
+        );
+        if (data.feyloreJobId) {
+          await jobService.updateStatus(data.feyloreJobId, "completed", {
+            logExcerpt: `releases:${res.newReleases},rss:${res.rssAdded}`,
+            error: res.errors.length > 0 ? res.errors.join("; ") : undefined,
+          });
+        }
+      } catch (err) {
+        if (data.feyloreJobId) {
+          await jobService.updateStatus(data.feyloreJobId, "failed", {
+            error: err instanceof Error ? err.message : "Unknown error",
+          });
+        }
+      }
+    },
+  );
+
+  await jobService.execution.register(
+    JOB_TYPES.PEOPLE_FOLLOWED_SWEEP,
+    async (payload) => {
+      const data = payload as { limit?: number; feyloreJobId?: string };
+      if (data.feyloreJobId) {
+        await jobService.updateStatus(data.feyloreJobId, "running");
+      }
+      try {
+        const res = await personEnrichment.sweepFollowedPeople(
+          jobService,
+          data.limit ?? 25,
+        );
+        if (data.feyloreJobId) {
+          await jobService.updateStatus(data.feyloreJobId, "completed", {
+            logExcerpt: `enqueued:${res.enqueued}`,
+          });
+        }
+      } catch (err) {
+        if (data.feyloreJobId) {
+          await jobService.updateStatus(data.feyloreJobId, "failed", {
+            error: err instanceof Error ? err.message : "Unknown error",
+          });
+        }
       }
     },
   );

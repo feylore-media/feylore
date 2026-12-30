@@ -1213,10 +1213,7 @@ export class MusicService {
     return rows.map((r) => r.id);
   }
 
-  async listAlbumsForUser(
-    userId: string,
-    query: Partial<AlbumListQuery> = {},
-  ) {
+  async listAlbumsForUser(userId: string, query: Partial<AlbumListQuery> = {}) {
     const memberships = await this.libraryMembership.listForUser(
       userId,
       "album",
@@ -1702,6 +1699,17 @@ export class MusicService {
         artistId,
         sortOrder: i,
       });
+    }
+    if (artistNames.length > 0) {
+      await this.people.syncTargetCredits(
+        "track",
+        trackId,
+        artistNames.map((name, i) => ({
+          name,
+          role: i === 0 ? "primary_artist" : "featured_artist",
+          sortOrder: i,
+        })),
+      );
     }
     await this.indexTrack(trackId);
   }

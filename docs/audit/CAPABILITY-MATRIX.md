@@ -8,7 +8,7 @@ This matrix tracks implementation and acceptance evidence across the Feylore mod
 7. **TTRPG** — Deferred as an independent media domain (future support retained through Books publication metadata, specialized metadata parsers, System-associated Shelves, Campaign Clubs, and eventual Esiana integration; no destructive removal or schema drops).
 8. **Books** — Verified & Accepted for implemented V1 scope ([BOOKS-MATURITY-TRACKER.md](BOOKS-MATURITY-TRACKER.md))
 9. **Audiobooks** — Implemented & Verified for core playback, M4B packaging/write-back/restore/export, ownership parity & 500-track scale ([AUDIOBOOKS-MATURITY-TRACKER.md](AUDIOBOOKS-MATURITY-TRACKER.md))
-10. **People**
+10. **People** — Implemented & Verified for core non-disableable infrastructure, canonical Movies/TV consolidation, Favorites-first directory & role-group filtering, 5-tab profile, deduplicated `external_releases`/Calendar/wishlist reconciliation, `person:` search, and 100k/1M Favorites/Profile scale ([PEOPLE-MATURITY-TRACKER.md](PEOPLE-MATURITY-TRACKER.md))
 11. **Shelves**
 12. **Universes**
 13. **Clubs**

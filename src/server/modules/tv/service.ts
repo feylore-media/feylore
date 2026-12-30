@@ -24,15 +24,15 @@ import type {
 import type { PlaybackLocator } from "../../../shared/playback.js";
 import { isPlaybackProgressLocator } from "../../../shared/progress-locator.js";
 import {
-  allocateTvPersonCanonicalSlug,
   allocateTvShowCanonicalSlug,
   generateUniqueTvEpisodeId,
-  generateUniqueTvPersonId,
   generateUniqueTvShowId,
   getTvShowBySlug,
   pendingTvShowIdentity,
   promoteTvShowSlugIfPending,
 } from "./identity.js";
+import { PeopleService } from "../people/service.js";
+import { classifyCredit } from "../../../shared/people-roles.js";
 import {
   compareEpisodes,
   getNextEpisode,
@@ -823,24 +823,54 @@ export class TvService {
 
   async setCredits(
     showId: string,
-    credits: Array<{ name: string; role: string; character?: string }>,
+    credits: Array<{
+      name: string;
+      role: string;
+      character?: string;
+      department?: string;
+    }>,
   ) {
     await this.getShow(showId);
+    const peopleService = new PeopleService(this.db);
     await this.db
-      .delete(schema.tvCredits)
-      .where(eq(schema.tvCredits.showId, showId));
+      .delete(schema.personCredits)
+      .where(
+        and(
+          eq(schema.personCredits.targetType, "tvShow"),
+          eq(schema.personCredits.targetId, showId),
+        ),
+      );
 
-    for (let i = 0; i < credits.length; i++) {
-      const credit = credits[i]!;
-      const personId = await this.findOrCreatePersonByName(credit.name);
-      await this.db.insert(schema.tvCredits).values({
-        id: generateId(),
-        showId,
-        personId,
-        role: credit.role,
-        character: credit.character,
-        sortOrder: i,
-      });
+    if (credits.length > 0) {
+      const resolved = await peopleService.resolvePeopleBatch(
+        credits.map((c) => ({ name: c.name })),
+      );
+      await this.db
+        .insert(schema.personCredits)
+        .values(
+          credits.map((credit, i) => {
+            const classification = classifyCredit({
+              role: credit.role,
+              targetType: "tvShow",
+              department: credit.department,
+              sortOrder: i,
+            });
+            return {
+              id: generateId(),
+              peopleId: resolved.get(credit.name) as string,
+              targetType: "tvShow",
+              targetId: showId,
+              role: credit.role,
+              roleCategory: classification.roleCategory,
+              creditGroup: classification.creditGroup,
+              department: credit.department ?? null,
+              isPrincipal: classification.isPrincipal,
+              character: credit.character ?? null,
+              sortOrder: i,
+            };
+          }),
+        )
+        .onConflictDoNothing();
     }
     await this.indexShow(showId);
   }
@@ -848,26 +878,7 @@ export class TvService {
   async findOrCreatePersonByName(name: string): Promise<string> {
     const trimmed = name.trim();
     if (!trimmed) throw new Error("person_name_required");
-
-    const existing = await this.db
-      .select({ id: schema.tvPeople.id })
-      .from(schema.tvPeople)
-      .where(ilike(schema.tvPeople.name, trimmed))
-      .limit(1);
-    if (existing[0]) return existing[0].id;
-
-    const id = await generateUniqueTvPersonId(this.db);
-    const canonicalSlug = await allocateTvPersonCanonicalSlug(this.db, trimmed);
-    const identity = canonicalSlug
-      ? { id, slug: canonicalSlug, slugStatus: "canonical" as const }
-      : pendingTvShowIdentity(id);
-    await this.db.insert(schema.tvPeople).values({
-      id: identity.id,
-      slug: identity.slug,
-      slugStatus: identity.slugStatus,
-      name: trimmed,
-    });
-    return id;
+    return new PeopleService(this.db).findOrCreateByName(trimmed);
   }
 
   async createEpisodeRepresentation(params: {
@@ -1052,13 +1063,18 @@ export class TvService {
     const show = await this.getShow(showId);
     const genres = await this.getGenreNames(showId);
     const creditRows = await this.db
-      .select({ name: schema.tvPeople.name })
-      .from(schema.tvCredits)
+      .select({ name: schema.people.name })
+      .from(schema.personCredits)
       .innerJoin(
-        schema.tvPeople,
-        eq(schema.tvCredits.personId, schema.tvPeople.id),
+        schema.people,
+        eq(schema.personCredits.peopleId, schema.people.id),
       )
-      .where(eq(schema.tvCredits.showId, showId));
+      .where(
+        and(
+          eq(schema.personCredits.targetType, "tvShow"),
+          eq(schema.personCredits.targetId, showId),
+        ),
+      );
     const creditNames = creditRows.map((r) => r.name);
 
     await this.search.upsert({
@@ -1370,21 +1386,26 @@ export class TvService {
   private async getCreditsForShow(showId: string): Promise<TvCreditPublic[]> {
     const rows = await this.db
       .select({
-        id: schema.tvCredits.id,
-        personId: schema.tvCredits.personId,
-        personSlug: schema.tvPeople.slug,
-        name: schema.tvPeople.name,
-        role: schema.tvCredits.role,
-        character: schema.tvCredits.character,
-        sortOrder: schema.tvCredits.sortOrder,
+        id: schema.personCredits.id,
+        personId: schema.personCredits.peopleId,
+        personSlug: schema.people.slug,
+        name: schema.people.name,
+        role: schema.personCredits.role,
+        character: schema.personCredits.character,
+        sortOrder: schema.personCredits.sortOrder,
       })
-      .from(schema.tvCredits)
+      .from(schema.personCredits)
       .innerJoin(
-        schema.tvPeople,
-        eq(schema.tvCredits.personId, schema.tvPeople.id),
+        schema.people,
+        eq(schema.personCredits.peopleId, schema.people.id),
       )
-      .where(eq(schema.tvCredits.showId, showId))
-      .orderBy(asc(schema.tvCredits.sortOrder));
+      .where(
+        and(
+          eq(schema.personCredits.targetType, "tvShow"),
+          eq(schema.personCredits.targetId, showId),
+        ),
+      )
+      .orderBy(asc(schema.personCredits.sortOrder));
 
     return rows.map((row) => ({
       id: row.id,

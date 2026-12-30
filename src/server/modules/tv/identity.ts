@@ -89,38 +89,6 @@ export async function isTvEpisodeIdTaken(
   return row != null;
 }
 
-export async function generateUniqueTvEpisodeId(
-  db: Database,
-): Promise<string> {
+export async function generateUniqueTvEpisodeId(db: Database): Promise<string> {
   return generateUniqueEntityId((id) => isTvEpisodeIdTaken(db, id));
-}
-
-export async function isTvPersonIdTaken(
-  db: Database,
-  id: string,
-): Promise<boolean> {
-  const row = await db.query.tvPeople.findFirst({
-    where: eq(schema.tvPeople.id, id),
-    columns: { id: true },
-  });
-  return row != null;
-}
-
-export async function generateUniqueTvPersonId(
-  db: Database,
-): Promise<string> {
-  return generateUniqueEntityId((id) => isTvPersonIdTaken(db, id));
-}
-
-export async function allocateTvPersonCanonicalSlug(
-  db: Database,
-  name: string,
-): Promise<string | null> {
-  return allocateCanonicalSlugFromTitle(name, async (slug) => {
-    const row = await db.query.tvPeople.findFirst({
-      where: eq(schema.tvPeople.slug, slug),
-      columns: { id: true },
-    });
-    return row != null;
-  });
 }

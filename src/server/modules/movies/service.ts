@@ -25,18 +25,16 @@ import { isPlaybackProgressLocator } from "../../../shared/progress-locator.js";
 import {
   allocateMovieCanonicalSlug,
   allocateMovieCollectionCanonicalSlug,
-  allocateMoviePersonCanonicalSlug,
   generateUniqueMovieCollectionId,
   generateUniqueMovieId,
-  generateUniqueMoviePersonId,
   getMovieBySlug,
   getMovieCollectionBySlug,
   pendingMovieCollectionIdentity,
   pendingMovieIdentity,
-  pendingMoviePersonIdentity,
-  promoteMoviePersonSlugIfPending,
   promoteMovieSlugIfPending,
 } from "./identity.js";
+import { PeopleService } from "../people/service.js";
+import { classifyCredit } from "../../../shared/people-roles.js";
 
 export class MoviesService {
   private jobs: JobService | undefined;
@@ -253,16 +251,17 @@ export class MoviesService {
 
     if (query.director) {
       const directorRows = await this.db
-        .select({ movieId: schema.movieCredits.movieId })
-        .from(schema.movieCredits)
+        .select({ movieId: schema.personCredits.targetId })
+        .from(schema.personCredits)
         .innerJoin(
-          schema.moviePeople,
-          eq(schema.movieCredits.personId, schema.moviePeople.id),
+          schema.people,
+          eq(schema.personCredits.peopleId, schema.people.id),
         )
         .where(
           and(
-            ilike(schema.moviePeople.name, `%${query.director}%`),
-            ilike(schema.movieCredits.role, "director"),
+            eq(schema.personCredits.targetType, "movie"),
+            ilike(schema.people.name, `%${query.director}%`),
+            ilike(schema.personCredits.role, "director"),
           ),
         );
       const ids = new Set(directorRows.map((r) => r.movieId));
@@ -594,54 +593,59 @@ export class MoviesService {
   async findOrCreatePersonByName(name: string): Promise<string> {
     const trimmed = name.trim();
     if (!trimmed) throw new Error("person_name_required");
-
-    const existing = await this.db
-      .select({ id: schema.moviePeople.id })
-      .from(schema.moviePeople)
-      .where(ilike(schema.moviePeople.name, trimmed))
-      .limit(1);
-    if (existing[0]) return existing[0].id;
-
-    const id = await generateUniqueMoviePersonId(this.db);
-    const canonicalSlug = await allocateMoviePersonCanonicalSlug(
-      this.db,
-      trimmed,
-    );
-    const identity = canonicalSlug
-      ? { id, slug: canonicalSlug, slugStatus: "canonical" as const }
-      : pendingMoviePersonIdentity(id);
-
-    await this.db.insert(schema.moviePeople).values({
-      id: identity.id,
-      slug: identity.slug,
-      slugStatus: identity.slugStatus,
-      name: trimmed,
-    });
-
-    await promoteMoviePersonSlugIfPending(this.db, id, trimmed);
-    return id;
+    return new PeopleService(this.db).findOrCreateByName(trimmed);
   }
 
   async setCredits(
     movieId: string,
-    credits: Array<{ name: string; role: string; character?: string }>,
+    credits: Array<{
+      name: string;
+      role: string;
+      character?: string;
+      department?: string;
+    }>,
   ) {
     await this.getMovie(movieId);
+    const peopleService = new PeopleService(this.db);
     await this.db
-      .delete(schema.movieCredits)
-      .where(eq(schema.movieCredits.movieId, movieId));
+      .delete(schema.personCredits)
+      .where(
+        and(
+          eq(schema.personCredits.targetType, "movie"),
+          eq(schema.personCredits.targetId, movieId),
+        ),
+      );
 
-    for (let i = 0; i < credits.length; i++) {
-      const credit = credits[i]!;
-      const personId = await this.findOrCreatePersonByName(credit.name);
-      await this.db.insert(schema.movieCredits).values({
-        id: generateId(),
-        movieId,
-        personId,
-        role: credit.role,
-        character: credit.character,
-        sortOrder: i,
-      });
+    if (credits.length > 0) {
+      const resolved = await peopleService.resolvePeopleBatch(
+        credits.map((c) => ({ name: c.name })),
+      );
+      await this.db
+        .insert(schema.personCredits)
+        .values(
+          credits.map((credit, i) => {
+            const classification = classifyCredit({
+              role: credit.role,
+              targetType: "movie",
+              department: credit.department,
+              sortOrder: i,
+            });
+            return {
+              id: generateId(),
+              peopleId: resolved.get(credit.name) as string,
+              targetType: "movie",
+              targetId: movieId,
+              role: credit.role,
+              roleCategory: classification.roleCategory,
+              creditGroup: classification.creditGroup,
+              department: credit.department ?? null,
+              isPrincipal: classification.isPrincipal,
+              character: credit.character ?? null,
+              sortOrder: i,
+            };
+          }),
+        )
+        .onConflictDoNothing();
     }
     await this.indexMovie(movieId);
   }
@@ -1147,13 +1151,18 @@ export class MoviesService {
     const genres = await this.getGenreNames(movieId);
     const directors = await this.getDirectorNames(movieId);
     const creditRows = await this.db
-      .select({ name: schema.moviePeople.name })
-      .from(schema.movieCredits)
+      .select({ name: schema.people.name })
+      .from(schema.personCredits)
       .innerJoin(
-        schema.moviePeople,
-        eq(schema.movieCredits.personId, schema.moviePeople.id),
+        schema.people,
+        eq(schema.personCredits.peopleId, schema.people.id),
       )
-      .where(eq(schema.movieCredits.movieId, movieId));
+      .where(
+        and(
+          eq(schema.personCredits.targetType, "movie"),
+          eq(schema.personCredits.targetId, movieId),
+        ),
+      );
     const creditNames = creditRows.map((r) => r.name);
 
     await this.search.upsert({
@@ -1273,21 +1282,26 @@ export class MoviesService {
   ): Promise<MovieCreditPublic[]> {
     const rows = await this.db
       .select({
-        id: schema.movieCredits.id,
-        personId: schema.movieCredits.personId,
-        personSlug: schema.moviePeople.slug,
-        name: schema.moviePeople.name,
-        role: schema.movieCredits.role,
-        character: schema.movieCredits.character,
-        sortOrder: schema.movieCredits.sortOrder,
+        id: schema.personCredits.id,
+        personId: schema.personCredits.peopleId,
+        personSlug: schema.people.slug,
+        name: schema.people.name,
+        role: schema.personCredits.role,
+        character: schema.personCredits.character,
+        sortOrder: schema.personCredits.sortOrder,
       })
-      .from(schema.movieCredits)
+      .from(schema.personCredits)
       .innerJoin(
-        schema.moviePeople,
-        eq(schema.movieCredits.personId, schema.moviePeople.id),
+        schema.people,
+        eq(schema.personCredits.peopleId, schema.people.id),
       )
-      .where(eq(schema.movieCredits.movieId, movieId))
-      .orderBy(asc(schema.movieCredits.sortOrder));
+      .where(
+        and(
+          eq(schema.personCredits.targetType, "movie"),
+          eq(schema.personCredits.targetId, movieId),
+        ),
+      )
+      .orderBy(asc(schema.personCredits.sortOrder));
 
     return rows.map((row) => ({
       id: row.id,
@@ -1329,19 +1343,20 @@ export class MoviesService {
 
   private async getDirectorNames(movieId: string) {
     const rows = await this.db
-      .select({ name: schema.moviePeople.name })
-      .from(schema.movieCredits)
+      .select({ name: schema.people.name })
+      .from(schema.personCredits)
       .innerJoin(
-        schema.moviePeople,
-        eq(schema.movieCredits.personId, schema.moviePeople.id),
+        schema.people,
+        eq(schema.personCredits.peopleId, schema.people.id),
       )
       .where(
         and(
-          eq(schema.movieCredits.movieId, movieId),
-          ilike(schema.movieCredits.role, "director"),
+          eq(schema.personCredits.targetType, "movie"),
+          eq(schema.personCredits.targetId, movieId),
+          ilike(schema.personCredits.role, "director"),
         ),
       )
-      .orderBy(asc(schema.movieCredits.sortOrder));
+      .orderBy(asc(schema.personCredits.sortOrder));
     return rows.map((r) => r.name);
   }
 

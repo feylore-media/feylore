@@ -161,6 +161,7 @@ import { ChannelStudioPage } from "./pages/channels/ChannelStudioPage";
 import { PeopleEntityPage } from "./pages/people/PeopleEntityPage";
 import { PeopleEditPage } from "./pages/people/PeopleEditPage";
 import { ContextualPeoplePage } from "./pages/people/ContextualPeoplePage";
+import { PeopleDirectoryPage } from "./pages/people/PeopleDirectoryPage";
 import {
   AdminLayout,
   AdminDashboardPage,
@@ -376,6 +377,15 @@ function Bootstrap() {
           <Route path="series/:ref" element={<ComicSeriesDetailPage />} />
           <Route path="story-arcs" element={<ComicsStoryArcsPage />} />
           <Route path="story-arcs/:ref" element={<ComicsStoryArcsPage />} />
+          <Route
+            path="creators"
+            element={
+              <ContextualPeoplePage
+                endpoint="/comics/creators/people"
+                title="Comics Creators"
+              />
+            }
+          />
           <Route path="new" element={<ComicCreatePage />} />
           <Route path=":ref/*" element={<ComicDetailPage />} />
         </Route>
@@ -490,6 +500,15 @@ function Bootstrap() {
           <Route path="discover" element={<PodcastDiscoverPage />} />
           <Route path="downloads" element={<PodcastDownloadsPage />} />
           <Route path="history" element={<PodcastHistoryPage />} />
+          <Route
+            path="hosts"
+            element={
+              <ContextualPeoplePage
+                endpoint="/podcasts/hosts/people"
+                title="Podcast Hosts"
+              />
+            }
+          />
           <Route path=":slug" element={<PodcastShowRoutePage />} />
           <Route path=":slug/:episodeSlug" element={<PodcastEpisodePage />} />
         </Route>
@@ -582,6 +601,15 @@ function Bootstrap() {
             element={<PlaybackHistoryPage key="tv" domain="tv" />}
           />
           <Route path="browse" element={<TvBrowsePage />} />
+          <Route
+            path="people"
+            element={
+              <ContextualPeoplePage
+                endpoint="/tv/people/list"
+                title="TV Cast & Crew"
+              />
+            }
+          />
           <Route path="live" element={<TvLivePage />} />
           <Route path="live/:channelId" element={<TvLiveChannelPage />} />
           <Route
@@ -740,30 +768,9 @@ function Bootstrap() {
         <Route path="search" element={<SearchPage />} />
         <Route path="downloads" element={<DownloadsPage />} />
         <Route path="stats" element={<StatsRedirect />} />
-        <Route
-          path="people"
-          element={
-            <RequireModuleEnabled moduleId="people">
-              <ContextualPeoplePage endpoint="/people" title="People" />
-            </RequireModuleEnabled>
-          }
-        />
-        <Route
-          path="people/:slug/edit"
-          element={
-            <RequireModuleEnabled moduleId="people">
-              <PeopleEditPage />
-            </RequireModuleEnabled>
-          }
-        />
-        <Route
-          path="people/:slug"
-          element={
-            <RequireModuleEnabled moduleId="people">
-              <PeopleEntityPage />
-            </RequireModuleEnabled>
-          }
-        />
+        <Route path="people" element={<PeopleDirectoryPage />} />
+        <Route path="people/:slug/edit" element={<PeopleEditPage />} />
+        <Route path="people/:slug" element={<PeopleEntityPage />} />
         <Route
           path="dev/playback"
           element={

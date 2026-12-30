@@ -547,7 +547,10 @@ export const libraryWatchRoots = pgTable(
   (t) => [
     index("library_watch_roots_owner_idx").on(t.ownerUserId),
     index("library_watch_roots_storage_idx").on(t.storageLocationId),
-    check("library_watch_roots_mode_check", sql`${t.mode} IN ('scan', 'watch')`),
+    check(
+      "library_watch_roots_mode_check",
+      sql`${t.mode} IN ('scan', 'watch')`,
+    ),
   ],
 );
 
@@ -2862,31 +2865,70 @@ export const comicSeries = pgTable(
     startYear: integer("start_year"),
     endYear: integer("end_year"),
     status: text("status").notNull().default("unknown"),
-    publicationTradition: text("publication_tradition").notNull().default("western"),
-    defaultReadingDirection: text("default_reading_direction").notNull().default("ltr"),
+    publicationTradition: text("publication_tradition")
+      .notNull()
+      .default("western"),
+    defaultReadingDirection: text("default_reading_direction")
+      .notNull()
+      .default("ltr"),
     expectedIssueCount: integer("expected_issue_count"),
-    coverFileId: uuid("cover_file_id").references(() => files.id, { onDelete: "set null" }),
+    coverFileId: uuid("cover_file_id").references(() => files.id, {
+      onDelete: "set null",
+    }),
     ageRating: text("age_rating"),
     language: text("language"),
     description: text("description"),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (t) => [
-    check("comic_series_status_check", sql`${t.status} IN ('ongoing', 'completed', 'hiatus', 'discontinued', 'unknown')`),
-    check("comic_series_tradition_check", sql`${t.publicationTradition} IN ('western', 'manga', 'european', 'indie', 'webcomic', 'graphic_novel')`),
-    check("comic_series_direction_check", sql`${t.defaultReadingDirection} IN ('ltr', 'rtl')`),
+    check(
+      "comic_series_status_check",
+      sql`${t.status} IN ('ongoing', 'completed', 'hiatus', 'discontinued', 'unknown')`,
+    ),
+    check(
+      "comic_series_tradition_check",
+      sql`${t.publicationTradition} IN ('western', 'manga', 'european', 'indie', 'webcomic', 'graphic_novel')`,
+    ),
+    check(
+      "comic_series_direction_check",
+      sql`${t.defaultReadingDirection} IN ('ltr', 'rtl')`,
+    ),
     index("comic_series_sort_title_idx").on(t.sortTitle, t.id),
   ],
 );
 
 type ComicCandidate = import("../../shared/comic-discovery.js").Candidate;
-export const comicSeriesIdentifiers=pgTable("comic_series_identifiers",{
- provider:text("provider").notNull(),identifier:text("identifier").notNull(),seriesId:uuid("series_id").notNull().references(()=>comicSeries.id,{onDelete:"cascade"})
-},t=>[primaryKey({columns:[t.provider,t.identifier]}),index("comic_series_identifiers_series_idx").on(t.seriesId)]);
-export const comicDiscoveryWishes=pgTable("comic_discovery_wishes",{
- userId:uuid("user_id").notNull().references(()=>users.id,{onDelete:"cascade"}),provider:text("provider").notNull(),identifier:text("identifier").notNull(),candidate:jsonb("candidate").$type<ComicCandidate>().notNull()
-},t=>[primaryKey({columns:[t.userId,t.provider,t.identifier]})]);
+export const comicSeriesIdentifiers = pgTable(
+  "comic_series_identifiers",
+  {
+    provider: text("provider").notNull(),
+    identifier: text("identifier").notNull(),
+    seriesId: uuid("series_id")
+      .notNull()
+      .references(() => comicSeries.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.provider, t.identifier] }),
+    index("comic_series_identifiers_series_idx").on(t.seriesId),
+  ],
+);
+export const comicDiscoveryWishes = pgTable(
+  "comic_discovery_wishes",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    identifier: text("identifier").notNull(),
+    candidate: jsonb("candidate").$type<ComicCandidate>().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.provider, t.identifier] })],
+);
 export const comics = pgTable(
   "comics",
   {
@@ -2895,7 +2937,9 @@ export const comics = pgTable(
     title: text("title").notNull(),
     sortTitle: text("sort_title").notNull(),
     description: text("description"),
-    seriesId: uuid("series_id").references(() => comicSeries.id, { onDelete: "set null" }),
+    seriesId: uuid("series_id").references(() => comicSeries.id, {
+      onDelete: "set null",
+    }),
     publicationKind: text("publication_kind").notNull().default("issue"),
     issueNumberText: text("issue_number_text"),
     issueSortKey: text("issue_sort_key"),
@@ -2904,57 +2948,125 @@ export const comics = pgTable(
     coverDate: date("cover_date"),
     releaseDate: date("release_date"),
     readingDirection: text("reading_direction").notNull().default("inherit"),
-    isCollectedEdition: boolean("is_collected_edition").notNull().default(false),
-    coverFileId: uuid("cover_file_id").references(() => files.id, { onDelete: "set null" }),
+    isCollectedEdition: boolean("is_collected_edition")
+      .notNull()
+      .default(false),
+    coverFileId: uuid("cover_file_id").references(() => files.id, {
+      onDelete: "set null",
+    }),
     publisher: text("publisher"),
     imprint: text("imprint"),
     ageRating: text("age_rating"),
     language: text("language"),
-    providerEvidence:jsonb("provider_evidence").$type<{sources:Record<string,ComicCandidate>;manual:string[];selected:Record<string,string>}>(),
-    comicInfoJson: jsonb("comic_info_json").$type<Record<string, unknown> | null>(),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    providerEvidence: jsonb("provider_evidence").$type<{
+      sources: Record<string, ComicCandidate>;
+      manual: string[];
+      selected: Record<string, string>;
+    }>(),
+    comicInfoJson: jsonb("comic_info_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (t) => [
     check("comics_id_format", sql`${t.id} ~ '^[a-z0-9]{6}$'`),
-    check("comics_publication_kind_check", sql`${t.publicationKind} IN ('issue', 'annual', 'special', 'one_shot', 'graphic_novel', 'trade_paperback', 'hardcover', 'omnibus', 'tankobon', 'volume', 'chapter')`),
-    check("comics_reading_direction_check", sql`${t.readingDirection} IN ('inherit', 'ltr', 'rtl')`),
+    check(
+      "comics_publication_kind_check",
+      sql`${t.publicationKind} IN ('issue', 'annual', 'special', 'one_shot', 'graphic_novel', 'trade_paperback', 'hardcover', 'omnibus', 'tankobon', 'volume', 'chapter')`,
+    ),
+    check(
+      "comics_reading_direction_check",
+      sql`${t.readingDirection} IN ('inherit', 'ltr', 'rtl')`,
+    ),
     index("comics_series_order_idx").on(t.seriesId, t.issueSortKey, t.id),
     index("comics_lower_title_id_idx").on(sql`lower(${t.title})`, t.id),
   ],
 );
 
-export const comicRepresentationDetails = pgTable("comic_representation_details", {
-  representationId: uuid("representation_id").primaryKey().references(() => representations.id, { onDelete: "cascade" }),
-  pageCount: integer("page_count"),
-  excludedPageIndices: jsonb("excluded_page_indices").$type<number[]>().notNull().default([]),
-  pageHintsJson: jsonb("page_hints_json")
-    .$type<Array<{ image?: number; imageSize?: number; imageWidth?: number; imageHeight?: number; type?: string; bookmark?: string }>>()
-    .notNull()
-    .default([]),
-  layout: jsonb("page_layout").$type<import("../../shared/comics.js").ComicLayout>(),
-  archive: jsonb("archive_state").$type<{
-    backups?:string[]; source?:string; converted?:string; operation?:string;
-    pending?:{token:string;location:string}; revision?:string;
-  }>(),
-  manualCoverPageIndex: integer("manual_cover_page_index"),
-  contentRevision: text("content_revision"),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [
-  check("comic_representation_page_count_check", sql`${t.pageCount} IS NULL OR ${t.pageCount} >= 0`),
-  check("comic_representation_cover_index_check", sql`${t.manualCoverPageIndex} IS NULL OR ${t.manualCoverPageIndex} >= 0`),
-]);
+export const comicRepresentationDetails = pgTable(
+  "comic_representation_details",
+  {
+    representationId: uuid("representation_id")
+      .primaryKey()
+      .references(() => representations.id, { onDelete: "cascade" }),
+    pageCount: integer("page_count"),
+    excludedPageIndices: jsonb("excluded_page_indices")
+      .$type<number[]>()
+      .notNull()
+      .default([]),
+    pageHintsJson: jsonb("page_hints_json")
+      .$type<
+        Array<{
+          image?: number;
+          imageSize?: number;
+          imageWidth?: number;
+          imageHeight?: number;
+          type?: string;
+          bookmark?: string;
+        }>
+      >()
+      .notNull()
+      .default([]),
+    layout:
+      jsonb("page_layout").$type<
+        import("../../shared/comics.js").ComicLayout
+      >(),
+    archive: jsonb("archive_state").$type<{
+      backups?: string[];
+      source?: string;
+      converted?: string;
+      operation?: string;
+      pending?: { token: string; location: string };
+      revision?: string;
+    }>(),
+    manualCoverPageIndex: integer("manual_cover_page_index"),
+    contentRevision: text("content_revision"),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      "comic_representation_page_count_check",
+      sql`${t.pageCount} IS NULL OR ${t.pageCount} >= 0`,
+    ),
+    check(
+      "comic_representation_cover_index_check",
+      sql`${t.manualCoverPageIndex} IS NULL OR ${t.manualCoverPageIndex} >= 0`,
+    ),
+  ],
+);
 
-export const comicExternalSources = pgTable("comic_external_sources", {
-  id: uuid("id").primaryKey(),
-  comicId: varchar("comic_id", { length: 6 }).notNull().references(() => comics.id, { onDelete: "cascade" }),
-  provider: text("provider").notNull(),
-  externalId: text("external_id"),
-  url: text("url").notNull(),
-  language: text("language"),
-  translationGroup: text("translation_group"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [uniqueIndex("comic_external_source_identity_unique").on(t.provider, t.externalId), index("comic_external_source_comic_idx").on(t.comicId)]);
+export const comicExternalSources = pgTable(
+  "comic_external_sources",
+  {
+    id: uuid("id").primaryKey(),
+    comicId: varchar("comic_id", { length: 6 })
+      .notNull()
+      .references(() => comics.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    externalId: text("external_id"),
+    url: text("url").notNull(),
+    language: text("language"),
+    translationGroup: text("translation_group"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("comic_external_source_identity_unique").on(
+      t.provider,
+      t.externalId,
+    ),
+    index("comic_external_source_comic_idx").on(t.comicId),
+  ],
+);
 
 export const comicCollectionEntries = pgTable(
   "comic_collection_entries",
@@ -2994,7 +3106,10 @@ export const comicCollectionEntries = pgTable(
     uniqueIndex("comic_collection_entry_resolved_unique")
       .on(t.collectionComicId, t.collectedComicId)
       .where(sql`${t.collectedComicId} IS NOT NULL`),
-    index("comic_collection_entries_order_idx").on(t.collectionComicId, t.sortOrder),
+    index("comic_collection_entries_order_idx").on(
+      t.collectionComicId,
+      t.sortOrder,
+    ),
     index("comic_collection_entries_member_idx").on(t.collectedComicId),
   ],
 );
@@ -3008,8 +3123,12 @@ export const comicStoryArcs = pgTable(
     description: text("description"),
     startDate: date("start_date"),
     endDate: date("end_date"),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (t) => [index("comic_story_arcs_sort_title_idx").on(t.title, t.id)],
 );
@@ -3017,8 +3136,12 @@ export const comicStoryArcs = pgTable(
 export const comicStoryArcMembers = pgTable(
   "comic_story_arc_members",
   {
-    storyArcId: uuid("story_arc_id").notNull().references(() => comicStoryArcs.id, { onDelete: "cascade" }),
-    comicId: varchar("comic_id", { length: 6 }).notNull().references(() => comics.id, { onDelete: "cascade" }),
+    storyArcId: uuid("story_arc_id")
+      .notNull()
+      .references(() => comicStoryArcs.id, { onDelete: "cascade" }),
+    comicId: varchar("comic_id", { length: 6 })
+      .notNull()
+      .references(() => comics.id, { onDelete: "cascade" }),
     sortOrder: integer("sort_order").notNull().default(0),
     notes: text("notes"),
   },
@@ -3033,15 +3156,31 @@ export const comicSeriesRelationships = pgTable(
   "comic_series_relationships",
   {
     id: uuid("id").primaryKey(),
-    sourceSeriesId: uuid("source_series_id").notNull().references(() => comicSeries.id, { onDelete: "cascade" }),
-    targetSeriesId: uuid("target_series_id").notNull().references(() => comicSeries.id, { onDelete: "cascade" }),
+    sourceSeriesId: uuid("source_series_id")
+      .notNull()
+      .references(() => comicSeries.id, { onDelete: "cascade" }),
+    targetSeriesId: uuid("target_series_id")
+      .notNull()
+      .references(() => comicSeries.id, { onDelete: "cascade" }),
     relationshipType: text("relationship_type").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (t) => [
-    check("comic_series_relationship_type_check", sql`${t.relationshipType} IN ('relaunch', 'sequel', 'spin_off', 'companion')`),
-    check("comic_series_relationship_self_check", sql`${t.sourceSeriesId} <> ${t.targetSeriesId}`),
-    uniqueIndex("comic_series_relationship_unique").on(t.sourceSeriesId, t.targetSeriesId, t.relationshipType),
+    check(
+      "comic_series_relationship_type_check",
+      sql`${t.relationshipType} IN ('relaunch', 'sequel', 'spin_off', 'companion')`,
+    ),
+    check(
+      "comic_series_relationship_self_check",
+      sql`${t.sourceSeriesId} <> ${t.targetSeriesId}`,
+    ),
+    uniqueIndex("comic_series_relationship_unique").on(
+      t.sourceSeriesId,
+      t.targetSeriesId,
+      t.relationshipType,
+    ),
     index("comic_series_relationship_target_idx").on(t.targetSeriesId),
   ],
 );
@@ -3049,12 +3188,20 @@ export const comicSeriesRelationships = pgTable(
 export const comicSeriesFollows = pgTable(
   "comic_series_follows",
   {
-    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-    seriesId: uuid("series_id").notNull().references(() => comicSeries.id, { onDelete: "cascade" }),
-    notificationsEnabled: boolean("notifications_enabled").notNull().default(true),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    seriesId: uuid("series_id")
+      .notNull()
+      .references(() => comicSeries.id, { onDelete: "cascade" }),
+    notificationsEnabled: boolean("notifications_enabled")
+      .notNull()
+      .default(true),
     languageFilter: text("language_filter"),
     translationGroupFilter: text("translation_group_filter"),
-    followedAt: timestamp("followed_at", { withTimezone: true }).notNull().defaultNow(),
+    followedAt: timestamp("followed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (t) => [
     primaryKey({ columns: [t.userId, t.seriesId] }),
@@ -3067,40 +3214,60 @@ export const comicMissingIssues = pgTable(
   "comic_missing_issues",
   {
     id: uuid("id").primaryKey(),
-    seriesId: uuid("series_id").notNull().references(() => comicSeries.id, { onDelete: "cascade" }),
+    seriesId: uuid("series_id")
+      .notNull()
+      .references(() => comicSeries.id, { onDelete: "cascade" }),
     issueNumberText: text("issue_number_text").notNull(),
     issueSortKey: text("issue_sort_key").notNull(),
     publicationKind: text("publication_kind").notNull().default("issue"),
     releaseDate: date("release_date"),
     source: text("source").notNull().default("manual"),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (t) => [
-    uniqueIndex("comic_missing_issue_series_number_unique").on(t.seriesId, t.issueSortKey),
-    index("comic_missing_issue_series_order_idx").on(t.seriesId, t.issueSortKey),
+    uniqueIndex("comic_missing_issue_series_number_unique").on(
+      t.seriesId,
+      t.issueSortKey,
+    ),
+    index("comic_missing_issue_series_order_idx").on(
+      t.seriesId,
+      t.issueSortKey,
+    ),
   ],
 );
 
 export const comicGenres = pgTable(
   "comic_genres",
   {
-    comicId: varchar("comic_id", { length: 6 }).notNull().references(() => comics.id, { onDelete: "cascade" }),
+    comicId: varchar("comic_id", { length: 6 })
+      .notNull()
+      .references(() => comics.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
   },
-  (t) => [primaryKey({ columns: [t.comicId, t.name] }), index("comic_genres_name_idx").on(t.name)],
+  (t) => [
+    primaryKey({ columns: [t.comicId, t.name] }),
+    index("comic_genres_name_idx").on(t.name),
+  ],
 );
 
 export const comicMetadataTags = pgTable(
   "comic_metadata_tags",
   {
-    comicId: varchar("comic_id", { length: 6 }).notNull().references(() => comics.id, { onDelete: "cascade" }),
+    comicId: varchar("comic_id", { length: 6 })
+      .notNull()
+      .references(() => comics.id, { onDelete: "cascade" }),
     tagType: text("tag_type").notNull(),
     name: text("name").notNull(),
     provenance: text("provenance").notNull().default("user"),
   },
   (t) => [
     primaryKey({ columns: [t.comicId, t.tagType, t.name] }),
-    check("comic_metadata_tags_type_check", sql`${t.tagType} IN ('character', 'team', 'location', 'tag')`),
+    check(
+      "comic_metadata_tags_type_check",
+      sql`${t.tagType} IN ('character', 'team', 'location', 'tag')`,
+    ),
     index("comic_metadata_tags_type_name_idx").on(t.tagType, t.name),
   ],
 );
@@ -3382,8 +3549,13 @@ export const publicationSources = pgTable(
   "podcast_feeds",
   {
     id: uuid("id").primaryKey(),
-    showId: varchar("show_id", { length: 6 }).references(() => podcastShows.id, { onDelete: "cascade" }),
-    comicSeriesId: uuid("comic_series_id").references(() => comicSeries.id, { onDelete: "cascade" }),
+    showId: varchar("show_id", { length: 6 }).references(
+      () => podcastShows.id,
+      { onDelete: "cascade" },
+    ),
+    comicSeriesId: uuid("comic_series_id").references(() => comicSeries.id, {
+      onDelete: "cascade",
+    }),
     publicationKind: text("publication_kind").$type<"issue" | "chapter">(),
     feedTitle: text("feed_title"),
     ownerUserId: uuid("owner_user_id").references(() => users.id, {
@@ -3412,7 +3584,10 @@ export const publicationSources = pgTable(
       .defaultNow(),
   },
   (t) => [
-    check("publication_source_binding",sql`(${t.showId} is not null and ${t.comicSeriesId} is null and ${t.publicationKind} is null) or (${t.showId} is null and ${t.comicSeriesId} is not null and ${t.publicationKind} is not null and ${t.publicationKind} in ('issue','chapter'))`),
+    check(
+      "publication_source_binding",
+      sql`(${t.showId} is not null and ${t.comicSeriesId} is null and ${t.publicationKind} is null) or (${t.showId} is null and ${t.comicSeriesId} is not null and ${t.publicationKind} is not null and ${t.publicationKind} in ('issue','chapter'))`,
+    ),
     index("podcast_feeds_show_idx").on(t.showId),
     uniqueIndex("podcast_feeds_public_url_unique")
       .on(t.feedUrl)
@@ -3428,23 +3603,51 @@ export const publicationSources = pgTable(
 
 export const podcastFeeds = publicationSources;
 
-export const publicationFollows = pgTable("publication_follows", {
-  feedId: uuid("feed_id").notNull().references(() => publicationSources.id, { onDelete: "cascade" }),
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  notifyReleases: boolean("notify_releases").notNull().default(false),
-}, t => [primaryKey({ columns: [t.feedId, t.userId] })]);
+export const publicationFollows = pgTable(
+  "publication_follows",
+  {
+    feedId: uuid("feed_id")
+      .notNull()
+      .references(() => publicationSources.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    notifyReleases: boolean("notify_releases").notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.feedId, t.userId] })],
+);
 
-export const publicationReleases = pgTable("publication_releases", {
-  chapterDetails:jsonb("chapter_details").$type<import("../../shared/comic-discovery.js").Chapter>(),
-  id: uuid("id").primaryKey(),
-  feedId: uuid("feed_id").notNull().references(() => publicationSources.id, { onDelete: "cascade" }),
-  releaseKey: text("release_key").notNull(),
-  title: text("title").notNull(),
-  destination: text("destination").notNull(),
-  publishedAt: timestamp("published_at", { withTimezone: true }),
-  discoveredAt: timestamp("discovered_at", { withTimezone: true }).notNull().defaultNow(),
-}, t => [uniqueIndex("publication_releases_feed_id_release_key_key").on(t.feedId,t.releaseKey),
-index("publication_history_idx").on(t.feedId,t.publishedAt.desc(),t.discoveredAt.desc())]);
+export const publicationReleases = pgTable(
+  "publication_releases",
+  {
+    chapterDetails:
+      jsonb("chapter_details").$type<
+        import("../../shared/comic-discovery.js").Chapter
+      >(),
+    id: uuid("id").primaryKey(),
+    feedId: uuid("feed_id")
+      .notNull()
+      .references(() => publicationSources.id, { onDelete: "cascade" }),
+    releaseKey: text("release_key").notNull(),
+    title: text("title").notNull(),
+    destination: text("destination").notNull(),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    discoveredAt: timestamp("discovered_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("publication_releases_feed_id_release_key_key").on(
+      t.feedId,
+      t.releaseKey,
+    ),
+    index("publication_history_idx").on(
+      t.feedId,
+      t.publishedAt.desc(),
+      t.discoveredAt.desc(),
+    ),
+  ],
+);
 
 export const podcastEpisodes = pgTable(
   "podcast_episodes",
@@ -4151,51 +4354,6 @@ export const movieGenres = pgTable(
   ],
 );
 
-export const moviePeople = pgTable(
-  "movie_people",
-  {
-    id: varchar("id", { length: 6 }).primaryKey(),
-    slug: text("slug").notNull().unique(),
-    slugStatus: text("slug_status").notNull(),
-    name: text("name").notNull(),
-    sortName: text("sort_name"),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-  (t) => [
-    check("movie_people_id_format", sql`${t.id} ~ '^[a-z0-9]{6}$'`),
-    check(
-      "movie_people_slug_status_check",
-      sql`${t.slugStatus} IN ('pending', 'canonical')`,
-    ),
-  ],
-);
-
-export const movieCredits = pgTable(
-  "movie_credits",
-  {
-    id: uuid("id").primaryKey(),
-    movieId: varchar("movie_id", { length: 6 })
-      .notNull()
-      .references(() => movies.id, { onDelete: "cascade" }),
-    personId: varchar("person_id", { length: 6 })
-      .notNull()
-      .references(() => moviePeople.id, { onDelete: "cascade" }),
-    role: text("role").notNull(),
-    character: text("character"),
-    sortOrder: bigint("sort_order", { mode: "number" }).notNull().default(0),
-  },
-  (t) => [
-    uniqueIndex("movie_credit_unique").on(t.movieId, t.personId, t.role),
-    index("movie_credits_movie_idx").on(t.movieId),
-    index("movie_credits_person_idx").on(t.personId),
-  ],
-);
-
 export const movieCollections = pgTable(
   "movie_collections",
   {
@@ -4371,51 +4529,6 @@ export const tvGenres = pgTable(
   (t) => [
     uniqueIndex("tv_genre_unique").on(t.showId, t.name),
     index("tv_genres_show_idx").on(t.showId),
-  ],
-);
-
-export const tvPeople = pgTable(
-  "tv_people",
-  {
-    id: varchar("id", { length: 6 }).primaryKey(),
-    slug: text("slug").notNull().unique(),
-    slugStatus: text("slug_status").notNull(),
-    name: text("name").notNull(),
-    sortName: text("sort_name"),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-  (t) => [
-    check("tv_people_id_format", sql`${t.id} ~ '^[a-z0-9]{6}$'`),
-    check(
-      "tv_people_slug_status_check",
-      sql`${t.slugStatus} IN ('pending', 'canonical')`,
-    ),
-  ],
-);
-
-export const tvCredits = pgTable(
-  "tv_credits",
-  {
-    id: uuid("id").primaryKey(),
-    showId: varchar("show_id", { length: 6 })
-      .notNull()
-      .references(() => tvShows.id, { onDelete: "cascade" }),
-    personId: varchar("person_id", { length: 6 })
-      .notNull()
-      .references(() => tvPeople.id, { onDelete: "cascade" }),
-    role: text("role").notNull(),
-    character: text("character"),
-    sortOrder: bigint("sort_order", { mode: "number" }).notNull().default(0),
-  },
-  (t) => [
-    uniqueIndex("tv_credit_unique").on(t.showId, t.personId, t.role),
-    index("tv_credits_show_idx").on(t.showId),
-    index("tv_credits_person_idx").on(t.personId),
   ],
 );
 
@@ -4843,11 +4956,7 @@ export const liveTvPrograms = pgTable(
     index("live_tv_programs_channel_idx").on(t.channelId),
     index("live_tv_programs_channel_starts_idx").on(t.channelId, t.startsAt),
     index("live_tv_programs_ends_idx").on(t.endsAt),
-    index("live_tv_programs_window_idx").on(
-      t.channelId,
-      t.startsAt,
-      t.endsAt,
-    ),
+    index("live_tv_programs_window_idx").on(t.channelId, t.startsAt, t.endsAt),
   ],
 );
 
@@ -5201,6 +5310,11 @@ export const userFavorites = pgTable(
       t.subjectType,
       t.subjectId,
     ),
+    index("user_favorites_user_type_created_idx").on(
+      t.userId,
+      t.subjectType,
+      t.createdAt,
+    ),
   ],
 );
 
@@ -5217,6 +5331,11 @@ export const userReleaseTracks = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     subjectType: text("subject_type").notNull(),
     subjectId: text("subject_id").notNull(),
+    mediaDomains: text("media_domains").array(),
+    roleCategories: text("role_categories").array(),
+    showInCalendar: boolean("show_in_calendar").notNull().default(true),
+    notifyReleases: boolean("notify_releases").notNull().default(true),
+    notifyEvents: boolean("notify_events").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -5228,6 +5347,11 @@ export const userReleaseTracks = pgTable(
       t.subjectId,
     ),
     index("user_release_tracks_subject_idx").on(t.subjectType, t.subjectId),
+    index("user_release_tracks_user_type_created_idx").on(
+      t.userId,
+      t.subjectType,
+      t.createdAt,
+    ),
     check(
       "user_release_tracks_subject_type_check",
       sql`${t.subjectType} IN ('person', 'book_series', 'audiobook_series')`,
@@ -5912,6 +6036,8 @@ export const people = pgTable(
     index("people_sort_name_idx").on(t.sortName),
     index("people_entity_type_idx").on(t.entityType),
     index("people_type_sort_idx").on(t.entityType, t.sortName),
+    index("people_created_at_idx").on(t.createdAt),
+    index("people_name_lower_idx").on(sql`lower(${t.name})`),
   ],
 );
 
@@ -5925,6 +6051,10 @@ export const personCredits = pgTable(
     targetType: text("target_type").notNull(),
     targetId: text("target_id").notNull(),
     role: text("role").notNull(),
+    roleCategory: text("role_category").notNull().default("contributor"),
+    creditGroup: text("credit_group"),
+    department: text("department"),
+    isPrincipal: boolean("is_principal").notNull().default(false),
     character: text("character"),
     sortOrder: bigint("sort_order", { mode: "number" }).notNull().default(0),
     creditProvenance:
@@ -5947,6 +6077,21 @@ export const personCredits = pgTable(
       t.targetType,
       t.targetId,
       t.sortOrder,
+    ),
+    index("person_credits_type_group_people_idx").on(
+      t.targetType,
+      t.creditGroup,
+      t.peopleId,
+    ),
+    index("person_credits_type_role_cat_people_idx").on(
+      t.targetType,
+      t.roleCategory,
+      t.peopleId,
+    ),
+    index("person_credits_people_type_principal_idx").on(
+      t.peopleId,
+      t.targetType,
+      t.isPrincipal,
     ),
   ],
 );
@@ -6019,6 +6164,232 @@ export const personRelationships = pgTable(
       t.peopleId,
       t.relatedPeopleId,
       t.relationshipType,
+    ),
+  ],
+);
+
+/**
+ * Deduplicated external upcoming/recent releases keyed by authoritative external
+ * identifiers (e.g. tmdb:movie:123, openlibrary:OL123W, musicbrainz:rg:...).
+ * Never creates empty library Works; reconciles to library items when acquired.
+ */
+export const externalReleases = pgTable(
+  "external_releases",
+  {
+    id: uuid("id").primaryKey(),
+    identityNamespace: text("identity_namespace").notNull(),
+    identityKey: text("identity_key").notNull(),
+    mediaDomain: text("media_domain").notNull(),
+    title: text("title").notNull(),
+    summary: text("summary"),
+    url: text("url"),
+    sourceKey: text("source_key").notNull(),
+    datePrecision: text("date_precision").notNull().default("unknown"),
+    releaseDate: text("release_date"),
+    releaseBucket: text("release_bucket"),
+    releaseWindowLabel: text("release_window_label"),
+    status: text("status").notNull().default("tentative"),
+    linkedWorkType: text("linked_work_type"),
+    linkedWorkId: text("linked_work_id"),
+    provenance: jsonb("provenance").$type<Record<string, unknown>>(),
+    verifiedAt: timestamp("verified_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("external_release_identity_unique").on(
+      t.identityNamespace,
+      t.identityKey,
+    ),
+    index("external_releases_domain_bucket_idx").on(
+      t.mediaDomain,
+      t.releaseBucket,
+    ),
+    index("external_releases_linked_work_idx").on(
+      t.linkedWorkType,
+      t.linkedWorkId,
+    ),
+  ],
+);
+
+export const externalReleaseCredits = pgTable(
+  "external_release_credits",
+  {
+    id: uuid("id").primaryKey(),
+    externalReleaseId: uuid("external_release_id")
+      .notNull()
+      .references(() => externalReleases.id, { onDelete: "cascade" }),
+    peopleId: varchar("people_id", { length: 6 })
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
+    role: text("role").notNull(),
+    roleCategory: text("role_category").notNull().default("contributor"),
+    creditGroup: text("credit_group"),
+    character: text("character"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("external_release_credit_unique").on(
+      t.externalReleaseId,
+      t.peopleId,
+      t.role,
+    ),
+    index("external_release_credits_people_idx").on(t.peopleId),
+    index("external_release_credits_release_idx").on(t.externalReleaseId),
+  ],
+);
+
+export const personActivitySources = pgTable(
+  "person_activity_sources",
+  {
+    id: uuid("id").primaryKey(),
+    peopleId: varchar("people_id", { length: 6 })
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
+    sourceKind: text("source_kind").notNull(),
+    label: text("label"),
+    url: text("url").notNull(),
+    feedUrl: text("feed_url"),
+    etag: text("etag"),
+    lastModified: text("last_modified"),
+    refreshIntervalMinutes: integer("refresh_interval_minutes")
+      .notNull()
+      .default(360),
+    lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+    lastSucceededAt: timestamp("last_succeeded_at", { withTimezone: true }),
+    nextEligibleAt: timestamp("next_eligible_at", { withTimezone: true }),
+    consecutiveFailures: integer("consecutive_failures").notNull().default(0),
+    lastError: text("last_error"),
+    enabled: boolean("enabled").notNull().default(true),
+    provenance: jsonb("provenance").$type<Record<string, unknown>>(),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("person_activity_sources_people_idx").on(t.peopleId),
+    uniqueIndex("person_activity_sources_url_unique").on(t.peopleId, t.url),
+  ],
+);
+
+export const personActivityItems = pgTable(
+  "person_activity_items",
+  {
+    id: uuid("id").primaryKey(),
+    peopleId: varchar("people_id", { length: 6 })
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
+    sourceId: uuid("source_id").references(() => personActivitySources.id, {
+      onDelete: "set null",
+    }),
+    activityType: text("activity_type").notNull(),
+    mediaDomain: text("media_domain"),
+    sourceKey: text("source_key").notNull(),
+    externalId: text("external_id"),
+    dedupeKey: text("dedupe_key").notNull(),
+    title: text("title").notNull(),
+    summary: text("summary"),
+    url: text("url"),
+    location: text("location"),
+    startsAt: timestamp("starts_at", { withTimezone: true }),
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    datePrecision: text("date_precision").notNull().default("unknown"),
+    releaseDate: text("release_date"),
+    releaseBucket: text("release_bucket"),
+    releaseWindowLabel: text("release_window_label"),
+    timezone: text("timezone"),
+    status: text("status").notNull().default("confirmed"),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    verifiedAt: timestamp("verified_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("person_activity_item_dedupe_unique").on(
+      t.peopleId,
+      t.sourceKey,
+      t.dedupeKey,
+    ),
+    index("person_activity_items_people_bucket_idx").on(
+      t.peopleId,
+      t.activityType,
+      t.releaseBucket,
+    ),
+    index("person_activity_items_people_pub_idx").on(t.peopleId, t.publishedAt),
+  ],
+);
+
+export const personEnrichmentState = pgTable(
+  "person_enrichment_state",
+  {
+    id: uuid("id").primaryKey(),
+    peopleId: varchar("people_id", { length: 6 })
+      .notNull()
+      .references(() => people.id, { onDelete: "cascade" }),
+    category: text("category").notNull(),
+    lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+    lastSucceededAt: timestamp("last_succeeded_at", { withTimezone: true }),
+    staleAfterAt: timestamp("stale_after_at", { withTimezone: true }),
+    lastManualRefreshAt: timestamp("last_manual_refresh_at", {
+      withTimezone: true,
+    }),
+    lastStatus: text("last_status").notNull().default("idle"),
+    lastError: text("last_error"),
+  },
+  (t) => [
+    uniqueIndex("person_enrichment_state_unique").on(t.peopleId, t.category),
+    index("person_enrichment_state_stale_idx").on(t.staleAfterAt),
+  ],
+);
+
+export const userPersonActivityState = pgTable(
+  "user_person_activity_state",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    activityItemId: uuid("activity_item_id")
+      .notNull()
+      .references(() => personActivityItems.id, { onDelete: "cascade" }),
+    addedToCalendar: boolean("added_to_calendar").notNull().default(false),
+    dismissed: boolean("dismissed").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("user_person_activity_state_unique").on(
+      t.userId,
+      t.activityItemId,
+    ),
+    index("user_person_activity_state_user_cal_idx").on(
+      t.userId,
+      t.addedToCalendar,
     ),
   ],
 );

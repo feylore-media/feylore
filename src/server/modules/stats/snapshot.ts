@@ -335,16 +335,22 @@ export class SnapshotResolver {
     const [creditRows, genres] = await Promise.all([
       this.db
         .select({
-          role: schema.movieCredits.role,
-          name: schema.moviePeople.name,
+          role: schema.personCredits.role,
+          name: schema.people.name,
+          peopleId: schema.personCredits.peopleId,
         })
-        .from(schema.movieCredits)
+        .from(schema.personCredits)
         .innerJoin(
-          schema.moviePeople,
-          eq(schema.movieCredits.personId, schema.moviePeople.id),
+          schema.people,
+          eq(schema.personCredits.peopleId, schema.people.id),
         )
-        .where(eq(schema.movieCredits.movieId, id as never))
-        .orderBy(schema.movieCredits.sortOrder),
+        .where(
+          and(
+            eq(schema.personCredits.targetType, "movie"),
+            eq(schema.personCredits.targetId, id as never),
+          ),
+        )
+        .orderBy(schema.personCredits.sortOrder),
       this.db
         .select({ name: schema.movieGenres.name })
         .from(schema.movieGenres)
@@ -358,7 +364,7 @@ export class SnapshotResolver {
       creators: creditRows.map((c) => ({
         role: c.role,
         name: c.name,
-        peopleId: null,
+        peopleId: c.peopleId,
       })),
       genres: genres.map((g) => ({ name: g.name, termId: null })),
       releaseYear: parseYear(row.releaseDate),
@@ -377,14 +383,23 @@ export class SnapshotResolver {
     if (!row) return null;
     const [creditRows, genres] = await Promise.all([
       this.db
-        .select({ role: schema.tvCredits.role, name: schema.tvPeople.name })
-        .from(schema.tvCredits)
+        .select({
+          role: schema.personCredits.role,
+          name: schema.people.name,
+          peopleId: schema.personCredits.peopleId,
+        })
+        .from(schema.personCredits)
         .innerJoin(
-          schema.tvPeople,
-          eq(schema.tvCredits.personId, schema.tvPeople.id),
+          schema.people,
+          eq(schema.personCredits.peopleId, schema.people.id),
         )
-        .where(eq(schema.tvCredits.showId, id as never))
-        .orderBy(schema.tvCredits.sortOrder),
+        .where(
+          and(
+            eq(schema.personCredits.targetType, "tvShow"),
+            eq(schema.personCredits.targetId, id as never),
+          ),
+        )
+        .orderBy(schema.personCredits.sortOrder),
       this.db
         .select({ name: schema.tvGenres.name })
         .from(schema.tvGenres)
