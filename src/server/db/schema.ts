@@ -2714,7 +2714,7 @@ export const physicalHoldings = pgTable(
     index("physical_holdings_manifestation_idx").on(t.manifestationId),
     check(
       "physical_holdings_work_type_check",
-      sql`${t.workType} IN ('book', 'comic', 'comic_series', 'movie', 'show', 'movie_collection', 'album', 'release_group')`,
+      sql`${t.workType} IN ('book', 'audiobook', 'comic', 'comic_series', 'movie', 'show', 'movie_collection', 'album', 'release_group')`,
     ),
   ],
 );

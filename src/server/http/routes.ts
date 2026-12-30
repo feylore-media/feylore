@@ -240,6 +240,7 @@ import { registerVideoRoutes } from "./video-routes.js";
 import { registerVideoDomainRoutes } from "./video-domain-routes.js";
 import { registerMusicDomainRoutes } from "./music-domain-routes.js";
 import { registerComicsRoutes } from "./comics-routes.js";
+import { registerAudiobookMaturityRoutes } from "./audiobook-m4b-routes.js";
 import { registerOpenSubsonicRoutes } from "./opensubsonic-routes.js";
 import { registerPodcastDomainRoutes } from "./podcast-domain-routes.js";
 import { registerOpdsRoutes } from "./opds-routes.js";
@@ -257,6 +258,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   registerVideoDomainRoutes(app, ctx);
   registerMusicDomainRoutes(app, ctx);
   registerComicsRoutes(app, ctx);
+  registerAudiobookMaturityRoutes(app, ctx);
   registerRelationshipSearchRoute(app, ctx);
   registerOpenSubsonicRoutes(app, ctx);
   registerPodcastDomainRoutes(app, ctx);

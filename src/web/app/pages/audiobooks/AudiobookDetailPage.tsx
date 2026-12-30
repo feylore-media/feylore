@@ -12,6 +12,8 @@ import { PERMISSIONS } from "@shared/permissions";
 import { usePermission } from "../../auth-context";
 import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
 import { RelatedMediaSection } from "../../../components/work-detail/RelatedMediaSection";
+import { PhysicalCopiesSection } from "../../../components/books/detail/PhysicalCopiesSection";
+import { AudiobookM4bPanel } from "../../../components/audiobooks/AudiobookM4bPanel";
 import { EmptyState, LoadingState } from "../../../components/states";
 import { Button, ButtonLink } from "../../../components/primitives";
 import {
@@ -254,6 +256,17 @@ export function AudiobookDetailPage() {
           setRating(next);
           updateUserState({ rating: next });
         }}
+      />
+      <AudiobookM4bPanel
+        audiobook={audiobook}
+        representationId={primaryRepresentationId}
+        onReload={reload}
+      />
+      <PhysicalCopiesSection
+        slug={audiobook.slug}
+        manifestations={audiobook.manifestations}
+        refreshVersion={0}
+        resourceBase="audiobooks"
       />
     </div>
   );

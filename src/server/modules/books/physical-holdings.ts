@@ -173,6 +173,92 @@ export class PhysicalHoldingService {
     });
   }
 
+  async getAudiobookHoldingForUser(userId: string, audiobookId: string) {
+    return this.db.query.physicalHoldings.findFirst({
+      where: and(
+        eq(schema.physicalHoldings.userId, userId),
+        eq(schema.physicalHoldings.workType, "audiobook"),
+        eq(schema.physicalHoldings.workId, audiobookId),
+      ),
+    });
+  }
+
+  async markAudiobookOwned(
+    userId: string,
+    audiobookId: string,
+    firstCopy: {
+      manifestationId?: string | null;
+      format?: string;
+      edition?: string;
+      location?: string;
+      condition?: string;
+      isSigned?: boolean;
+      signer?: string;
+      copyNumber?: number;
+      notes?: string;
+    } = {},
+  ) {
+    const ab = await this.db.query.audiobooks.findFirst({
+      where: eq(schema.audiobooks.id, audiobookId),
+    });
+    if (!ab) throw new NotFoundError("Audiobook not found");
+    if (firstCopy.manifestationId) {
+      await this.requireCopyEdition(
+        "audiobook",
+        audiobookId,
+        firstCopy.manifestationId,
+      );
+    }
+    const existing = await this.getAudiobookHoldingForUser(userId, audiobookId);
+    if (existing) {
+      return {
+        holding: {
+          id: existing.id,
+          workType: "audiobook" as const,
+          workId: existing.workId,
+          manifestationId: existing.manifestationId,
+          createdAt: existing.createdAt.toISOString(),
+          updatedAt: existing.updatedAt.toISOString(),
+        },
+        created: false,
+      };
+    }
+    const holdingId = generateId();
+    const [holding] = await this.db
+      .insert(schema.physicalHoldings)
+      .values({
+        id: holdingId,
+        userId,
+        workType: "audiobook",
+        workId: audiobookId,
+      })
+      .returning();
+    await this.db.insert(schema.physicalCopies).values({
+      id: generateId(),
+      holdingId,
+      manifestationId: firstCopy.manifestationId ?? null,
+      format: firstCopy.format ?? null,
+      edition: firstCopy.edition ?? null,
+      location: firstCopy.location ?? null,
+      condition: firstCopy.condition ?? null,
+      isSigned: firstCopy.isSigned ?? false,
+      signer: firstCopy.signer ?? null,
+      copyNumber: firstCopy.copyNumber ?? null,
+      notes: firstCopy.notes ?? null,
+    });
+    return {
+      holding: {
+        id: holding!.id,
+        workType: "audiobook" as const,
+        workId: holding!.workId,
+        manifestationId: holding!.manifestationId,
+        createdAt: holding!.createdAt.toISOString(),
+        updatedAt: holding!.updatedAt.toISOString(),
+      },
+      created: true,
+    };
+  }
+
   /** Manifestations of a book Work, ordered deterministically. */
   async manifestationsForBook(workId: string) {
     const expressions = await this.db

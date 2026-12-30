@@ -78,6 +78,12 @@ async function main() {
             await import("./modules/comics/archive-operations.js");
           return runComicArchiveJob(ctx, payload, signal);
         }
+        if (payload.targetFormat === "m4b" || payload.audiobookAction) {
+          const { runAudiobookM4bJob } =
+            await import("./modules/audiobooks/m4b-operations.js");
+          await runAudiobookM4bJob(ctx, payload, signal);
+          return;
+        }
         await ctx.conversion.convertRepresentation(
           String(payload.representationId),
           {

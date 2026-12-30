@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const mediaConvertRequestSchema = z.object({
   representationId: z.string().uuid(),
-  targetFormat: z.enum(["epub"]).default("epub"),
+  targetFormat: z.enum(["epub", "m4b"]).default("epub"),
   validateOutput: z.boolean().default(false),
 });
 export type MediaConvertRequest = z.infer<typeof mediaConvertRequestSchema>;

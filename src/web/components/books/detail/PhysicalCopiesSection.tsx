@@ -18,14 +18,16 @@ import {
 
 interface PhysicalCopiesSectionProps {
   slug: string;
-  manifestations: BookDetail["manifestations"];
+  manifestations: Array<{ id: string; label?: string | null }>;
   refreshVersion: number;
+  resourceBase?: "books" | "audiobooks";
 }
 
 export function PhysicalCopiesSection({
   slug,
   manifestations,
   refreshVersion,
+  resourceBase = "books",
 }: PhysicalCopiesSectionProps) {
   const { t } = useTranslation("books");
   const canManagePhysical = usePermission(PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
@@ -46,10 +48,10 @@ export function PhysicalCopiesSection({
       return { enabled: false, copies: [] as PhysicalCopyPublic[] };
     }
     const response = await api<{ data: PhysicalCopyPublic[] }>(
-      `/books/${slug}/physical-copies`,
+      `/${resourceBase}/${slug}/physical-copies`,
     );
     return { enabled: true, copies: response.data };
-  }, [slug]);
+  }, [resourceBase, slug]);
 
   useEffect(() => {
     let active = true;

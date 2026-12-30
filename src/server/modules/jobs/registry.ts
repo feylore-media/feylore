@@ -146,11 +146,15 @@ export function builtInTasks() {
     },
     [JOB_TYPES.MEDIA_CONVERT]: {
       representationId: id,
-      targetFormat: z.enum(["epub","cbz"]).default("epub"),
+      targetFormat: z.enum(["epub", "cbz", "m4b"]).default("epub"),
       comicId: workId.optional(),
-      archiveAction: z.enum(["convert","write","restore"]).optional(),
+      audiobookId: workId.optional(),
+      archiveAction: z.enum(["convert", "write", "restore"]).optional(),
+      audiobookAction: z.enum(["convert", "write", "restore"]).optional(),
       preview: z.string().regex(/^[a-f0-9]{64}$/).optional(),
       validateOutput: z.boolean().optional(),
+      snapshotId: z.string().max(128).optional(),
+      writeInput: z.record(z.string(), z.unknown()).optional(),
     },
     [JOB_TYPES.MEDIA_ALIGN]: {
       bookId: workId,
