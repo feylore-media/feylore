@@ -26,7 +26,13 @@ import {
 } from "../../components/ui/LibraryToolbar";
 import pageStyles from "./pages.module.css";
 
-export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
+export function ShelfDetailPage({
+  universe = false,
+  embedded = false,
+}: {
+  universe?: boolean;
+  embedded?: boolean;
+}) {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -225,66 +231,76 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
 
   return (
     <ShelfDropZone shelfId={id} className={pageStyles.page}>
-      <p>
-        <Link to={universe ? "/universes" : "/shelves"}>
-          {t(universe ? "shelves:backToUniverses" : "shelves:backToShelves")}
-        </Link>
-      </p>
-      <h1>
-        <ShelfArtworkView
-          shelf={detail.shelf}
-          className={shelfStyles.shelfDetailArtwork}
-        />
-        {detail.shelf.name}
-        <ShelfVisibilityIndicator
-          visibility={detail.shelf.visibility}
-          canEdit={detail.canEdit}
-          isOwner={detail.shelf.isOwner}
-        />
-        {detail.shelf.mirror && (
-          <Tag
-            role={detail.shelf.mirror.sourceAvailable ? "accent" : "warning"}
-            variant="soft"
-          >
-            {detail.shelf.mirror.sourceAvailable
-              ? t("shelves:liveMirrorBadge", { defaultValue: "Live mirror" })
-              : t("shelves:mirrorUnavailableBadge", {
-                  defaultValue: "Unavailable mirror",
-                })}
-          </Tag>
-        )}
-      </h1>
-      {detail.shelf.mirror && (
-        <p role="status" className={pageStyles.lead}>
-          {detail.shelf.mirror.sourceAvailable &&
-          detail.shelf.mirror.sourceShelfId ? (
-            <>
-              {t("shelves:mirroringSource", {
-                defaultValue: "Live read-only mirror of",
-              })}{" "}
-              <Link to={`/shelves/${detail.shelf.mirror.sourceShelfId}`}>
-                {detail.shelf.mirror.sourceName}
-              </Link>
-              .
-            </>
-          ) : (
-            t("shelves:mirrorSourceUnavailable", {
-              defaultValue:
-                "The source shelf is no longer available or your access was revoked.",
-            })
+      {!embedded && (
+        <>
+          <p>
+            <Link to={universe ? "/universes" : "/shelves"}>
+              {t(
+                universe ? "shelves:backToUniverses" : "shelves:backToShelves",
+              )}
+            </Link>
+          </p>
+          <h1>
+            <ShelfArtworkView
+              shelf={detail.shelf}
+              className={shelfStyles.shelfDetailArtwork}
+            />
+            {detail.shelf.name}
+            <ShelfVisibilityIndicator
+              visibility={detail.shelf.visibility}
+              canEdit={detail.canEdit}
+              isOwner={detail.shelf.isOwner}
+            />
+            {detail.shelf.mirror && (
+              <Tag
+                role={
+                  detail.shelf.mirror.sourceAvailable ? "accent" : "warning"
+                }
+                variant="soft"
+              >
+                {detail.shelf.mirror.sourceAvailable
+                  ? t("shelves:liveMirrorBadge", {
+                      defaultValue: "Live mirror",
+                    })
+                  : t("shelves:mirrorUnavailableBadge", {
+                      defaultValue: "Unavailable mirror",
+                    })}
+              </Tag>
+            )}
+          </h1>
+          {detail.shelf.mirror && (
+            <p role="status" className={pageStyles.lead}>
+              {detail.shelf.mirror.sourceAvailable &&
+              detail.shelf.mirror.sourceShelfId ? (
+                <>
+                  {t("shelves:mirroringSource", {
+                    defaultValue: "Live read-only mirror of",
+                  })}{" "}
+                  <Link to={`/shelves/${detail.shelf.mirror.sourceShelfId}`}>
+                    {detail.shelf.mirror.sourceName}
+                  </Link>
+                  .
+                </>
+              ) : (
+                t("shelves:mirrorSourceUnavailable", {
+                  defaultValue:
+                    "The source shelf is no longer available or your access was revoked.",
+                })
+              )}
+            </p>
           )}
-        </p>
+          {detail.shelf.description && (
+            <p className={pageStyles.lead}>{detail.shelf.description}</p>
+          )}
+          <p className={pageStyles.lead}>
+            {universe ? `${t("shelves:collection")} · ` : ""}
+            {t("shelves:itemCount", {
+              count: detail.page?.total ?? detail.items.length,
+            })}{" "}
+            · {t(`shelves:scopes.${detail.shelf.scope}`)}
+          </p>
+        </>
       )}
-      {detail.shelf.description && (
-        <p className={pageStyles.lead}>{detail.shelf.description}</p>
-      )}
-      <p className={pageStyles.lead}>
-        {universe ? `${t("shelves:collection")} · ` : ""}
-        {t("shelves:itemCount", {
-          count: detail.page?.total ?? detail.items.length,
-        })}{" "}
-        · {t(`shelves:scopes.${detail.shelf.scope}`)}
-      </p>
       <div className={pageStyles.shelfActions}>
         {canEditSource && (
           <Link to={`/shelves/${id}/edit`}>

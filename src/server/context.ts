@@ -43,6 +43,8 @@ import { PostgresSearchIndex } from "./modules/search/index.js";
 import { ShelfService } from "./modules/shelves/service.js";
 import { ClubService } from "./modules/clubs/service.js";
 import { OrderService } from "./modules/orders/service.js";
+import { ImageDiscoveryService } from "./modules/images/discovery.js";
+import { UniverseService } from "./modules/universes/service.js";
 import { ClubDiscussionService } from "./modules/clubs/discussion.js";
 import { ClubWorksService } from "./modules/clubs/works.js";
 import { ClubScheduleService } from "./modules/clubs/schedules.js";
@@ -171,6 +173,8 @@ export interface AppContext {
   search: PostgresSearchIndex;
   shelves: ShelfService;
   orders: OrderService;
+  imageDiscovery: ImageDiscoveryService;
+  universes: UniverseService;
   goals: GoalService;
   challenges: ChallengeService;
   achievements: AchievementService;
@@ -486,6 +490,15 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     search,
     libraryMembership,
   );
+  const imageDiscovery = new ImageDiscoveryService();
+  const universes = new UniverseService(
+    db,
+    shelves,
+    orders,
+    files,
+    systemSettings,
+    imageDiscovery,
+  );
   shelves.setOrderCloner(orders);
   challenges.setClubService(clubs);
   const clubDiscussion = new ClubDiscussionService(db, clubs, userState, tv);
@@ -761,6 +774,8 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     search,
     shelves,
     orders,
+    imageDiscovery,
+    universes,
     goals,
     challenges,
     achievements,

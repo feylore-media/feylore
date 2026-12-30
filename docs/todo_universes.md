@@ -1,8 +1,9 @@
 # Dedicated Universe implementation backlog
 
-**Updated:** 2026-12-15  
-**Status:** V1 dedicated presentation work remains outstanding; fictional
-Shared Timelines and dependent integrations are V2. See
+**Updated:** 2026-12-30  
+**Status:** V1 dedicated Universe maturity track completed and verified — see
+[UNIVERSES-MATURITY-TRACKER.md](./audit/UNIVERSES-MATURITY-TRACKER.md). Fictional
+Shared Timelines and dependent integrations remain deferred to V2. See
 [V1-SCOPE.md](./V1-SCOPE.md), [universes.md](./universes.md), and the shared
 [Shelf §4.5 backlog](./todo.md#45-shelves-relationships-and-discovery).
 
@@ -15,36 +16,47 @@ foundations remain in their owning specifications and TODOs.
 
 ## V1 dedicated Universe track
 
-- [ ] **Presentation profile and navigation:** configurable hero/appearance,
+- [x] **Presentation profile and navigation:** configurable hero/appearance,
   overview composition, contextual navigation and graceful behavior for small
-  and large Universes. Enable/disable presentation without moving membership
-  or losing attached supported data.
-- [ ] **Cross-domain metadata relationships:** add a domain-backed relationship
-  contract and franchise matching with provenance, ambiguity handling and
-  viewer-access filtering. Keep factual Work relationships separate from
-  curated Shelf membership.
-- [ ] **Shared image finder:** provider-agnostic discovery and explicit
-  selection using shared artwork authorization, storage, replacement and
-  cleanup. Do not fetch or disclose inaccessible descendant artwork.
-- [ ] **Static maps and lore resources:** associate approved map assets and
-  external wiki/lore links with a Universe; preserve safe URL policy and
-  authorization. Interactive maps and automated lore extraction are not part
-  of this V1 item.
-- [ ] **Orders presentation:** integrate existing revisioned portable Orders
-  into Universe navigation and context. Add metadata-generated orders only
-  after explicit review and preserve viewer-specific matching, stable entry
-  identity, revision checks and Club pinning. Orders remain independent of
-  Shelf membership.
-- [ ] **Collaborative curation:** recommendations, featured contributions and
-  playlists with explicit permissions and privacy boundaries. Reuse existing
-  contribution and playlist contracts.
-- [ ] **Versioned Universe YAML:** preview before create/merge/replace, preserve
-  unresolved references, avoid creating Works/files implicitly, and enforce
-  source and destination permissions. Portable Order YAML is a separate
-  existing contract.
-- [ ] **Fixtures and acceptance:** representative small and large Universes,
-  cross-domain and inaccessible media, unresolved references, empty states,
-  desktop/mobile, keyboard/touch, theme, privacy and performance acceptance.
+  and large Universes (`0022_universes_maturity.sql`, `UniversePages.tsx`,
+  `UniverseManagementPanel.tsx`). Enable/disable presentation without moving
+  membership or losing attached supported data.
+- [x] **Cross-domain metadata relationships:** viewer-access-filtered canonical
+  relationship projection (`GET /api/v1/universes/:id/relationships`) reusing
+  `creative_work_relationships` while keeping factual Work relationships
+  separate from curated Shelf membership and without title-only franchise
+  guessing.
+- [x] **Shared image finder:** provider-agnostic discovery (`ImageDiscoveryService`
+  with Wikimedia Commons provider, query suggestions, explicit user approval,
+  SSRF-safe `pinnedFetch` + magic-byte validation, and managed storage) in
+  `ImageDiscoveryModal.tsx`. Never fetches or discloses inaccessible artwork.
+- [x] **Static maps and lore resources:** curated `universe_maps` and
+  `universe_resources` with authorized asset streaming
+  (`GET /api/v1/universes/assets/:fileId`), safe HTTP/HTTPS URL policy,
+  spoiler gates, and responsive zoom/pan `MapViewerModal.tsx`. Interactive maps
+  and automated lore extraction remain V2.
+- [x] **Orders presentation:** integrated revisioned portable Orders into
+  Universe Overview & Orders tab (`ShelfOrdersPanel.tsx`), added canonical
+  publication/release metadata generation preview with explicit approval
+  (`POST /api/v1/orders/generate/preview`), batched multi-domain personal
+  completion & next-entry navigation (`GET /api/v1/orders/:id/progress`, no
+  automatic adaptation equivalence), tandem/segment metadata, and bounded
+  large-Order pagination.
+- [x] **Collaborative curation:** explicitly shared `universe_contributions`
+  (recommendations, suggested additions, quotes, shared notes, bookmarks, video
+  moments) with viewer-progress-aware spoiler hiding, editor featuring, and
+  featured local/external soundtrack playlists. Private annotations, bookmarks,
+  and progress remain strictly private.
+- [x] **Versioned Universe YAML:** strict `schema_version: 1, kind: universe`
+  export/preview/import (`create`/`merge`/`replace`) preserving unresolved
+  references, excluding private data/credentials/paths/permissions/files, and
+  requiring explicit approval before downloading remote asset URLs.
+- [x] **Fixtures and acceptance:** verified all 5 representative Universes
+  (**Marvel**, **Star Wars**, **The Riordanverse**, **Throne of Glass**,
+  **Critical Role**), cross-domain and inaccessible media, disabled modules,
+  permission revocation, `< 200 ms` p95 benchmarks, PostgreSQL integration
+  tests, unit tests, and authenticated desktop/tablet/mobile light/dark browser
+  acceptance. See [UNIVERSES-MATURITY-TRACKER.md](./audit/UNIVERSES-MATURITY-TRACKER.md).
 
 ## V2
 

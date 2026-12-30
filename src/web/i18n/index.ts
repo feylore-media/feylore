@@ -12,6 +12,7 @@ import enComics from "../locales/en/comics.json";
 import enAudiobooks from "../locales/en/audiobooks.json";
 import enDownloads from "../locales/en/downloads.json";
 import enShelves from "../locales/en/shelves.json";
+import enUniverses from "../locales/en/universes.json";
 import enMetadata from "../locales/en/metadata.json";
 import enIngest from "../locales/en/ingest.json";
 import enActivity from "../locales/en/activity.json";
@@ -59,6 +60,7 @@ void i18n
       "channels",
       "downloads",
       "shelves",
+      "universes",
       "clubs",
       "metadata",
       "ingest",
@@ -96,6 +98,7 @@ void i18n
         channels: enChannels,
         downloads: enDownloads,
         shelves: enShelves,
+        universes: enUniverses,
         clubs: enClubs,
         metadata: enMetadata,
         ingest: enIngest,
@@ -131,6 +134,7 @@ void i18n
         channels: enChannels,
         downloads: enDownloads,
         shelves: enShelves,
+        universes: enUniverses,
         clubs: enClubs,
         metadata: enMetadata,
         ingest: enIngest,

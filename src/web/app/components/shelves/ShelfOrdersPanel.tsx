@@ -1,17 +1,27 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import type {
   OrderAssociation,
   OrderDetail,
   OrderEntry,
   OrderEntryInput,
+  OrderGeneratedPreview,
+  OrderProgressSummary,
   OrderPublic,
   OrderResolutionPreview,
 } from "@shared/orders";
 import { WORK_SUBJECT_TYPES } from "@shared/subject";
 import { formatPlainTextOrder, parsePlainTextOrder } from "@shared/orders-text";
 import { api, apiText } from "../../api";
-import { Button, Input, Select, TextArea } from "../../../components/primitives";
+import {
+  Button,
+  Input,
+  Select,
+  TextArea,
+} from "../../../components/primitives";
+import { Tag } from "../../../components/ui";
+import { ProgressBar } from "../../../components/ui/ProgressBar";
 import styles from "./ShelfOrdersPanel.module.css";
 
 type OrderListItem = { order: OrderPublic; associations: OrderAssociation[] };
@@ -38,6 +48,7 @@ function toDraft(entry: OrderEntry): OrderEntryInput {
     optional: entry.optional,
     alternatives: entry.alternatives,
     group: entry.group,
+    segment: entry.segment,
   };
 }
 
@@ -84,40 +95,124 @@ function mergePlainTextEntries(
 }
 
 function OrderEntryState({ entry }: { entry: OrderEntry | undefined }) {
-  const { t } = useTranslation("shelves");
+  const { t } = useTranslation(["shelves", "universes"]);
   if (!entry) return null;
-  if (entry.resolution.state === "unavailable") return <p className={styles.entryState}>{t("orderComicUnavailable")}</p>;
-  if (entry.resolution.state !== "resolved") return <p className={styles.entryState}>{t("orderComicUnresolved")}</p>;
-  if (entry.resolution.subjectType !== "comic") return null;
-  const reading = entry.readingState;
-  const stateLabel = reading?.direct
-    ? "orderComicReadDirectly"
-    : reading?.derived
-      ? "orderComicReadThroughCollection"
-      : reading?.partial
-        ? "orderComicPartialCoverage"
-        : "orderComicUnread";
-  const availability = reading?.digital
-    ? null
-    : reading?.physical
-      ? "orderComicPhysicalOnly"
-      : reading?.external
-        ? "orderComicExternalOnly"
-        : "orderComicUnavailableDigitally";
-  return <p className={styles.entryState}>{t(stateLabel)}{availability ? ` · ${t(availability)}` : ""}</p>;
+  const badges: React.ReactNode[] = [];
+  if (entry.optional) {
+    badges.push(<Tag key="opt">{t("universes:order.optionalBadge")}</Tag>);
+  }
+  if (entry.group) {
+    badges.push(
+      <Tag key="grp">
+        {entry.group.mode === "parallel"
+          ? `${t("universes:order.parallelBadge")}: ${entry.group.name}`
+          : entry.group.name}
+      </Tag>,
+    );
+  }
+  if (entry.segment) {
+    badges.push(
+      <Tag key="seg">
+        {entry.segment.label}
+        {!entry.completion?.segmentAutoTracked
+          ? ` (${t("universes:order.segmentNotAutoTracked")})`
+          : ""}
+      </Tag>,
+    );
+  }
+  if (entry.resolution.state === "unavailable") {
+    badges.push(
+      <Tag key="unavail">{t("universes:order.unavailableBadge")}</Tag>,
+    );
+  } else if (entry.resolution.state !== "resolved") {
+    badges.push(<Tag key="unres">{t("shelves:orderComicUnresolved")}</Tag>);
+  } else if (entry.completion?.status === "completed") {
+    badges.push(
+      <Tag key="done" role="success">
+        {t("universes:order.completedBadge")}
+      </Tag>,
+    );
+  } else if (entry.completion?.status === "in_progress") {
+    badges.push(
+      <Tag key="prog" role="accent">
+        {t("universes:order.inProgressBadge")}
+        {entry.completion.progressPercent !== null
+          ? ` · ${entry.completion.progressPercent}%`
+          : ""}
+      </Tag>,
+    );
+  }
+
+  let comicNote: string | null = null;
+  if (
+    entry.resolution.state === "resolved" &&
+    entry.resolution.subjectType === "comic"
+  ) {
+    const reading = entry.readingState;
+    const stateLabel = reading?.direct
+      ? "shelves:orderComicReadDirectly"
+      : reading?.derived
+        ? "shelves:orderComicReadThroughCollection"
+        : reading?.partial
+          ? "shelves:orderComicPartialCoverage"
+          : "shelves:orderComicUnread";
+    const availability = reading?.digital
+      ? null
+      : reading?.physical
+        ? "shelves:orderComicPhysicalOnly"
+        : reading?.external
+          ? "shelves:orderComicExternalOnly"
+          : "shelves:orderComicUnavailableDigitally";
+    comicNote = `${t(stateLabel)}${availability ? ` · ${t(availability)}` : ""}`;
+  }
+
+  return (
+    <div
+      className={styles.entryState}
+      style={{
+        display: "flex",
+        flexWrap: "wrap",
+        gap: "0.4rem",
+        alignItems: "center",
+      }}
+    >
+      {badges}
+      {entry.completion?.href && <Link to={entry.completion.href}>Open</Link>}
+      {entry.alternatives.length > 0 && (
+        <small>
+          Alternatives: {entry.alternatives.map((a) => a.title).join(", ")}
+        </small>
+      )}
+      {comicNote && <small>{comicNote}</small>}
+    </div>
+  );
 }
 
 export function ShelfOrdersPanel({
   shelfId,
   canCreate,
+  initialOrderId,
 }: {
   shelfId: string;
   canCreate: boolean;
+  initialOrderId?: string;
 }) {
-  const { t } = useTranslation("shelves");
+  const { t } = useTranslation(["shelves", "universes"]);
   const [orders, setOrders] = useState<OrderListItem[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [detail, setDetail] = useState<OrderDetail | null>(null);
+  const [progressSummary, setProgressSummary] =
+    useState<OrderProgressSummary | null>(null);
+  const [pageOffset, setPageOffset] = useState(0);
+  const PAGE_LIMIT = 50;
+  const [generating, setGenerating] = useState(false);
+  const [genMode, setGenMode] = useState<"publication" | "release">(
+    "publication",
+  );
+  const [genPreview, setGenPreview] = useState<OrderGeneratedPreview | null>(
+    null,
+  );
+  const [genName, setGenName] = useState("");
   const [draft, setDraft] = useState<OrderEntryInput[]>([]);
   const [mode, setMode] = useState<EditorMode>("visual");
   const [textDraft, setTextDraft] = useState("");
@@ -157,14 +252,22 @@ export function ShelfOrdersPanel({
   }, [loadOrders]);
 
   const openOrder = useCallback(
-    async (orderId: string) => {
+    async (orderId: string, offset = 0) => {
       setSelectedId(orderId);
+      setPageOffset(offset);
       setDetail(null);
+      setProgressSummary(null);
       setError("");
       setNotice("");
       try {
-        const response = await api<{ data: OrderDetail }>(`/orders/${orderId}`);
+        const [response, progressRes] = await Promise.all([
+          api<{ data: OrderDetail }>(
+            `/orders/${orderId}?offset=${offset}&limit=${PAGE_LIMIT}`,
+          ),
+          api<{ data: OrderProgressSummary }>(`/orders/${orderId}/progress`),
+        ]);
         setDetail(response.data);
+        setProgressSummary(progressRes.data);
         setDraft(response.data.entries.map(toDraft));
         setTextDraft("");
         setTextDirty(false);
@@ -176,12 +279,115 @@ export function ShelfOrdersPanel({
         setMode("visual");
       } catch (caught) {
         setError(
-          caught instanceof Error ? caught.message : t("orderLoadError"),
+          caught instanceof Error
+            ? caught.message
+            : t("shelves:orderLoadError"),
         );
       }
     },
     [t],
   );
+
+  useEffect(() => {
+    if (
+      initialOrderId &&
+      !selectedId &&
+      orders.some((o) => o.order.id === initialOrderId)
+    ) {
+      void openOrder(initialOrderId);
+    }
+  }, [initialOrderId, selectedId, orders, openOrder]);
+
+  async function runGeneratePreview() {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await api<{ data: OrderGeneratedPreview }>(
+        "/orders/generate/preview",
+        {
+          method: "POST",
+          body: JSON.stringify({ shelfId, mode: genMode }),
+        },
+      );
+      setGenPreview(res.data);
+      setGenName(res.data.suggestedName);
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : t("shelves:orderLoadError"),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function approveGeneratedOrder() {
+    if (!genPreview || !genName.trim()) return;
+    setBusy(true);
+    setError("");
+    try {
+      const created = await api<{ data: { id: string } }>("/orders", {
+        method: "POST",
+        body: JSON.stringify({
+          name: genName.trim(),
+          type: genPreview.mode,
+          shelfId,
+          entries: genPreview.entries.map((entry) => ({
+            title: entry.title,
+            domain: entry.domain,
+            creator: entry.creator,
+            releaseYear: entry.releaseYear,
+            optional: false,
+            identifiers: [],
+            alternatives: [],
+          })),
+        }),
+      });
+      // Explicitly resolve generated entries to their exact source works
+      const createdDetail = await api<{ data: OrderDetail }>(
+        `/orders/${created.data.id}`,
+      );
+      let rev = createdDetail.data.revision.number;
+      for (
+        let i = 0;
+        i <
+        Math.min(
+          genPreview.entries.length,
+          createdDetail.data.entries.length,
+          50,
+        );
+        i++
+      ) {
+        const src = genPreview.entries[i]!;
+        const target = createdDetail.data.entries[i]!;
+        if (
+          (WORK_SUBJECT_TYPES as readonly string[]).includes(src.subjectType)
+        ) {
+          const res = await api<{ data: { revision: number } }>(
+            `/orders/${created.data.id}/entries/${encodeURIComponent(target.id)}/resolve`,
+            {
+              method: "POST",
+              body: JSON.stringify({
+                expectedRevision: rev,
+                subjectType: src.subjectType,
+                subjectId: src.subjectId,
+              }),
+            },
+          );
+          rev = res.data.revision;
+        }
+      }
+      setGenerating(false);
+      setGenPreview(null);
+      await loadOrders();
+      await openOrder(created.data.id);
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : t("shelves:orderSaveError"),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function createOrder() {
     if (!newName.trim()) return;
@@ -472,11 +678,117 @@ export function ShelfOrdersPanel({
           <p>{t("ordersDescription")}</p>
         </div>
         {canCreate && (
-          <Button type="button" onClick={() => setCreating((value) => !value)}>
-            {t("createOrder")}
-          </Button>
+          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+            <Button
+              type="button"
+              onClick={() => setCreating((value) => !value)}
+            >
+              {t("shelves:createOrder")}
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                setGenerating((value) => !value);
+                setGenPreview(null);
+              }}
+            >
+              {t("universes:order.generateFromMetadata")}
+            </Button>
+          </div>
         )}
       </div>
+
+      {generating && (
+        <div
+          className={styles.createForm}
+          style={{ flexDirection: "column", alignItems: "stretch" }}
+        >
+          <strong>{t("universes:order.generateTitle")}</strong>
+          <div
+            style={{
+              display: "flex",
+              gap: "0.5rem",
+              flexWrap: "wrap",
+              alignItems: "center",
+            }}
+          >
+            <Select
+              aria-label="Order generation mode"
+              value={genMode}
+              onChange={(e) => {
+                setGenMode(e.target.value as "publication" | "release");
+                setGenPreview(null);
+              }}
+            >
+              <option value="publication">
+                {t("universes:order.generatePublication")}
+              </option>
+              <option value="release">
+                {t("universes:order.generateRelease")}
+              </option>
+            </Select>
+            <Button
+              type="button"
+              disabled={busy}
+              onClick={() => void runGeneratePreview()}
+            >
+              {t("universes:order.generatePreview")}
+            </Button>
+          </div>
+          {genPreview && (
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "0.5rem",
+              }}
+            >
+              <Input
+                aria-label="Generated Order name"
+                value={genName}
+                onChange={(e) => setGenName(e.target.value)}
+              />
+              {genPreview.undatedCount > 0 && (
+                <p className={styles.muted}>
+                  {t("universes:order.undatedWarning", {
+                    count: genPreview.undatedCount,
+                  })}
+                </p>
+              )}
+              {genPreview.truncated && (
+                <p className={styles.muted}>
+                  {t("universes:order.truncatedWarning")}
+                </p>
+              )}
+              <ol>
+                {genPreview.entries.slice(0, 20).map((e, i) => (
+                  <li key={`${e.subjectType}:${e.subjectId}:${i}`}>
+                    {e.title} ({e.domain}
+                    {e.releaseDate ? ` · ${e.releaseDate}` : " · undated"})
+                  </li>
+                ))}
+              </ol>
+              {genPreview.entries.length > 20 && (
+                <p className={styles.muted}>
+                  …and {genPreview.entries.length - 20} more entries
+                </p>
+              )}
+              <div>
+                <Button
+                  type="button"
+                  variant="primary"
+                  disabled={
+                    busy || !genName.trim() || genPreview.entries.length === 0
+                  }
+                  onClick={() => void approveGeneratedOrder()}
+                >
+                  {t("universes:order.generateApprove")}
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {creating && (
         <form
@@ -540,11 +852,106 @@ export function ShelfOrdersPanel({
       {selectedId && detail && (
         <div className={styles.editor}>
           <div className={styles.editorHeader}>
-            <h3>{detail.revision.name}</h3>
+            <div>
+              <h3>{detail.revision.name}</h3>
+              {detail.revision.continuity && (
+                <Tag>{detail.revision.continuity}</Tag>
+              )}
+            </div>
             <span>
-              {t("orderRevision", { revision: detail.revision.number })}
+              {t("shelves:orderRevision", { revision: detail.revision.number })}
             </span>
           </div>
+          {progressSummary && (
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "0.4rem",
+                marginBottom: "0.75rem",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  flexWrap: "wrap",
+                  gap: "0.5rem",
+                }}
+              >
+                <span>
+                  {t("universes:order.progressSummary", {
+                    completed: progressSummary.completedRequiredEntries,
+                    required: progressSummary.requiredEntries,
+                    percent: progressSummary.percentComplete,
+                  })}
+                </span>
+                {progressSummary.nextEntry && (
+                  <span>
+                    {t("universes:order.nextUp", {
+                      title: progressSummary.nextEntry.title,
+                    })}{" "}
+                    {progressSummary.nextEntry.href && (
+                      <Link to={progressSummary.nextEntry.href}>
+                        {t("universes:order.continueNext")}
+                      </Link>
+                    )}
+                  </span>
+                )}
+              </div>
+              <ProgressBar
+                value={progressSummary.percentComplete}
+                label={detail.revision.name}
+              />
+            </div>
+          )}
+          {detail.page && detail.page.totalEntries > PAGE_LIMIT && (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "0.5rem",
+                marginBottom: "0.5rem",
+                flexWrap: "wrap",
+              }}
+            >
+              <span>
+                {t("universes:order.pageIndicator", {
+                  from: pageOffset + 1,
+                  to: Math.min(
+                    pageOffset + detail.entries.length,
+                    detail.page.totalEntries,
+                  ),
+                  total: detail.page.totalEntries,
+                })}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                disabled={pageOffset === 0 || busy}
+                onClick={() =>
+                  void openOrder(
+                    detail.order.id,
+                    Math.max(0, pageOffset - PAGE_LIMIT),
+                  )
+                }
+              >
+                {t("universes:order.previousPage")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={
+                  pageOffset + PAGE_LIMIT >= detail.page.totalEntries || busy
+                }
+                onClick={() =>
+                  void openOrder(detail.order.id, pageOffset + PAGE_LIMIT)
+                }
+              >
+                {t("universes:order.nextPage")}
+              </Button>
+            </div>
+          )}
           <nav
             className={styles.modes}
             role="tablist"
@@ -609,7 +1016,13 @@ export function ShelfOrdersPanel({
                   key={entry.id ?? `new-${index}`}
                 >
                   <legend>{t("orderEntry", { number: index + 1 })}</legend>
-                  <OrderEntryState entry={entry.id ? detail.entries.find((saved) => saved.id === entry.id) : undefined} />
+                  <OrderEntryState
+                    entry={
+                      entry.id
+                        ? detail.entries.find((saved) => saved.id === entry.id)
+                        : undefined
+                    }
+                  />
                   <label>
                     {t("orderEntryTitle")}
                     <Input

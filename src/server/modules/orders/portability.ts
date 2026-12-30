@@ -77,6 +77,7 @@ export function serializePortableOrder(detail: OrderDetail): string {
           source: alternative.source,
         })),
         group: entry.group,
+        segment: entry.segment,
       }),
     ),
   });
@@ -138,5 +139,6 @@ function portableDocumentToEntries(document: PortableOrderDocument) {
       source: alternative.source,
     })),
     group: entry.group,
+    segment: entry.segment,
   }));
 }

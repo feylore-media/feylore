@@ -61,6 +61,17 @@ export const orderEntryGroupSchema = z
   })
   .strict();
 
+export const orderEntrySegmentSchema = z
+  .object({
+    kind: z.enum(["chapters", "pages", "timestamp", "episodes"]),
+    label: z.string().trim().min(1).max(200),
+    start: z.string().trim().min(1).max(80).optional(),
+    end: z.string().trim().min(1).max(80).optional(),
+  })
+  .strict();
+
+export type OrderEntrySegment = z.infer<typeof orderEntrySegmentSchema>;
+
 export const orderEntrySchema = portableMediaReferenceSchema
   .extend({
     id: portableEntryIdSchema.optional(),
@@ -68,6 +79,7 @@ export const orderEntrySchema = portableMediaReferenceSchema
     optional: z.boolean().default(false),
     alternatives: z.array(portableMediaReferenceSchema).max(32).default([]),
     group: orderEntryGroupSchema.optional(),
+    segment: orderEntrySegmentSchema.optional(),
   })
   .strict();
 
@@ -109,6 +121,7 @@ export const portableOrderEntrySchema = z
     optional: z.boolean().default(false),
     alternatives: z.array(portableOrderReferenceSchema).max(32).default([]),
     group: orderEntryGroupSchema.optional(),
+    segment: orderEntrySegmentSchema.optional(),
   })
   .strict();
 
@@ -147,8 +160,17 @@ export type OrderEntryInput = z.input<typeof orderEntrySchema>;
 export type OrderEntryDraft = z.output<typeof orderEntrySchema>;
 export type PortableOrderDocument = z.infer<typeof portableOrderDocumentSchema>;
 export type PortableOrderEntry = z.infer<typeof portableOrderEntrySchema>;
+export interface OrderEntryCompletionState {
+  status: "completed" | "in_progress" | "unstarted" | "unavailable";
+  progressPercent: number | null;
+  source: "direct" | "collected_edition" | "alternative" | "none";
+  segmentAutoTracked: boolean;
+  href: string | null;
+}
+
 export type OrderEntry = z.output<typeof orderEntrySchema> & {
   readingState?: import("./comics.js").ComicListItem["readingState"];
+  completion?: OrderEntryCompletionState;
   id: string;
   position: number;
   resolution: {
@@ -157,6 +179,56 @@ export type OrderEntry = z.output<typeof orderEntrySchema> & {
     subjectId: string | null;
   };
 };
+
+export const generateOrderPreviewSchema = z
+  .object({
+    shelfId: z.string().uuid(),
+    mode: z.enum(["publication", "release"]).default("publication"),
+    limit: z.number().int().min(1).max(2000).default(500),
+  })
+  .strict();
+
+export interface OrderGeneratedEntryPreview {
+  title: string;
+  domain: (typeof WORK_SUBJECT_TYPES)[number];
+  creator?: string;
+  releaseYear?: number;
+  releaseDate: string | null;
+  subjectType: string;
+  subjectId: string;
+}
+
+export interface OrderGeneratedPreview {
+  mode: "publication" | "release";
+  shelfId: string;
+  shelfName: string;
+  suggestedName: string;
+  entries: OrderGeneratedEntryPreview[];
+  undatedCount: number;
+  truncated: boolean;
+}
+
+export interface OrderProgressSummary {
+  orderId: string;
+  revisionNumber: number;
+  totalEntries: number;
+  requiredEntries: number;
+  completedRequiredEntries: number;
+  inProgressEntries: number;
+  unresolvedEntries: number;
+  unavailableEntries: number;
+  percentComplete: number;
+  nextEntry: {
+    entryId: string;
+    position: number;
+    title: string;
+    subjectType: string | null;
+    subjectId: string | null;
+    href: string | null;
+    groupName: string | null;
+    segmentLabel: string | null;
+  } | null;
+}
 
 export const createOrderSchema = z
   .object({

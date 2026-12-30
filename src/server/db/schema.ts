@@ -1786,6 +1786,189 @@ export const shelfOrders = pgTable(
   ],
 );
 
+export const universeProfiles = pgTable(
+  "universe_profiles",
+  {
+    shelfId: uuid("shelf_id")
+      .primaryKey()
+      .references(() => shelves.id, { onDelete: "cascade" }),
+    portableId: text("portable_id"),
+    tagline: text("tagline"),
+    alternateNames: jsonb("alternate_names")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    heroFileId: uuid("hero_file_id").references(() => files.id, {
+      onDelete: "set null",
+    }),
+    heroSourceUrl: text("hero_source_url"),
+    heroAttribution: text("hero_attribution"),
+    emblemFileId: uuid("emblem_file_id").references(() => files.id, {
+      onDelete: "set null",
+    }),
+    emblemSourceUrl: text("emblem_source_url"),
+    emblemAttribution: text("emblem_attribution"),
+    accentColor: text("accent_color"),
+    defaultTab: text("default_tab").notNull().default("overview"),
+    defaultOrderId: uuid("default_order_id").references(() => mediaOrders.id, {
+      onDelete: "set null",
+    }),
+    navigationConfig: jsonb("navigation_config")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    overviewConfig: jsonb("overview_config")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    featuredItems: jsonb("featured_items")
+      .$type<Array<Record<string, unknown>>>()
+      .notNull()
+      .default([]),
+    featuredShelfIds: jsonb("featured_shelf_ids")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    featuredPlaylists: jsonb("featured_playlists")
+      .$type<Array<Record<string, unknown>>>()
+      .notNull()
+      .default([]),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("universe_profiles_portable_id_idx").on(t.portableId),
+    index("universe_profiles_hero_file_idx").on(t.heroFileId),
+    index("universe_profiles_emblem_file_idx").on(t.emblemFileId),
+    check(
+      "universe_profiles_accent_check",
+      sql`${t.accentColor} IS NULL OR ${t.accentColor} ~ '^#[0-9A-Fa-f]{6}$'`,
+    ),
+    check(
+      "universe_profiles_default_tab_check",
+      sql`${t.defaultTab} IN ('overview', 'collection', 'orders', 'world', 'community')`,
+    ),
+  ],
+);
+
+export const universeMaps = pgTable(
+  "universe_maps",
+  {
+    id: uuid("id").primaryKey(),
+    shelfId: uuid("shelf_id")
+      .notNull()
+      .references(() => shelves.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description"),
+    mapType: text("map_type").notNull().default("world"),
+    region: text("region"),
+    continuity: text("continuity"),
+    fileId: uuid("file_id").references(() => files.id, {
+      onDelete: "set null",
+    }),
+    sourceUrl: text("source_url"),
+    attribution: text("attribution"),
+    spoilerNote: text("spoiler_note"),
+    isFeatured: boolean("is_featured").notNull().default(false),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("universe_maps_shelf_sort_idx").on(t.shelfId, t.sortOrder, t.id),
+    index("universe_maps_file_idx").on(t.fileId),
+    check(
+      "universe_maps_type_check",
+      sql`${t.mapType} IN ('world', 'regional', 'city', 'star_chart', 'schematic', 'other')`,
+    ),
+  ],
+);
+
+export const universeResources = pgTable(
+  "universe_resources",
+  {
+    id: uuid("id").primaryKey(),
+    shelfId: uuid("shelf_id")
+      .notNull()
+      .references(() => shelves.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description"),
+    resourceType: text("resource_type").notNull().default("wiki"),
+    url: text("url").notNull(),
+    attribution: text("attribution"),
+    isFeatured: boolean("is_featured").notNull().default(false),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("universe_resources_shelf_sort_idx").on(t.shelfId, t.sortOrder, t.id),
+    check(
+      "universe_resources_type_check",
+      sql`${t.resourceType} IN ('official', 'wiki', 'lore', 'guide', 'companion', 'soundtrack', 'other')`,
+    ),
+  ],
+);
+
+export const universeContributions = pgTable(
+  "universe_contributions",
+  {
+    id: uuid("id").primaryKey(),
+    shelfId: uuid("shelf_id")
+      .notNull()
+      .references(() => shelves.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    title: text("title"),
+    body: text("body").notNull(),
+    subjectType: text("subject_type"),
+    subjectId: text("subject_id"),
+    externalTitle: text("external_title"),
+    externalUrl: text("external_url"),
+    locatorLabel: text("locator_label"),
+    spoilerSubjectType: text("spoiler_subject_type"),
+    spoilerSubjectId: text("spoiler_subject_id"),
+    spoilerWarning: text("spoiler_warning"),
+    isFeatured: boolean("is_featured").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("universe_contributions_shelf_idx").on(
+      t.shelfId,
+      t.isFeatured,
+      t.createdAt,
+      t.id,
+    ),
+    index("universe_contributions_user_idx").on(t.userId, t.createdAt),
+    check(
+      "universe_contributions_kind_check",
+      sql`${t.kind} IN ('recommendation', 'suggested_addition', 'quote', 'highlight', 'bookmark', 'video_moment')`,
+    ),
+  ],
+);
+
 export const clubOrders = pgTable(
   "club_orders",
   {

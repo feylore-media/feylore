@@ -422,7 +422,9 @@ export class ShelfMembershipService {
            local_membership.subject_id, local_membership.sort_order,
            local_membership.added_at, local_membership.source, paths.order_path, paths.path_rank,
            local_membership.shelf_id = ${rootId} AS is_direct,
-           cardinality(paths.shelf_path) > 1 AS is_inherited
+           cardinality(paths.shelf_path) > 1 AS is_inherited,
+           candidate.title, candidate.updated_at, candidate.creator,
+           candidate.release_date, candidate.status
          FROM local_refs local_membership
          JOIN paths ON local_membership.shelf_id = ANY(paths.shelf_path)
          JOIN candidate_values candidate
@@ -441,6 +443,11 @@ export class ShelfMembershipService {
            min(path_rank) AS path_rank,
            bool_or(is_direct) AS has_direct,
            bool_or(is_inherited) AS has_inherited,
+           min(title) AS title,
+           max(updated_at) AS updated_at,
+           min(creator) AS creator,
+           min(release_date) AS release_date,
+           min(status) AS status,
            array_remove(ARRAY[
              CASE WHEN bool_or(source = 'manual') THEN 'manual'::text END,
              CASE WHEN bool_or(source = 'rule') THEN 'rule'::text END,
@@ -449,14 +456,12 @@ export class ShelfMembershipService {
          FROM path_refs
          GROUP BY subject_type, subject_id
        ), member_values AS (
-         SELECT grouped.*, candidate.title, candidate.updated_at, candidate.creator,
-           candidate.release_date, candidate.status,
+         SELECT grouped.*,
            coalesce(grouped.direct_order,
              2147483648::bigint + grouped.path_rank * 1000000 +
              row_number() OVER (ORDER BY grouped.path_rank, grouped.subject_type, grouped.subject_id)
            ) AS sort_order
          FROM grouped_members grouped
-         JOIN candidate_values candidate USING(subject_type, subject_id)
        ), filtered_members AS (
          SELECT member.* FROM member_values member WHERE true ${sourceFilterSql} ${subjectFilterSql}
        ), page_items AS (

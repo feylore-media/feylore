@@ -19,6 +19,7 @@ docs/audit/*
 !docs/audit/AUDIOBOOKS-MATURITY-TRACKER.md
 !docs/audit/PEOPLE-MATURITY-TRACKER.md
 !docs/audit/SHELVES-MATURITY-TRACKER.md
+!docs/audit/UNIVERSES-MATURITY-TRACKER.md
 docs/reference/
 
 # Environment and secrets

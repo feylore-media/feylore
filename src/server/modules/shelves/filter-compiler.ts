@@ -283,10 +283,18 @@ export function buildCandidateValuesCtes(
 ): string {
   const allowed = options?.allowedSubjectTypes;
   const allowType = (type: string) => !allowed || allowed.has(type);
+  const manualCteSql = options?.restrictToManualShelfIdsParam
+    ? `manual_candidate_keys AS MATERIALIZED (
+    SELECT DISTINCT subject_type, subject_id
+    FROM shelf_items
+    WHERE shelf_id = ANY(${options.restrictToManualShelfIdsParam})
+  ), `
+    : "";
   const manualFilter = (typeExpression: string, idExpression: string) =>
     options?.restrictToManualShelfIdsParam
-      ? ` AND EXISTS (SELECT 1 FROM shelf_items si_fast WHERE si_fast.shelf_id = ANY(${options.restrictToManualShelfIdsParam}) AND si_fast.subject_type = ${typeExpression}::text AND si_fast.subject_id = ${idExpression}::text)`
+      ? ` AND EXISTS (SELECT 1 FROM manual_candidate_keys mk WHERE mk.subject_type = ${typeExpression}::text AND mk.subject_id = ${idExpression}::text)`
       : "";
+  const needsBaseMediaJoins = !requiredFields || requiredFields.size > 0;
   const required = (field: string) =>
     !requiredFields || requiredFields.has(field);
   const includeAuthors = required("creator");
@@ -337,8 +345,14 @@ export function buildCandidateValuesCtes(
   if (directMembershipTypes.length > 0) {
     const typeList = directMembershipTypes.map((t) => `'${t}'`).join(",");
     candidateBranches.push(
-      `SELECT target_type::text AS subject_type, target_id::text AS subject_id, added_at, 0 AS source_order
-       FROM library_memberships WHERE user_id = ${userParam} AND target_type IN (${typeList})${targetFilter("target_type", "target_id")}${manualFilter("target_type", "target_id")}`,
+      options?.restrictToManualShelfIdsParam
+        ? `SELECT lm.target_type::text AS subject_type, lm.target_id::text AS subject_id, lm.added_at, 0 AS source_order
+       FROM manual_candidate_keys mk
+       JOIN library_memberships lm
+         ON lm.user_id = ${userParam} AND lm.target_type = mk.subject_type AND lm.target_id = mk.subject_id
+       WHERE mk.subject_type IN (${typeList})${targetFilter("lm.target_type", "lm.target_id")}`
+        : `SELECT target_type::text AS subject_type, target_id::text AS subject_id, added_at, 0 AS source_order
+       FROM library_memberships WHERE user_id = ${userParam} AND target_type IN (${typeList})${targetFilter("target_type", "target_id")}`,
     );
   }
   const physicalTypes = [
@@ -352,8 +366,14 @@ export function buildCandidateValuesCtes(
   if (physicalTypes.length > 0) {
     const typeList = physicalTypes.map((t) => `'${t}'`).join(",");
     candidateBranches.push(
-      `SELECT work_type::text, work_id::text, created_at, 1
-       FROM physical_holdings WHERE user_id = ${userParam} AND work_type IN (${typeList})${targetFilter("work_type", "work_id")}${manualFilter("work_type", "work_id")}`,
+      options?.restrictToManualShelfIdsParam
+        ? `SELECT ph.work_type::text, ph.work_id::text, ph.created_at, 1
+       FROM manual_candidate_keys mk
+       JOIN physical_holdings ph
+         ON ph.user_id = ${userParam} AND ph.work_type = mk.subject_type AND ph.work_id = mk.subject_id
+       WHERE mk.subject_type IN (${typeList})${targetFilter("ph.work_type", "ph.work_id")}`
+        : `SELECT work_type::text, work_id::text, created_at, 1
+       FROM physical_holdings WHERE user_id = ${userParam} AND work_type IN (${typeList})${targetFilter("work_type", "work_id")}`,
     );
   }
   if (allowType("track")) {
@@ -408,7 +428,7 @@ export function buildCandidateValuesCtes(
   const candidateRefsSql = candidateBranches.length
     ? candidateBranches.join("\n    UNION ALL\n    ")
     : `SELECT NULL::text AS subject_type, NULL::text AS subject_id, NULL::timestamptz AS added_at, 0 AS source_order WHERE false`;
-  return `enabled_media_modules AS (
+  return `${manualCteSql}enabled_media_modules AS (
     SELECT coalesce(
       (SELECT value->'enabled' FROM system_settings WHERE key='modules.enabled'),
       '${JSON.stringify(DEFAULT_ENABLED_MODULES)}'::jsonb
@@ -517,7 +537,9 @@ export function buildCandidateValuesCtes(
       ${includePhysical ? "coalesce(physical.copies, '[]'::jsonb)" : "'[]'::jsonb"} AS physical_copies,
       ${includePhysical ? "coalesce(jsonb_array_length(physical.copies) > 0, false)" : "false"} AS physical_owned
     FROM candidates c
-    LEFT JOIN books b ON c.subject_type='book' AND b.id=c.subject_id
+    ${
+      needsBaseMediaJoins
+        ? `LEFT JOIN books b ON c.subject_type='book' AND b.id=c.subject_id
     LEFT JOIN comics comic ON c.subject_type='comic' AND comic.id=c.subject_id
     LEFT JOIN comic_series comic_series ON comic_series.id=comic.series_id
     LEFT JOIN audiobooks audiobook ON c.subject_type='audiobook' AND audiobook.id=c.subject_id
@@ -529,7 +551,9 @@ export function buildCandidateValuesCtes(
     LEFT JOIN tv_episodes tv_episode ON c.subject_type='tv_episode' AND tv_episode.id=c.subject_id
     LEFT JOIN podcast_shows podcast_show ON c.subject_type='podcast' AND podcast_show.id=c.subject_id
     LEFT JOIN podcast_episodes podcast_episode ON c.subject_type='podcast_episode' AND podcast_episode.id::text=c.subject_id
-    LEFT JOIN podcast_shows podcast_ep_show ON c.subject_type='podcast_episode' AND podcast_ep_show.id=podcast_episode.show_id
+    LEFT JOIN podcast_shows podcast_ep_show ON c.subject_type='podcast_episode' AND podcast_ep_show.id=podcast_episode.show_id`
+        : ""
+    }
     ${
       includeAuthors || includeMusicArtistIds
         ? `LEFT JOIN LATERAL (

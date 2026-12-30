@@ -95,6 +95,24 @@ export async function registerOrdersRoutes(
     return { data: await ctx.orders.listRevisions(user, id) };
   });
 
+  app.get("/api/v1/orders/:id/progress", async (request) => {
+    const user = requireAuth(request);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    const query = z
+      .object({ revision: z.coerce.number().int().min(1).optional() })
+      .parse(request.query);
+    return {
+      data: await ctx.orders.getProgressSummary(user, id, query.revision),
+    };
+  });
+
+  app.post("/api/v1/orders/generate/preview", async (request) => {
+    const user = requireAuth(request);
+    return {
+      data: await ctx.orders.generatePreviewFromShelf(user, request.body),
+    };
+  });
+
   app.get("/api/v1/orders/:id/export", async (request, reply) => {
     const user = requireAuth(request);
     const { id } = request.params as { id: string };

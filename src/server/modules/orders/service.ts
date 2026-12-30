@@ -13,6 +13,7 @@ import {
 } from "../../../shared/errors.js";
 import {
   createOrderSchema,
+  generateOrderPreviewSchema,
   orderEntrySchema,
   portableMediaReferenceSchema,
   resolveOrderEntrySchema,
@@ -20,10 +21,14 @@ import {
   type OrderDetail,
   type OrderEditor,
   type OrderEntry,
+  type OrderEntryCompletionState,
   type OrderEntryDraft,
   type OrderEntryResolutionPreview,
   type OrderEntryInput,
+  type OrderGeneratedEntryPreview,
+  type OrderGeneratedPreview,
   type OrderMatchCandidate,
+  type OrderProgressSummary,
   type OrderPublic,
   type OrderResolutionPreview,
   type OrderRevision,
@@ -61,6 +66,7 @@ function parseEntryDraft(entry: OrderEntryInput | OrderEntry): OrderEntryDraft {
     optional: entry.optional,
     alternatives: entry.alternatives,
     group: entry.group,
+    segment: entry.segment,
   });
 }
 
@@ -1189,8 +1195,240 @@ export class OrderService {
     const comicStates = await comicReadingStates(this.db, userId, [
       ...(accessibleByType.get("comic") ?? []),
     ]);
+
+    const bookIds = [...(accessibleByType.get("book") ?? [])];
+    const audiobookIds = [...(accessibleByType.get("audiobook") ?? [])];
+    const movieIds = [...(accessibleByType.get("movie") ?? [])];
+    const showIds = [...(accessibleByType.get("show") ?? [])];
+    const tvEpisodeIds = [...(accessibleByType.get("tv_episode") ?? [])];
+    const podcastIds = [...(accessibleByType.get("podcast") ?? [])];
+    const podcastEpisodeIds = [
+      ...(accessibleByType.get("podcast_episode") ?? []),
+    ];
+    const albumIds = [...(accessibleByType.get("album") ?? [])];
+    const comicIds = [...(accessibleByType.get("comic") ?? [])];
+
+    const progressWorkIds = [...bookIds, ...audiobookIds];
+    const userProgressTargets: Array<{ type: string; ids: string[] }> = [
+      { type: "audiobook", ids: audiobookIds },
+      { type: "movie", ids: movieIds },
+      { type: "show", ids: showIds },
+      { type: "tv_episode", ids: tvEpisodeIds },
+      { type: "podcast_episode", ids: podcastEpisodeIds },
+    ].filter((bucket) => bucket.ids.length > 0);
+
+    const [
+      readingProgRows,
+      workRecRows,
+      occurrenceRows,
+      userProgRows,
+      bookHrefRows,
+      comicHrefRows,
+      audiobookHrefRows,
+      movieHrefRows,
+      showHrefRows,
+      albumHrefRows,
+      podcastHrefRows,
+    ] = await Promise.all([
+      progressWorkIds.length
+        ? this.db
+            .select({
+              workType: schema.readingProgress.workType,
+              workId: schema.readingProgress.workId,
+              completedAt: schema.readingProgress.completedAt,
+              locatorJson: schema.readingProgress.locatorJson,
+            })
+            .from(schema.readingProgress)
+            .where(
+              and(
+                eq(schema.readingProgress.userId, userId),
+                inArray(schema.readingProgress.workId, progressWorkIds),
+              ),
+            )
+        : Promise.resolve([]),
+      bookIds.length
+        ? this.db
+            .select({
+              workId: schema.workReadingRecords.workId,
+              status: schema.workReadingRecords.status,
+            })
+            .from(schema.workReadingRecords)
+            .where(
+              and(
+                eq(schema.workReadingRecords.userId, userId),
+                eq(schema.workReadingRecords.workType, "book"),
+                inArray(schema.workReadingRecords.workId, bookIds),
+              ),
+            )
+        : Promise.resolve([]),
+      bookIds.length
+        ? this.db
+            .select({
+              workId: schema.readingOccurrences.workId,
+              status: schema.readingOccurrences.status,
+            })
+            .from(schema.readingOccurrences)
+            .where(
+              and(
+                eq(schema.readingOccurrences.userId, userId),
+                eq(schema.readingOccurrences.workType, "book"),
+                eq(schema.readingOccurrences.status, "finished"),
+                inArray(schema.readingOccurrences.workId, bookIds),
+              ),
+            )
+        : Promise.resolve([]),
+      userProgressTargets.length
+        ? this.db
+            .select({
+              subjectType: schema.userProgress.subjectType,
+              subjectId: schema.userProgress.subjectId,
+              locatorJson: schema.userProgress.locatorJson,
+            })
+            .from(schema.userProgress)
+            .where(
+              and(
+                eq(schema.userProgress.userId, userId),
+                inArray(
+                  schema.userProgress.subjectId,
+                  userProgressTargets.flatMap((b) => b.ids),
+                ),
+              ),
+            )
+        : Promise.resolve([]),
+      bookIds.length
+        ? this.db
+            .select({ id: schema.books.id, slug: schema.books.slug })
+            .from(schema.books)
+            .where(inArray(schema.books.id, bookIds))
+        : Promise.resolve([]),
+      comicIds.length
+        ? this.db
+            .select({ id: schema.comics.id, slug: schema.comics.slug })
+            .from(schema.comics)
+            .where(inArray(schema.comics.id, comicIds))
+        : Promise.resolve([]),
+      audiobookIds.length
+        ? this.db
+            .select({ id: schema.audiobooks.id, slug: schema.audiobooks.slug })
+            .from(schema.audiobooks)
+            .where(inArray(schema.audiobooks.id, audiobookIds))
+        : Promise.resolve([]),
+      movieIds.length
+        ? this.db
+            .select({ id: schema.movies.id, slug: schema.movies.slug })
+            .from(schema.movies)
+            .where(inArray(schema.movies.id, movieIds))
+        : Promise.resolve([]),
+      showIds.length
+        ? this.db
+            .select({ id: schema.tvShows.id, slug: schema.tvShows.slug })
+            .from(schema.tvShows)
+            .where(inArray(schema.tvShows.id, showIds))
+        : Promise.resolve([]),
+      albumIds.length
+        ? this.db
+            .select({
+              id: schema.albums.id,
+              slug: schema.albums.slug,
+            })
+            .from(schema.albums)
+            .where(inArray(schema.albums.id, albumIds))
+        : Promise.resolve([]),
+      podcastIds.length
+        ? this.db
+            .select({
+              id: schema.podcastShows.id,
+              slug: schema.podcastShows.slug,
+            })
+            .from(schema.podcastShows)
+            .where(inArray(schema.podcastShows.id, podcastIds))
+        : Promise.resolve([]),
+    ]);
+
+    const hrefMap = new Map<string, string>();
+    for (const r of bookHrefRows)
+      hrefMap.set(`book:${r.id}`, `/books/${r.slug}`);
+    for (const r of comicHrefRows)
+      hrefMap.set(`comic:${r.id}`, `/comics/${r.slug}`);
+    for (const r of audiobookHrefRows)
+      hrefMap.set(`audiobook:${r.id}`, `/audiobooks/${r.slug}`);
+    for (const r of movieHrefRows)
+      hrefMap.set(`movie:${r.id}`, `/movies/${r.slug}`);
+    for (const r of showHrefRows) hrefMap.set(`show:${r.id}`, `/tv/${r.slug}`);
+    for (const r of albumHrefRows)
+      hrefMap.set(`album:${r.id}`, `/music/albums/${r.slug}`);
+    for (const r of podcastHrefRows)
+      hrefMap.set(`podcast:${r.id}`, `/podcasts/${r.slug}`);
+
+    const finishedBooks = new Set<string>();
+    for (const r of workRecRows) {
+      if (r.status === "finished") finishedBooks.add(r.workId);
+    }
+    for (const r of occurrenceRows) {
+      finishedBooks.add(r.workId);
+    }
+
+    const extractPercent = (
+      locator: Record<string, unknown> | null | undefined,
+    ): { completed: boolean; percent: number | null } => {
+      if (!locator) return { completed: false, percent: null };
+      if (locator.completed === true || locator.finished === true) {
+        return { completed: true, percent: 100 };
+      }
+      const rawPercent =
+        typeof locator.progression === "number"
+          ? locator.progression <= 1
+            ? locator.progression * 100
+            : locator.progression
+          : typeof locator.percent === "number"
+            ? locator.percent
+            : typeof locator.progressPercent === "number"
+              ? locator.progressPercent
+              : typeof locator.positionSeconds === "number" &&
+                  typeof locator.durationSeconds === "number" &&
+                  locator.durationSeconds > 0
+                ? (locator.positionSeconds / locator.durationSeconds) * 100
+                : null;
+      if (rawPercent === null || Number.isNaN(rawPercent)) {
+        return { completed: false, percent: null };
+      }
+      const clamped = Math.max(0, Math.min(100, Math.round(rawPercent)));
+      return { completed: clamped >= 95, percent: clamped };
+    };
+
+    const readingByKey = new Map<
+      string,
+      { completed: boolean; percent: number | null }
+    >();
+    for (const row of readingProgRows) {
+      const key = `${row.workType}:${row.workId}`;
+      const extracted = extractPercent(row.locatorJson);
+      const completed = Boolean(row.completedAt) || extracted.completed;
+      const existing = readingByKey.get(key);
+      if (
+        !existing ||
+        (completed && !existing.completed) ||
+        (extracted.percent ?? 0) > (existing.percent ?? 0)
+      ) {
+        readingByKey.set(key, {
+          completed,
+          percent: completed ? 100 : extracted.percent,
+        });
+      }
+    }
+
+    const userProgByKey = new Map<
+      string,
+      { completed: boolean; percent: number | null }
+    >();
+    for (const row of userProgRows) {
+      const key = `${row.subjectType}:${row.subjectId}`;
+      userProgByKey.set(key, extractPercent(row.locatorJson));
+    }
+
     return entries.map((entry) => {
       const { state, subjectType, subjectId } = entry.resolution;
+      const hasSegment = Boolean(entry.segment);
       if (
         state === "resolved" &&
         subjectType &&
@@ -1204,12 +1442,387 @@ export class OrderService {
             subjectType: null,
             subjectId: null,
           },
+          completion: {
+            status: "unavailable",
+            progressPercent: null,
+            source: "none",
+            segmentAutoTracked: false,
+            href: null,
+          },
         };
       }
-      return subjectType === "comic" && subjectId
-        ? { ...entry, readingState: comicStates.get(subjectId) }
-        : entry;
+
+      if (state !== "resolved" || !subjectType || !subjectId) {
+        return {
+          ...entry,
+          completion: {
+            status: state === "unavailable" ? "unavailable" : "unstarted",
+            progressPercent: null,
+            source: "none",
+            segmentAutoTracked: false,
+            href: null,
+          },
+        };
+      }
+
+      const key = `${subjectType}:${subjectId}`;
+      const href = hrefMap.get(key) ?? null;
+      let completion: OrderEntryCompletionState = {
+        status: "unstarted",
+        progressPercent: null,
+        source: "none",
+        segmentAutoTracked: !hasSegment,
+        href,
+      };
+
+      if (subjectType === "comic") {
+        const reading = comicStates.get(subjectId);
+        if (reading?.direct) {
+          completion = {
+            status: "completed",
+            progressPercent: 100,
+            source: "direct",
+            segmentAutoTracked: !hasSegment,
+            href,
+          };
+        } else if (reading?.derived) {
+          completion = {
+            status: "completed",
+            progressPercent: 100,
+            source: "collected_edition",
+            segmentAutoTracked: !hasSegment,
+            href,
+          };
+        } else if (reading?.partial) {
+          completion = {
+            status: "in_progress",
+            progressPercent: 50,
+            source: "collected_edition",
+            segmentAutoTracked: !hasSegment,
+            href,
+          };
+        }
+        return { ...entry, readingState: reading, completion };
+      }
+
+      if (subjectType === "book") {
+        const rp = readingByKey.get(key);
+        if (finishedBooks.has(subjectId) || rp?.completed) {
+          completion = {
+            status: "completed",
+            progressPercent: 100,
+            source: "direct",
+            segmentAutoTracked: !hasSegment,
+            href,
+          };
+        } else if (rp?.percent && rp.percent > 0) {
+          completion = {
+            status: "in_progress",
+            progressPercent: rp.percent,
+            source: "direct",
+            segmentAutoTracked: !hasSegment,
+            href,
+          };
+        }
+      } else {
+        const prog = readingByKey.get(key) ?? userProgByKey.get(key);
+        if (prog?.completed) {
+          completion = {
+            status: "completed",
+            progressPercent: 100,
+            source: "direct",
+            segmentAutoTracked: !hasSegment,
+            href,
+          };
+        } else if (prog?.percent && prog.percent > 0) {
+          completion = {
+            status: "in_progress",
+            progressPercent: prog.percent,
+            source: "direct",
+            segmentAutoTracked: !hasSegment,
+            href,
+          };
+        }
+      }
+
+      return { ...entry, completion };
     });
+  }
+
+  async getProgressSummary(
+    user: AuthUser,
+    orderId: string,
+    revisionNumber?: number,
+  ): Promise<OrderProgressSummary> {
+    const order = await this.requireView(user, orderId);
+    const revNum = revisionNumber ?? order.currentRevisionNumber;
+    const revision = await this.getRevision(order.id, revNum);
+    if (!revision) throw new NotFoundError("Order revision not found");
+    const storedEntries = await this.getStoredRevisionEntries(revision.id);
+    const entries = await this.forViewer(user.id, storedEntries);
+
+    let requiredEntries = 0;
+    let completedRequiredEntries = 0;
+    let inProgressEntries = 0;
+    let unresolvedEntries = 0;
+    let unavailableEntries = 0;
+    let nextEntry: OrderProgressSummary["nextEntry"] = null;
+
+    for (const entry of entries) {
+      if (
+        entry.resolution.state === "unresolved" ||
+        entry.resolution.state === "ambiguous"
+      ) {
+        unresolvedEntries++;
+      } else if (entry.resolution.state === "unavailable") {
+        unavailableEntries++;
+      }
+      const status = entry.completion?.status ?? "unstarted";
+      if (status === "in_progress") inProgressEntries++;
+      if (!entry.optional) {
+        requiredEntries++;
+        if (status === "completed") {
+          completedRequiredEntries++;
+        } else if (
+          !nextEntry &&
+          entry.resolution.state === "resolved" &&
+          status !== "unavailable"
+        ) {
+          nextEntry = {
+            entryId: entry.id,
+            position: entry.position,
+            title: entry.title,
+            subjectType: entry.resolution.subjectType,
+            subjectId: entry.resolution.subjectId,
+            href: entry.completion?.href ?? null,
+            groupName: entry.group?.name ?? null,
+            segmentLabel: entry.segment?.label ?? null,
+          };
+        }
+      }
+    }
+
+    const percentComplete =
+      requiredEntries > 0
+        ? Math.round((completedRequiredEntries / requiredEntries) * 100)
+        : 0;
+
+    return {
+      orderId: order.id,
+      revisionNumber: revision.revisionNumber,
+      totalEntries: entries.length,
+      requiredEntries,
+      completedRequiredEntries,
+      inProgressEntries,
+      unresolvedEntries,
+      unavailableEntries,
+      percentComplete,
+      nextEntry,
+    };
+  }
+
+  /**
+   * Generates a canonical publication or release Order preview from a Shelf's
+   * viewer-accessible works without saving anything until the user explicitly approves.
+   */
+  async generatePreviewFromShelf(
+    user: AuthUser,
+    rawInput: unknown,
+  ): Promise<OrderGeneratedPreview> {
+    const input = generateOrderPreviewSchema.parse(rawInput);
+    const page = await this.shelves.listResolvedItemsPage(user, input.shelfId, {
+      limit: Math.min(input.limit, 500),
+    });
+    const shelf = page.shelf;
+
+    const idsByType = new Map<string, string[]>();
+    const titleByKey = new Map<string, { title: string; subtitle?: string }>();
+    for (const item of page.items) {
+      const list = idsByType.get(item.subjectType) ?? [];
+      list.push(item.subjectId);
+      idsByType.set(item.subjectType, list);
+      if (item.work) {
+        const w = item.work;
+        const creator =
+          "creatorNames" in w && w.creatorNames?.length
+            ? w.creatorNames.join(", ")
+            : "authors" in w && Array.isArray(w.authors) && w.authors.length
+              ? w.authors
+                  .map((a) => (typeof a === "string" ? a : String(a)))
+                  .join(", ")
+              : undefined;
+        titleByKey.set(`${item.subjectType}:${item.subjectId}`, {
+          title: w.title,
+          subtitle: creator,
+        });
+      }
+    }
+
+    const dateByKey = new Map<string, string | null>();
+    const bookIds = idsByType.get("book") ?? [];
+    const comicIds = idsByType.get("comic") ?? [];
+    const audiobookIds = idsByType.get("audiobook") ?? [];
+    const movieIds = idsByType.get("movie") ?? [];
+    const showIds = idsByType.get("show") ?? [];
+    const albumIds = idsByType.get("album") ?? [];
+
+    const [
+      bookDates,
+      comicDates,
+      audiobookDates,
+      movieDates,
+      showDates,
+      albumDates,
+    ] = await Promise.all([
+      bookIds.length
+        ? this.db.$client.query<{
+            subject_id: string;
+            release_date: string | null;
+          }>(
+            `SELECT mr.subject_id,
+                    MIN(COALESCE(mr.payload->>'publishedDate', mr.payload->>'releaseDate', mr.payload->>'firstPublishYear')) AS release_date
+             FROM metadata_records mr
+             WHERE mr.subject_type = 'book' AND mr.subject_id = ANY($1::text[])
+             GROUP BY mr.subject_id`,
+            [bookIds],
+          )
+        : Promise.resolve({ rows: [] }),
+      comicIds.length
+        ? this.db
+            .select({
+              id: schema.comics.id,
+              releaseDate: schema.comics.releaseDate,
+              coverDate: schema.comics.coverDate,
+            })
+            .from(schema.comics)
+            .where(inArray(schema.comics.id, comicIds))
+        : Promise.resolve([]),
+      audiobookIds.length
+        ? this.db.$client.query<{
+            subject_id: string;
+            release_date: string | null;
+          }>(
+            `SELECT mr.subject_id,
+                    MIN(COALESCE(mr.payload->>'releaseDate', mr.payload->>'publishedDate')) AS release_date
+             FROM metadata_records mr
+             WHERE mr.subject_type = 'audiobook' AND mr.subject_id = ANY($1::text[])
+             GROUP BY mr.subject_id`,
+            [audiobookIds],
+          )
+        : Promise.resolve({ rows: [] }),
+      movieIds.length
+        ? this.db
+            .select({
+              id: schema.movies.id,
+              releaseDate: schema.movies.releaseDate,
+            })
+            .from(schema.movies)
+            .where(inArray(schema.movies.id, movieIds))
+        : Promise.resolve([]),
+      showIds.length
+        ? this.db
+            .select({
+              id: schema.tvShows.id,
+              premiereDate: schema.tvShows.premiereDate,
+            })
+            .from(schema.tvShows)
+            .where(inArray(schema.tvShows.id, showIds))
+        : Promise.resolve([]),
+      albumIds.length
+        ? this.db
+            .select({
+              id: schema.albums.id,
+              releaseDate: schema.albums.releaseDate,
+            })
+            .from(schema.albums)
+            .where(inArray(schema.albums.id, albumIds))
+        : Promise.resolve([]),
+    ]);
+
+    for (const r of bookDates.rows)
+      dateByKey.set(`book:${r.subject_id}`, r.release_date ?? null);
+    for (const r of comicDates)
+      dateByKey.set(
+        `comic:${r.id}`,
+        (input.mode === "publication"
+          ? (r.coverDate ?? r.releaseDate)
+          : (r.releaseDate ?? r.coverDate)) ?? null,
+      );
+    for (const r of audiobookDates.rows)
+      dateByKey.set(`audiobook:${r.subject_id}`, r.release_date ?? null);
+    for (const r of movieDates)
+      dateByKey.set(`movie:${r.id}`, r.releaseDate ?? null);
+    for (const r of showDates)
+      dateByKey.set(`show:${r.id}`, r.premiereDate ?? null);
+    for (const r of albumDates)
+      dateByKey.set(`album:${r.id}`, r.releaseDate ?? null);
+
+    const normalizeDateKey = (
+      raw: string | null | undefined,
+    ): string | null => {
+      if (!raw) return null;
+      const trimmed = raw.trim();
+      if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) return trimmed.slice(0, 10);
+      if (/^\d{4}-\d{2}$/.test(trimmed)) return `${trimmed}-01`;
+      if (/^\d{4}$/.test(trimmed)) return `${trimmed}-01-01`;
+      return null;
+    };
+
+    let undatedCount = 0;
+    const entries: OrderGeneratedEntryPreview[] = [];
+    for (const item of page.items) {
+      if (
+        !(WORK_SUBJECT_TYPES as readonly string[]).includes(item.subjectType)
+      ) {
+        continue;
+      }
+      const key = `${item.subjectType}:${item.subjectId}`;
+      const rawDate = dateByKey.get(key) ?? null;
+      const normalized = normalizeDateKey(rawDate);
+      if (!normalized) undatedCount++;
+      const yearMatch = normalized?.slice(0, 4);
+      const releaseYear = yearMatch
+        ? Number.parseInt(yearMatch, 10)
+        : undefined;
+      entries.push({
+        title: titleByKey.get(key)?.title ?? item.work?.title ?? item.subjectId,
+        domain: item.subjectType as (typeof WORK_SUBJECT_TYPES)[number],
+        creator: titleByKey.get(key)?.subtitle,
+        releaseYear:
+          releaseYear && releaseYear >= 1 && releaseYear <= 9999
+            ? releaseYear
+            : undefined,
+        releaseDate: normalized,
+        subjectType: item.subjectType,
+        subjectId: item.subjectId,
+      });
+    }
+
+    entries.sort((a, b) => {
+      if (a.releaseDate && b.releaseDate) {
+        const cmp = a.releaseDate.localeCompare(b.releaseDate);
+        if (cmp !== 0) return cmp;
+      } else if (a.releaseDate) {
+        return -1;
+      } else if (b.releaseDate) {
+        return 1;
+      }
+      const titleCmp = a.title.localeCompare(b.title, undefined, {
+        sensitivity: "base",
+      });
+      if (titleCmp !== 0) return titleCmp;
+      return a.subjectId.localeCompare(b.subjectId);
+    });
+
+    return {
+      mode: input.mode,
+      shelfId: shelf.id,
+      shelfName: shelf.name,
+      suggestedName: `${shelf.name} (${input.mode === "publication" ? "Publication" : "Release"} Order)`,
+      entries,
+      undatedCount,
+      truncated: Boolean(page.nextCursor),
+    };
   }
 
   private assignStableIds(

@@ -99,6 +99,7 @@ export const serverUnitTestFiles = [
   "tests/fonts-validation.test.ts",
   "tests/home-layout-contract.test.ts",
   "tests/shelf-artwork-validation.test.ts",
+  "tests/universes-unit.test.ts",
 ] as const;
 
 export function unitTestFiles(): string[] {
@@ -163,6 +164,8 @@ export const mediaIntegrationTestFiles = [
   "tests/podcasts-playback-progress.test.ts",
   "tests/podcasts-prepare.test.ts",
   "tests/shelves.test.ts",
+  "tests/shelves-maturity-acceptance.test.ts",
+  "tests/universes-maturity-acceptance.test.ts",
   "tests/tv-api.test.ts",
   "tests/live-tv-channels.test.ts",
   "tests/connected-accounts-and-interop.test.ts",

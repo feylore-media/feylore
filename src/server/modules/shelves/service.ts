@@ -34,6 +34,7 @@ import type {
   ShelfArtworkMode,
   ShelfMirrorInfo,
   ShelfPreviewItem,
+  ShelfWorkSummary,
 } from "../../../shared/shelves.js";
 import type { ShelfSortLevel } from "../../../shared/shelf-sort.js";
 import type { ShelfExpression } from "../../../shared/shelf-expression.js";
@@ -2600,6 +2601,128 @@ export class ShelfService {
       items: page.items.map((member) => this.toItemRef(member)),
       total: page.total,
       ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
+    };
+  }
+
+  async resolveWorkSummariesForUser(
+    userId: string,
+    refs: Array<{ subjectType: string; subjectId: string }>,
+  ): Promise<Map<string, ShelfWorkSummary>> {
+    if (!refs.length) return new Map();
+    const byKey = new Map<string, ShelfWorkSummary>();
+
+    // Fast lightweight path for books (avoids full BookListItem 10-table hydration on overview rows)
+    const bookIds = [
+      ...new Set(
+        refs.filter((r) => r.subjectType === "book").map((r) => r.subjectId),
+      ),
+    ];
+    const otherRefs = refs.filter((r) => r.subjectType !== "book");
+
+    if (bookIds.length) {
+      const accessibleBookIds = [
+        ...(await this.accessibleSubjectIdsForUser(userId, "book", bookIds)),
+      ];
+      if (accessibleBookIds.length) {
+        const [bookRows, authorRows] = await Promise.all([
+          this.db
+            .select({
+              id: schema.books.id,
+              slug: schema.books.slug,
+              title: schema.books.title,
+              coverFileId: schema.books.coverFileId,
+            })
+            .from(schema.books)
+            .where(inArray(schema.books.id, accessibleBookIds)),
+          this.db
+            .select({
+              bookId: schema.bookAuthors.bookId,
+              name: schema.bookAuthors.name,
+            })
+            .from(schema.bookAuthors)
+            .where(inArray(schema.bookAuthors.bookId, accessibleBookIds)),
+        ]);
+        const authorsByBook = new Map<string, string[]>();
+        for (const row of authorRows) {
+          const list = authorsByBook.get(row.bookId) ?? [];
+          list.push(row.name);
+          authorsByBook.set(row.bookId, list);
+        }
+        for (const b of bookRows) {
+          byKey.set(`book:${b.id}`, {
+            subjectType: "book",
+            subjectId: b.id,
+            title: b.title,
+            coverFileId: b.coverFileId ?? null,
+            slug: b.slug,
+            creatorNames: authorsByBook.get(b.id) ?? [],
+            href: `/books/${b.slug}`,
+          });
+        }
+      }
+    }
+
+    if (otherRefs.length) {
+      const now = new Date();
+      const members = otherRefs.map((ref, index) => ({
+        subjectType: ref.subjectType,
+        subjectId: ref.subjectId,
+        sortOrder: index,
+        addedAt: now,
+        membershipSources: ["manual"] as ShelfMembershipSource[],
+      }));
+      const resolved = await this.resolver.resolveMembers(userId, members);
+      for (const item of resolved) {
+        if (item.work) {
+          const w = item.work;
+          const creatorNames =
+            "creatorNames" in w
+              ? w.creatorNames
+              : "authors" in w && Array.isArray(w.authors)
+                ? w.authors.map((a) => (typeof a === "string" ? a : String(a)))
+                : undefined;
+          const href =
+            "href" in w && w.href
+              ? w.href
+              : item.subjectType === "movie"
+                ? `/movies/${w.slug ?? item.subjectId}`
+                : `/${item.subjectType}/${w.slug ?? item.subjectId}`;
+          byKey.set(`${item.subjectType}:${item.subjectId}`, {
+            subjectType: item.subjectType,
+            subjectId: item.subjectId,
+            title: w.title,
+            coverFileId: w.coverFileId ?? null,
+            slug: w.slug ?? null,
+            creatorNames,
+            href,
+          });
+        }
+      }
+    }
+    return byKey;
+  }
+
+  async listResolvedItemsPage(
+    user: AuthUser,
+    shelfId: string,
+    query: { cursor?: string; limit?: number },
+    source?: ShelfMembershipFilter,
+  ) {
+    const shelf = await this.requireView(user, shelfId);
+    const page = await this.membership.getUnifiedMembershipPage(
+      user.id,
+      shelf,
+      { cursor: query.cursor, limit: query.limit ?? 24 },
+      source,
+      undefined,
+      user.permissions.has(PERMISSIONS.SHELVES_READ),
+    );
+    const resolved = await this.resolver.resolveMembers(user.id, page.items);
+    return {
+      shelf,
+      items: resolved,
+      total: page.total,
+      nextCursor: page.nextCursor,
     };
   }
 
