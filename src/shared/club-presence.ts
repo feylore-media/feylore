@@ -2,8 +2,9 @@ import type { ProfileCosmetics } from "./profile-cosmetics.js";
 
 export interface ClubMemberPresence {
   userId: string;
-  username: string;
   displayName: string;
+  discriminator?: string | null;
+  profileHandle?: string | null;
   avatarUrl: string | null;
   cosmetics?: ProfileCosmetics | null;
   joinedAt: string;

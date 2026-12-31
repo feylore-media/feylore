@@ -1924,8 +1924,9 @@ export class UniverseService {
     const id = generateId();
     const mentionInput = {
       authorUserId: user.id,
-      authorUsername: user.username,
       authorDisplayName: user.displayName,
+      authorDiscriminator: user.discriminator,
+      authorProfileHandle: user.profileHandle,
       sourceType: "universe_contribution" as const,
       sourceId: id,
       contextType: "universe" as const,
@@ -2012,8 +2013,9 @@ export class UniverseService {
     );
     const mentionInput = {
       authorUserId: user.id,
-      authorUsername: user.username,
       authorDisplayName: user.displayName,
+      authorDiscriminator: user.discriminator,
+      authorProfileHandle: user.profileHandle,
       sourceType: "universe_contribution" as const,
       sourceId: contributionId,
       contextType: "universe" as const,

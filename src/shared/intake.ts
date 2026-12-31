@@ -66,7 +66,11 @@ export const intakeOptionsSchema = z.object({
 export type IntakeOptions = z.infer<typeof intakeOptionsSchema>;
 
 export const intakePresetSchema = z.object({
-  id: z.string().min(1).max(64).regex(/^[a-z0-9][a-z0-9_-]*$/),
+  id: z
+    .string()
+    .min(1)
+    .max(64)
+    .regex(/^[a-z0-9][a-z0-9_-]*$/),
   name: z.string().min(1).max(120),
   description: z.string().max(500).optional(),
   module: intakeModuleSchema.optional(),

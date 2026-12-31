@@ -100,7 +100,6 @@ async function createIngestTestContextInner(
     where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
   });
   const userId = await ensureTestUser(db, email, {
-    username: email.replace(/[@.+]/g, "-"),
     displayName: "Intake User",
     roleId: adminRole?.id,
   });
@@ -226,6 +225,10 @@ export async function destroyIngestTestContext(
     testCtx.watchRootId,
   ]);
   await testCtx.pool.end();
-  await fs.rm(testCtx.libraryRoot, { recursive: true, force: true }).catch(() => {});
-  await fs.rm(testCtx.ingestRoot, { recursive: true, force: true }).catch(() => {});
+  await fs
+    .rm(testCtx.libraryRoot, { recursive: true, force: true })
+    .catch(() => {});
+  await fs
+    .rm(testCtx.ingestRoot, { recursive: true, force: true })
+    .catch(() => {});
 }

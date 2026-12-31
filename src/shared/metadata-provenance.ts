@@ -5,11 +5,7 @@ export type {
   FEYLORE_SOURCE_KEY,
 } from "./metadata-source-category.js";
 
-export type MetadataProvenanceOrigin =
-  | "ingest"
-  | "merge"
-  | "adopt"
-  | "edit";
+export type MetadataProvenanceOrigin = "ingest" | "merge" | "adopt" | "edit";
 
 export interface FieldProvenance {
   sourceKey: string;
@@ -20,7 +16,4 @@ export interface FieldProvenance {
 }
 
 export type ImportSourceAvailability =
-  | "available"
-  | "unavailable"
-  | "stale"
-  | "empty";
+  "available" | "unavailable" | "stale" | "empty";

@@ -493,7 +493,8 @@ export function TvLivePage() {
                   month: "short",
                   day: "numeric",
                 })}{" "}
-                · {formatShortTime(new Date(windowBounds.startMs).toISOString())}{" "}
+                ·{" "}
+                {formatShortTime(new Date(windowBounds.startMs).toISOString())}{" "}
                 – {formatShortTime(new Date(windowBounds.endMs).toISOString())}
               </span>
               <div className={styles.toolbarRow}>
@@ -551,7 +552,8 @@ export function TvLivePage() {
                           />
                         ) : (
                           <span className={styles.channelLogoThumb}>
-                            {ch.channelNumber ?? ch.name.slice(0, 2).toUpperCase()}
+                            {ch.channelNumber ??
+                              ch.name.slice(0, 2).toUpperCase()}
                           </span>
                         )}
                         <div className={styles.epgChannelMeta}>
@@ -647,14 +649,17 @@ export function TvLivePage() {
             </strong>
             <p className={styles.pageSubtitle}>
               {activeTab === "radio"
-                ? "Add an M3U playlist containing radio streams (radio=\"true\" or MP3/AAC streams) to listen here."
+                ? 'Add an M3U playlist containing radio streams (radio="true" or MP3/AAC streams) to listen here.'
                 : "Adjust your filters or add an M3U8 IPTV source."}
             </p>
           </div>
         ) : (
           <div className={styles.channelGrid}>
             {filteredChannels.map((ch) => (
-              <div key={ch.id} className={`${styles.channelCard} ${styles.channelCardPadded}`}>
+              <div
+                key={ch.id}
+                className={`${styles.channelCard} ${styles.channelCardPadded}`}
+              >
                 <div className={styles.channelCardHeader}>
                   <Link
                     to={tvLiveChannelPath(ch.id)}
@@ -770,7 +775,10 @@ export function TvLivePage() {
             </div>
           ) : (
             playlists.map((pl) => (
-              <div key={pl.id} className={`${styles.channelCard} ${styles.channelCardPadded}`}>
+              <div
+                key={pl.id}
+                className={`${styles.channelCard} ${styles.channelCardPadded}`}
+              >
                 <div className={styles.channelCardHeader}>
                   <div className={styles.epgChannelMeta}>
                     <span className={styles.epgChannelName}>{pl.name}</span>
@@ -787,7 +795,7 @@ export function TvLivePage() {
                   </span>
                 </div>
 
-                  <div className={styles.nowBox}>
+                <div className={styles.nowBox}>
                   <span className={styles.nowNext}>
                     Playlist Sync:{" "}
                     {(pl.consecutiveFailures ?? 0) > 0
@@ -876,7 +884,13 @@ export function TvLivePage() {
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
-            <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "var(--space-3)",
+              }}
+            >
               {sourceFormError && (
                 <div className={styles.warningBox} role="alert">
                   {sourceFormError}
@@ -984,7 +998,10 @@ export function TvLivePage() {
                     value={String(srcRefreshMins)}
                     onChange={(e) =>
                       setSrcRefreshMins(
-                        Math.max(15, Number.parseInt(e.target.value, 10) || 360),
+                        Math.max(
+                          15,
+                          Number.parseInt(e.target.value, 10) || 360,
+                        ),
                       )
                     }
                   />

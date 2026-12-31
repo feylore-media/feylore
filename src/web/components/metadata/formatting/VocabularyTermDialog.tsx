@@ -126,7 +126,11 @@ export function VocabularyTermDialog({
                   id="formatting-parent"
                   value={selectedParentId}
                   onChange={(e) => setSelectedParentId(e.target.value)}
-                  style={{ display: "block", marginTop: "var(--space-2)", width: "100%" }}
+                  style={{
+                    display: "block",
+                    marginTop: "var(--space-2)",
+                    width: "100%",
+                  }}
                 >
                   <option value="">{t("formattingNoParent")}</option>
                   {parentOptions.map((option) => (
@@ -144,15 +148,23 @@ export function VocabularyTermDialog({
                       <input
                         type="checkbox"
                         checked={mediaTypes.includes(mediaType)}
-                        onChange={(event) => setMediaTypes((current) =>
-                          event.target.checked
-                            ? [...current, mediaType]
-                            : current.filter((value) => value !== mediaType))}
-                      /> {t(`formattingMedia_${mediaType}`)}
+                        onChange={(event) =>
+                          setMediaTypes((current) =>
+                            event.target.checked
+                              ? [...current, mediaType]
+                              : current.filter((value) => value !== mediaType),
+                          )
+                        }
+                      />{" "}
+                      {t(`formattingMedia_${mediaType}`)}
                     </label>
                   ))}
                   <label>
-                    <input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
+                    <input
+                      type="checkbox"
+                      checked={enabled}
+                      onChange={(event) => setEnabled(event.target.checked)}
+                    />
                     {t("formattingEnabled")}
                   </label>
                   <TextField
@@ -194,7 +206,11 @@ export function VocabularyTermDialog({
           <Button type="button" onClick={onClose}>
             {t("formattingCancel")}
           </Button>
-          <Button type="button" disabled={saving} onClick={() => void handleSubmit()}>
+          <Button
+            type="button"
+            disabled={saving}
+            onClick={() => void handleSubmit()}
+          >
             {t("formattingSave")}
           </Button>
         </DialogFooter>

@@ -5,11 +5,7 @@ import { eventDay } from "@shared/upcoming";
 import { Dialog, DialogBody, DialogContent } from "../ui/Dialog";
 import { CalendarCover } from "./CalendarCover";
 import { MediaPreviewPopover } from "./MediaPreviewPopover";
-import {
-  domainLabel,
-  kindLabel,
-  monthCells,
-} from "./calendar-display";
+import { domainLabel, kindLabel, monthCells } from "./calendar-display";
 import { todayIso } from "../../lib/dates";
 import styles from "./calendar.module.css";
 
@@ -38,7 +34,7 @@ export function MonthView({
 
   const cells = monthCells(month);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
-  const selectedEvents = selectedDay ? byDay.get(selectedDay) ?? [] : [];
+  const selectedEvents = selectedDay ? (byDay.get(selectedDay) ?? []) : [];
   const today = todayIso();
 
   const weekdays = WEEKDAYS.map((weekday) =>
@@ -108,7 +104,9 @@ export function MonthView({
       >
         <DialogContent size="wide" aria-label={t("inDaySheet")}>
           <DialogBody>
-            {selectedDay && <DaySheet day={selectedDay} events={selectedEvents} />}
+            {selectedDay && (
+              <DaySheet day={selectedDay} events={selectedEvents} />
+            )}
           </DialogBody>
         </DialogContent>
       </Dialog>

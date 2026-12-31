@@ -1,6 +1,9 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { normalizeVocabularyKey } from "../../../shared/metadata-formatting.js";
-import { type StatsFactKind, type StatsMediaType } from "../../../shared/stats.js";
+import {
+  type StatsFactKind,
+  type StatsMediaType,
+} from "../../../shared/stats.js";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
@@ -40,7 +43,8 @@ export class StatsFactRecorder {
 
   async record(input: RecordFactInput): Promise<boolean> {
     const snapshot = input.snapshot ?? (await this.resolveSnapshot(input));
-    const mediaType = input.mediaType ?? mediaTypeForSubjectType(input.subjectType);
+    const mediaType =
+      input.mediaType ?? mediaTypeForSubjectType(input.subjectType);
     const value = input.value ?? 0;
     const unit = input.unit ?? "count";
     const kind = input.kind ?? "completed";
@@ -82,7 +86,8 @@ export class StatsFactRecorder {
    */
   async recordRated(input: RecordFactInput): Promise<boolean> {
     const snapshot = input.snapshot ?? (await this.resolveSnapshot(input));
-    const mediaType = input.mediaType ?? mediaTypeForSubjectType(input.subjectType);
+    const mediaType =
+      input.mediaType ?? mediaTypeForSubjectType(input.subjectType);
 
     const result = await this.db
       .insert(schema.userStatFacts)
@@ -143,7 +148,8 @@ export class StatsFactRecorder {
    */
   async upsertFact(input: RecordFactInput): Promise<boolean> {
     const snapshot = input.snapshot ?? (await this.resolveSnapshot(input));
-    const mediaType = input.mediaType ?? mediaTypeForSubjectType(input.subjectType);
+    const mediaType =
+      input.mediaType ?? mediaTypeForSubjectType(input.subjectType);
     const value = input.value ?? 0;
     const unit = input.unit ?? "count";
     const kind = input.kind ?? "completed";

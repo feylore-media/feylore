@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { compareComicNumbers, parseComicNumber } from "../src/shared/comic-number.js";
+import {
+  compareComicNumbers,
+  parseComicNumber,
+} from "../src/shared/comic-number.js";
 
 describe("comic issue and chapter numbers", () => {
   it("keeps fractional, alphanumeric, and annual labels distinct", () => {

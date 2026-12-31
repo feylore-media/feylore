@@ -314,8 +314,9 @@ export class PlaybackPartyService {
         rsvpStatus: schema.playbackPartyParticipants.rsvpStatus,
         joinedAt: schema.playbackPartyParticipants.joinedAt,
         leftAt: schema.playbackPartyParticipants.leftAt,
-        username: schema.users.username,
         displayName: schema.users.displayName,
+        discriminator: schema.users.discriminator,
+        profileHandle: schema.users.profileHandle,
         avatarFileId: schema.users.avatarFileId,
         cosmetics: schema.userProfiles.cosmetics,
       })
@@ -338,10 +339,11 @@ export class PlaybackPartyService {
 
     return rows.map((r) => ({
       userId: r.userId,
-      username: r.username,
       displayName: r.displayName,
+      discriminator: r.discriminator,
+      profileHandle: r.profileHandle,
       avatarUrl: r.avatarFileId
-        ? `/api/v1/profiles/${encodeURIComponent(r.username)}/avatar?v=${encodeURIComponent(r.avatarFileId)}`
+        ? `/api/v1/users/${encodeURIComponent(r.userId)}/avatar?v=${encodeURIComponent(r.avatarFileId)}`
         : null,
       cosmetics: normalizeProfileCosmetics(r.cosmetics),
       role: r.role as PlaybackPartyRole,
@@ -489,7 +491,6 @@ export class PlaybackPartyService {
           clubId: input.clubId ?? null,
           title,
           recipientUserIds: inviteIds,
-          actorUsername: user.username,
           actorDisplayName: user.displayName,
           scheduledStartAt: scheduledStartAt?.toISOString() ?? null,
         },
@@ -743,7 +744,6 @@ export class PlaybackPartyService {
             clubId: party.clubId,
             title: party.title,
             recipientUserIds: notifyIds,
-            actorUsername: user.username,
             actorDisplayName: user.displayName,
           },
           { actorUserId: user.id },
@@ -979,7 +979,6 @@ export class PlaybackPartyService {
           clubId: party.clubId,
           title: party.title,
           recipientUserIds: notifyIds,
-          actorUsername: user.username,
           actorDisplayName: user.displayName,
         },
         { actorUserId: user.id },
@@ -1122,8 +1121,9 @@ export class PlaybackPartyService {
     const rows = await this.db
       .select({
         message: schema.playbackPartyMessages,
-        username: schema.users.username,
         displayName: schema.users.displayName,
+        discriminator: schema.users.discriminator,
+        profileHandle: schema.users.profileHandle,
         cosmetics: schema.userProfiles.cosmetics,
       })
       .from(schema.playbackPartyMessages)
@@ -1152,8 +1152,9 @@ export class PlaybackPartyService {
       id: r.message.id,
       partyId: r.message.partyId,
       authorUserId: r.message.authorUserId,
-      authorUsername: r.username,
       authorDisplayName: r.displayName,
+      authorDiscriminator: r.discriminator,
+      authorProfileHandle: r.profileHandle,
       authorCosmetics: normalizeProfileCosmetics(r.cosmetics),
       body: r.message.body,
       mentions: mentionMap.get(r.message.id) ?? [],
@@ -1180,8 +1181,9 @@ export class PlaybackPartyService {
 
     const mentionInput = {
       authorUserId: user.id,
-      authorUsername: user.username,
       authorDisplayName: user.displayName,
+      authorDiscriminator: user.discriminator,
+      authorProfileHandle: user.profileHandle,
       sourceType: "playback_party_message" as const,
       sourceId: id,
       contextType: "playback_party" as const,
@@ -1218,8 +1220,9 @@ export class PlaybackPartyService {
       id,
       partyId,
       authorUserId: user.id,
-      authorUsername: user.username,
       authorDisplayName: user.displayName,
+      authorDiscriminator: user.discriminator,
+      authorProfileHandle: user.profileHandle,
       authorCosmetics: normalizeProfileCosmetics(profile?.cosmetics),
       body: input.body,
       mentions: resolvedMentions,

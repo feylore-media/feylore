@@ -242,7 +242,6 @@ export function PublicIdentitySection() {
               <div className={styles.settingsActionsRow}>
                 <UserAvatar
                   displayName={profile?.displayName ?? user.displayName}
-                  username={profile?.username ?? user.username}
                   avatarUrl={avatarUrl}
                   size="lg"
                 />

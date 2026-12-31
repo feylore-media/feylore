@@ -106,11 +106,18 @@ export function mergeReadingLocators(
     totalProgression: incoming.totalProgression ?? existing.totalProgression,
     position: incoming.position ?? existing.position,
     pageIndex: incoming.pageIndex ?? existing.pageIndex,
-    pageHalf: incoming.pageHalf === null ? undefined : incoming.pageHalf ?? existing.pageHalf,
-    resourceFingerprint: incoming.resourceFingerprint ?? existing.resourceFingerprint,
+    pageHalf:
+      incoming.pageHalf === null
+        ? undefined
+        : (incoming.pageHalf ?? existing.pageHalf),
+    resourceFingerprint:
+      incoming.resourceFingerprint ?? existing.resourceFingerprint,
     pageLabel: incoming.pageLabel ?? existing.pageLabel,
     contentRevision: incoming.contentRevision ?? existing.contentRevision,
-    viewportOffsetY: incoming.viewportOffsetY === null ? undefined : incoming.viewportOffsetY ?? existing.viewportOffsetY,
+    viewportOffsetY:
+      incoming.viewportOffsetY === null
+        ? undefined
+        : (incoming.viewportOffsetY ?? existing.viewportOffsetY),
     title: incoming.title ?? existing.title,
     locatorText: incoming.locatorText ?? existing.locatorText,
     displayPage: incoming.displayPage ?? existing.displayPage,

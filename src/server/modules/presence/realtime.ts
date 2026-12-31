@@ -4,15 +4,15 @@ export interface PresenceSubscriber {
   id: string;
   viewerId: string;
   sessionId: string;
-  watchedUsernames: Set<string>;
+  watchedUserIds: Set<string>;
   send: (event: PresenceRealtimeEvent) => boolean;
   close: () => void;
   lastHeartbeatAt: number;
 }
 
 export interface PresenceSnapshotResolver {
-  resolveSnapshotByUsername(
-    ownerUsername: string,
+  resolveSnapshotByUserId(
+    ownerUserId: string,
     viewerId: string,
   ): Promise<{
     event: PresenceRealtimeEvent;
@@ -23,18 +23,17 @@ const MAX_WATCHED_PER_CONNECTION = 50;
 const MAX_CONNECTIONS_PER_USER = 8;
 
 /**
- * Transport-independent in-process presence event hub.
+ * Transport-independent presence event hub keyed by immutable `userId`.
  *
  * - Enforces bounded connections per user and bounded watch targets per stream.
  * - Resolves viewer-specific authorization and redaction before every push.
  * - Supports immediate invalidation on privacy, module, access, or session revocation.
- * - Designed to accept an optional PostgreSQL LISTEN/NOTIFY bridge without Redis.
  */
 export class PresenceRealtimeHub {
   private readonly connections = new Map<string, PresenceSubscriber>();
   private readonly byViewer = new Map<string, Set<string>>();
   private readonly bySession = new Map<string, Set<string>>();
-  private readonly byWatchedUsername = new Map<string, Set<string>>();
+  private readonly byWatchedUserId = new Map<string, Set<string>>();
   private resolver: PresenceSnapshotResolver | null = null;
 
   setResolver(resolver: PresenceSnapshotResolver): void {
@@ -50,12 +49,11 @@ export class PresenceRealtimeHub {
     return {
       totalConnections: this.connections.size,
       activeUsers: this.byViewer.size,
-      watchedTargets: this.byWatchedUsername.size,
+      watchedTargets: this.byWatchedUserId.size,
     };
   }
 
   register(sub: PresenceSubscriber): void {
-    // Enforce bounded connections per user (evict oldest if needed).
     const existingIds = this.byViewer.get(sub.viewerId);
     if (existingIds && existingIds.size >= MAX_CONNECTIONS_PER_USER) {
       const oldestId = existingIds.values().next().value as string | undefined;
@@ -66,12 +64,10 @@ export class PresenceRealtimeHub {
       }
     }
 
-    // Clamp watched usernames to bounded set.
-    if (sub.watchedUsernames.size > MAX_WATCHED_PER_CONNECTION) {
-      const clamped = new Set(
-        Array.from(sub.watchedUsernames).slice(0, MAX_WATCHED_PER_CONNECTION),
+    if (sub.watchedUserIds.size > MAX_WATCHED_PER_CONNECTION) {
+      sub.watchedUserIds = new Set(
+        Array.from(sub.watchedUserIds).slice(0, MAX_WATCHED_PER_CONNECTION),
       );
-      sub.watchedUsernames = clamped;
     }
 
     this.connections.set(sub.id, sub);
@@ -90,12 +86,11 @@ export class PresenceRealtimeHub {
     }
     sessionSet.add(sub.id);
 
-    for (const raw of sub.watchedUsernames) {
-      const username = raw.toLowerCase();
-      let targetSet = this.byWatchedUsername.get(username);
+    for (const targetUserId of sub.watchedUserIds) {
+      let targetSet = this.byWatchedUserId.get(targetUserId);
       if (!targetSet) {
         targetSet = new Set();
-        this.byWatchedUsername.set(username, targetSet);
+        this.byWatchedUserId.set(targetUserId, targetSet);
       }
       targetSet.add(sub.id);
     }
@@ -104,33 +99,32 @@ export class PresenceRealtimeHub {
   updateSubscriptions(
     connectionId: string,
     viewerId: string,
-    usernames: string[],
+    userIds: string[],
   ): boolean {
     const sub = this.connections.get(connectionId);
     if (!sub || sub.viewerId !== viewerId) return false;
 
-    for (const oldRaw of sub.watchedUsernames) {
-      const old = oldRaw.toLowerCase();
-      const set = this.byWatchedUsername.get(old);
+    for (const old of sub.watchedUserIds) {
+      const set = this.byWatchedUserId.get(old);
       if (set) {
         set.delete(connectionId);
-        if (set.size === 0) this.byWatchedUsername.delete(old);
+        if (set.size === 0) this.byWatchedUserId.delete(old);
       }
     }
 
     const next = new Set(
-      usernames
-        .map((u) => u.trim().toLowerCase())
+      userIds
+        .map((u) => u.trim())
         .filter(Boolean)
         .slice(0, MAX_WATCHED_PER_CONNECTION),
     );
-    sub.watchedUsernames = next;
+    sub.watchedUserIds = next;
 
-    for (const username of next) {
-      let set = this.byWatchedUsername.get(username);
+    for (const targetUserId of next) {
+      let set = this.byWatchedUserId.get(targetUserId);
       if (!set) {
         set = new Set();
-        this.byWatchedUsername.set(username, set);
+        this.byWatchedUserId.set(targetUserId, set);
       }
       set.add(connectionId);
     }
@@ -154,12 +148,11 @@ export class PresenceRealtimeHub {
       if (sessionSet.size === 0) this.bySession.delete(sub.sessionId);
     }
 
-    for (const raw of sub.watchedUsernames) {
-      const username = raw.toLowerCase();
-      const targetSet = this.byWatchedUsername.get(username);
+    for (const targetUserId of sub.watchedUserIds) {
+      const targetSet = this.byWatchedUserId.get(targetUserId);
       if (targetSet) {
         targetSet.delete(connectionId);
-        if (targetSet.size === 0) this.byWatchedUsername.delete(username);
+        if (targetSet.size === 0) this.byWatchedUserId.delete(targetUserId);
       }
     }
   }
@@ -173,7 +166,7 @@ export class PresenceRealtimeHub {
       if (sub) {
         sub.send({
           type: "presence.removed",
-          username: "*",
+          userId: "*",
           reason: "session_revoked",
         });
         this.unregister(id);
@@ -210,10 +203,10 @@ export class PresenceRealtimeHub {
 
   /**
    * Re-evaluate and push viewer-authorized presence update/removal to every
-   * subscriber currently watching `ownerUsername`.
+   * subscriber currently watching `ownerUserId`.
    */
-  async publishForUsername(
-    ownerUsername: string,
+  async publishForUser(
+    ownerUserId: string,
     fallbackRemovalReason:
       | "ended"
       | "expired"
@@ -222,8 +215,7 @@ export class PresenceRealtimeHub {
       | "module_disabled"
       | "invisible" = "ended",
   ): Promise<number> {
-    const key = ownerUsername.toLowerCase();
-    const subIds = this.byWatchedUsername.get(key);
+    const subIds = this.byWatchedUserId.get(ownerUserId);
     if (!subIds || subIds.size === 0 || !this.resolver) return 0;
 
     let delivered = 0;
@@ -231,19 +223,18 @@ export class PresenceRealtimeHub {
       const sub = this.connections.get(id);
       if (!sub) continue;
       try {
-        const resolved = await this.resolver.resolveSnapshotByUsername(
-          key,
+        const resolved = await this.resolver.resolveSnapshotByUserId(
+          ownerUserId,
           sub.viewerId,
         );
         const event: PresenceRealtimeEvent = resolved?.event ?? {
           type: "presence.removed",
-          username: key,
+          userId: ownerUserId,
           reason: fallbackRemovalReason,
         };
         if (sub.send(event)) {
           delivered++;
         } else {
-          // Slow consumer or broken socket: evict cleanly to bound memory.
           this.unregister(id);
           sub.close();
         }
@@ -254,14 +245,18 @@ export class PresenceRealtimeHub {
     return delivered;
   }
 
-  /** Broadcast re-evaluation across all currently watched usernames (e.g. module toggle). */
+  /** Re-evaluate all watched targets (e.g., after module enablement or policy change). */
   async publishAllWatched(
-    reason:
-      "module_disabled" | "privacy" | "access_revoked" = "module_disabled",
+    fallbackRemovalReason:
+      | "ended"
+      | "expired"
+      | "privacy"
+      | "access_revoked"
+      | "module_disabled"
+      | "invisible" = "module_disabled",
   ): Promise<void> {
-    const usernames = Array.from(this.byWatchedUsername.keys());
-    for (const username of usernames) {
-      await this.publishForUsername(username, reason);
+    for (const ownerUserId of Array.from(this.byWatchedUserId.keys())) {
+      await this.publishForUser(ownerUserId, fallbackRemovalReason);
     }
   }
 }

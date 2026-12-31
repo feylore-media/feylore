@@ -138,7 +138,12 @@ export class AudioEngine implements PlaybackEngine {
       this.silenceAnalyser = analyser;
       this.silenceScratch = buf;
       this.silenceTimer = setInterval(() => {
-        if (!this.audio || this.audio.paused || !this.silenceAnalyser || !this.silenceScratch) {
+        if (
+          !this.audio ||
+          this.audio.paused ||
+          !this.silenceAnalyser ||
+          !this.silenceScratch
+        ) {
           return;
         }
         this.silenceAnalyser.getFloatTimeDomainData(this.silenceScratch);
@@ -151,7 +156,10 @@ export class AudioEngine implements PlaybackEngine {
         if (rms < 0.008) {
           this.silentFrames++;
           if (this.silentFrames >= 3) {
-            const boosted = Math.min(3, Math.round(this.rate * 1.65 * 100) / 100);
+            const boosted = Math.min(
+              3,
+              Math.round(this.rate * 1.65 * 100) / 100,
+            );
             if (Math.abs(this.audio.playbackRate - boosted) > 0.01) {
               this.audio.playbackRate = boosted;
             }

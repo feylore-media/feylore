@@ -38,7 +38,9 @@ export function JournalComposerDialog({
   const [note, setNote] = useState("");
   const [tags, setTags] = useState("");
   const [visibility, setVisibility] = useState<ContentVisibility>("private");
-  const [defaults, setDefaults] = useState<JournalPreferences["defaultVisibility"] | null>(null);
+  const [defaults, setDefaults] = useState<
+    JournalPreferences["defaultVisibility"] | null
+  >(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -82,7 +84,8 @@ export function JournalComposerDialog({
         .filter(Boolean)
         .map((t) => `#${t.replace(/^#/, "")}`)
         .join(" ");
-      const fullNote = [note.trim(), tagSuffix].filter(Boolean).join("\n\n") || null;
+      const fullNote =
+        [note.trim(), tagSuffix].filter(Boolean).join("\n\n") || null;
 
       await api("/journal/entries", {
         method: "POST",
@@ -120,7 +123,13 @@ export function JournalComposerDialog({
           <DialogTitle>Add New Journal Entry</DialogTitle>
         </DialogHeader>
         <DialogBody>
-          <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: "var(--space-3)",
+            }}
+          >
             <SegmentedControl
               name="journal-composer-kind"
               aria-label="Entry type"
@@ -134,7 +143,13 @@ export function JournalComposerDialog({
             />
 
             <FormField
-              label={kind === "quote" ? "Quote text" : kind === "highlight" ? "Highlighted text" : "Note"}
+              label={
+                kind === "quote"
+                  ? "Quote text"
+                  : kind === "highlight"
+                    ? "Highlighted text"
+                    : "Note"
+              }
               required
             >
               <TextArea
@@ -162,8 +177,17 @@ export function JournalComposerDialog({
               </FormField>
             ) : null}
 
-            {context?.workTitle || context?.editionLabel || context?.locatorSummary ? (
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)", alignItems: "center" }}>
+            {context?.workTitle ||
+            context?.editionLabel ||
+            context?.locatorSummary ? (
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: "var(--space-2)",
+                  alignItems: "center",
+                }}
+              >
                 {context.workTitle ? (
                   <Tag role="neutral">{context.workTitle}</Tag>
                 ) : null}
@@ -171,13 +195,23 @@ export function JournalComposerDialog({
                   <Tag role="neutral">Edition: {context.editionLabel}</Tag>
                 ) : null}
                 {context.locatorSummary ? (
-                  <span style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)" }}>
+                  <span
+                    style={{
+                      fontSize: "var(--font-size-xs)",
+                      color: "var(--color-text-muted)",
+                    }}
+                  >
                     {context.locatorSummary}
                   </span>
                 ) : null}
               </div>
             ) : (
-              <span style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)" }}>
+              <span
+                style={{
+                  fontSize: "var(--font-size-xs)",
+                  color: "var(--color-text-muted)",
+                }}
+              >
                 Standalone personal note (not tied to a specific work).
               </span>
             )}
@@ -208,10 +242,18 @@ export function JournalComposerDialog({
           </div>
         </DialogBody>
         <DialogFooter>
-          <Button variant="subtle" onClick={() => onOpenChange(false)} disabled={saving}>
+          <Button
+            variant="subtle"
+            onClick={() => onOpenChange(false)}
+            disabled={saving}
+          >
             Cancel
           </Button>
-          <Button variant="primary" onClick={() => void handleSave()} disabled={saving}>
+          <Button
+            variant="primary"
+            onClick={() => void handleSave()}
+            disabled={saving}
+          >
             {saving ? "Saving..." : "Save"}
           </Button>
         </DialogFooter>

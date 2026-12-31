@@ -87,10 +87,9 @@
 
 .sessionMain {
   display: grid;
-  grid-template-columns: 76px 36px minmax(0, 1.5fr) minmax(100px, 0.8fr) minmax(
-      90px,
-      0.7fr
-    ) auto;
+  grid-template-columns:
+    76px 36px minmax(0, 1.5fr) minmax(100px, 0.8fr) minmax(90px, 0.7fr)
+    auto;
   gap: var(--space-3);
   align-items: center;
   padding: var(--space-3) var(--space-4);

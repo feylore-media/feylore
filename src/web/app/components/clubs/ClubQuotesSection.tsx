@@ -89,8 +89,10 @@ function ClubQuoteItem({ quote }: { quote: ClubQuotePublic }) {
       <p className={styles.clubQuoteMeta}>
         <UserIdentity
           user={{
-            username: quote.authorUsername,
+            id: quote.authorUserId,
             displayName: quote.authorDisplayName,
+            discriminator: quote.authorDiscriminator ?? null,
+            profileHandle: quote.authorProfileHandle ?? null,
             cosmetics: quote.authorCosmetics ?? null,
           }}
           variant="compact"

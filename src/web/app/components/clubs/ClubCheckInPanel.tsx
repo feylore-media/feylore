@@ -104,7 +104,10 @@ export function ClubCheckInPanel({
 
   if (loading || !summary) {
     return (
-      <section className={styles.clubSection} aria-labelledby="club-check-in-heading">
+      <section
+        className={styles.clubSection}
+        aria-labelledby="club-check-in-heading"
+      >
         <h2 id="club-check-in-heading" className={styles.clubSectionLabel}>
           {t("checkIn")}
         </h2>
@@ -114,10 +117,14 @@ export function ClubCheckInPanel({
   }
 
   const showActiveTarget = !!summary.target;
-  const showLastAndNext = !summary.target && (summary.lastCheckIn || summary.nextCheckIn);
+  const showLastAndNext =
+    !summary.target && (summary.lastCheckIn || summary.nextCheckIn);
 
   return (
-    <section className={styles.clubSection} aria-labelledby="club-check-in-heading">
+    <section
+      className={styles.clubSection}
+      aria-labelledby="club-check-in-heading"
+    >
       <h2 id="club-check-in-heading" className={styles.clubSectionLabel}>
         {t("checkIn")}
       </h2>

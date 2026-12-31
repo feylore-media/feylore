@@ -4,7 +4,6 @@ import { UiSettingsIcon } from "../../../components/icons/ui-icons";
 import { Icon } from "../../../components/icons/Icon";
 import { useTranslation } from "react-i18next";
 import type { ClubPublic, ClubMember } from "@shared/clubs";
-import { formatUserHandle } from "@shared/user-identity";
 import { Button } from "../../../components/primitives";
 import { UserAvatar } from "../../../components/users";
 import { ClubAvatar } from "./ClubAvatar";
@@ -80,14 +79,11 @@ export function ClubHeader({
             {members.slice(0, 8).map((member) => (
               <Link
                 key={member.userId}
-                to={userProfilePath(member.username)}
-                title={`${member.displayName} ${formatUserHandle(member.username)}`}
-                aria-label={`${member.displayName} ${formatUserHandle(member.username)}`}
+                to={userProfilePath(member.profileHandle || member.userId)}
+                title={member.displayName}
+                aria-label={member.displayName}
               >
-                <UserAvatar
-                  displayName={member.displayName}
-                  username={member.username}
-                />
+                <UserAvatar displayName={member.displayName} />
               </Link>
             ))}
           </div>

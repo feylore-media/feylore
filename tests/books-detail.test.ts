@@ -47,7 +47,9 @@ describe("Books detail enrichment", () => {
       .values({
         id: userId,
         email: "books-detail@test.local",
-        username: "booksdetail",
+        displayNameNormalized: "test user",
+        discriminator: "4001",
+        profileHandle: "booksdetail",
         displayName: "Books Detail User",
         passwordHash: await hash("password123"),
       });

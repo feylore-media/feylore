@@ -1,4 +1,4 @@
-import { eq, and, sql, or, ilike, asc, inArray } from "drizzle-orm";
+import { eq, and, sql, or, ilike, asc, inArray, isNull, ne } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
@@ -3103,8 +3103,9 @@ export class ShelfService {
     const grants = await this.db
       .select({
         userId: schema.shelfGrants.userId,
-        username: schema.users.username,
         displayName: schema.users.displayName,
+        discriminator: schema.users.discriminator,
+        profileHandle: schema.users.profileHandle,
         cosmetics: schema.userProfiles.cosmetics,
       })
       .from(schema.shelfGrants)
@@ -3122,8 +3123,9 @@ export class ShelfService {
 
     return grants.map((g) => ({
       userId: g.userId,
-      username: g.username,
       displayName: g.displayName,
+      discriminator: g.discriminator,
+      profileHandle: g.profileHandle,
       cosmetics: normalizeProfileCosmetics(g.cosmetics),
     }));
   }
@@ -3206,8 +3208,9 @@ export class ShelfService {
     const rows = await this.db
       .select({
         id: schema.users.id,
-        username: schema.users.username,
         displayName: schema.users.displayName,
+        discriminator: schema.users.discriminator,
+        profileHandle: schema.users.profileHandle,
         cosmetics: schema.userProfiles.cosmetics,
       })
       .from(schema.users)
@@ -3216,17 +3219,23 @@ export class ShelfService {
         eq(schema.userProfiles.userId, schema.users.id),
       )
       .where(
-        or(
-          ilike(schema.users.username, pattern),
-          ilike(schema.users.displayName, pattern),
+        and(
+          isNull(schema.users.disabledAt),
+          ne(schema.users.profileVisibility, "private"),
+          or(
+            ilike(schema.users.displayNameNormalized, pattern),
+            ilike(schema.users.displayName, pattern),
+            ilike(schema.users.profileHandle, pattern),
+          ),
         ),
       )
       .limit(20);
 
     return rows.map((row) => ({
       id: row.id,
-      username: row.username,
       displayName: row.displayName,
+      discriminator: row.discriminator,
+      profileHandle: row.profileHandle,
       cosmetics: normalizeProfileCosmetics(row.cosmetics),
     }));
   }

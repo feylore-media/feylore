@@ -6,7 +6,7 @@ import { api } from "../../app/api";
 import { ADMIN_AREA_PERMISSIONS } from "@shared/permissions";
 import { useNotificationsPreview } from "../../hooks/useNotificationsPreview";
 import { formatBadgeCount } from "./notification-display";
-import { UserAvatar, UserHandle, UserLink } from "../users";
+import { UserAvatar, UserLink } from "../users";
 import { ProfileName } from "../profile/ProfileName";
 import { Icon } from "../icons/Icon";
 import {
@@ -92,7 +92,8 @@ export function AccountMenu() {
   if (!user) return null;
 
   const displayName = profile?.displayName ?? user.displayName;
-  const username = profile?.username ?? user.username;
+  const profileHandle = profile?.profileHandle ?? user.profileHandle;
+  const discriminator = profile?.discriminator ?? user.discriminator;
   const avatarUrl = profile?.avatarUrl;
   const badgeLabel = formatBadgeCount(unreadCount);
   const triggerLabel =
@@ -144,11 +145,7 @@ export function AccountMenu() {
         aria-haspopup="menu"
         aria-label={triggerLabel}
       >
-        <UserAvatar
-          displayName={displayName}
-          username={username}
-          avatarUrl={avatarUrl}
-        />
+        <UserAvatar displayName={displayName} avatarUrl={avatarUrl} />
         {badgeLabel !== null && (
           <span className={styles.badge} aria-hidden>
             {badgeLabel}
@@ -161,23 +158,23 @@ export function AccountMenu() {
           <div className={styles.identity}>
             <UserAvatar
               displayName={displayName}
-              username={username}
               avatarUrl={avatarUrl}
               size="md"
             />
             <div className={styles.identityText}>
-              <UserLink username={username}>
+              <UserLink profileHandle={profileHandle} userId={user.id}>
                 <span className={styles.displayName}>
                   <ProfileName
                     user={{
-                      username,
                       displayName,
                       cosmetics: profile?.cosmetics ?? null,
                     }}
                     size="sm"
                   />
-                </span>{" "}
-                <UserHandle username={username} />
+                </span>
+                {discriminator && (
+                  <span className={styles.handle}> #{discriminator}</span>
+                )}
               </UserLink>
             </div>
           </div>

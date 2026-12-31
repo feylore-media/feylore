@@ -2,7 +2,16 @@ import { PROFILE_CSS_SELECTORS } from "../../../shared/profile-platform.js";
 
 const ALLOWED_SELECTORS = new Set<string>([...PROFILE_CSS_SELECTORS]);
 
-const BLOCKED_AT_RULES = ["@import", "@charset", "@namespace", "@media", "@supports", "@keyframes", "@font-face", "@page"];
+const BLOCKED_AT_RULES = [
+  "@import",
+  "@charset",
+  "@namespace",
+  "@media",
+  "@supports",
+  "@keyframes",
+  "@font-face",
+  "@page",
+];
 const BLOCKED_DECLARATION_NAMES = new Set([
   "behavior",
   "-moz-binding",
@@ -35,9 +44,17 @@ function selectorAllowed(rawSelector: string): boolean {
   // of the documented API. Reject anything with :root, html, body, *, #, IDs
   // reaching outside, or pseudo-elements that could overlay the app.
   if (/[#]/.test(selector)) return false;
-  if (/(^|[\s,>+~])(html|body|:root|head|script|iframe|object|embed)\b/.test(selector)) return false;
+  if (
+    /(^|[\s,>+~])(html|body|:root|head|script|iframe|object|embed)\b/.test(
+      selector,
+    )
+  )
+    return false;
   if (selector.includes("*")) return false;
-  const parts = selector.split(",").map((s) => s.trim()).filter(Boolean);
+  const parts = selector
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
   if (parts.length === 0 || parts.length > 8) return false;
   for (const part of parts) {
     // Every comma-separated selector must start with .profile
@@ -46,7 +63,11 @@ function selectorAllowed(rawSelector: string): boolean {
     // combinators, and simple element/type selectors without escaping.
     const remainder = part.slice(".profile".length);
     if (/[#"']/.test(remainder)) return false;
-    if (/::?(before|after|first-line|first-letter|selection|marker|backdrop)/.test(part)) {
+    if (
+      /::?(before|after|first-line|first-letter|selection|marker|backdrop)/.test(
+        part,
+      )
+    ) {
       // Allow only ::selection inside profile scope? Keep it simple: reject.
       return false;
     }
@@ -57,7 +78,11 @@ function selectorAllowed(rawSelector: string): boolean {
   }
   // At least the root must be a known selector prefix
   const root = parts[0]!.split(/[\s>+~:]/)[0]!.trim();
-  if (!ALLOWED_SELECTORS.has(root as (typeof ALLOWED_SELECTORS extends Set<infer T> ? T : never))) {
+  if (
+    !ALLOWED_SELECTORS.has(
+      root as typeof ALLOWED_SELECTORS extends Set<infer T> ? T : never,
+    )
+  ) {
     // Allow .profile-artifact--<known> variants only for documented ones
     if (!root.startsWith(".profile-artifact--")) return false;
     const allowedVariants = new Set([
@@ -81,7 +106,8 @@ function declarationAllowed(property: string, value: string): boolean {
   }
   if (BLOCKED_DECLARATION_NAMES.has(prop)) return false;
   if (BLOCKED_VALUE_PATTERNS.some((re) => re.test(val))) return false;
-  if (/<\/?(script|iframe|object|embed|link|style|img)/i.test(val)) return false;
+  if (/<\/?(script|iframe|object|embed|link|style|img)/i.test(val))
+    return false;
   for (const combo of BLOCKED_PROPERTY_VALUE_COMBOS) {
     if (combo.prop.test(prop) && combo.value.test(val)) return false;
   }
@@ -97,7 +123,9 @@ function declarationAllowed(property: string, value: string): boolean {
  * - Drops declarations that load URLs, fix overlays, or execute behavior.
  * Returns sanitized CSS (possibly empty string). Throws on oversize input.
  */
-export function sanitizeProfileCss(input: string | null | undefined): string | null {
+export function sanitizeProfileCss(
+  input: string | null | undefined,
+): string | null {
   if (input == null) return null;
   const trimmed = input.trim();
   if (!trimmed) return null;
@@ -105,7 +133,9 @@ export function sanitizeProfileCss(input: string | null | undefined): string | n
     throw new Error("Custom CSS is too large");
   }
   const noComments = stripComments(trimmed);
-  if (BLOCKED_AT_RULES.some((rule) => noComments.toLowerCase().includes(rule))) {
+  if (
+    BLOCKED_AT_RULES.some((rule) => noComments.toLowerCase().includes(rule))
+  ) {
     // Remove blocked at-rules entirely rather than rejecting the whole sheet
     // to keep useful customization while preventing resource loading.
   }
@@ -122,7 +152,8 @@ export function sanitizeProfileCss(input: string | null | undefined): string | n
     if (!rawSelector || !rawBody) continue;
     const lowerSelector = rawSelector.toLowerCase();
     if (lowerSelector.startsWith("@")) continue;
-    if (BLOCKED_AT_RULES.some((rule) => lowerSelector.startsWith(rule))) continue;
+    if (BLOCKED_AT_RULES.some((rule) => lowerSelector.startsWith(rule)))
+      continue;
     if (!selectorAllowed(rawSelector)) continue;
 
     const declarations = rawBody

@@ -35,9 +35,7 @@ function publicPosition(
   const raw = row.locatorJson as Record<string, unknown>;
   const position: ReadingPositionAnchor =
     typeof raw.kind === "string" &&
-    ["page", "percentage", "chapter", "temporal", "resource"].includes(
-      raw.kind,
-    )
+    ["page", "percentage", "chapter", "temporal", "resource"].includes(raw.kind)
       ? (raw as unknown as ReadingPositionAnchor)
       : (readingPositionFromLocator(raw as unknown as ReadingLocator) ?? {
           kind: "percentage",
@@ -473,7 +471,9 @@ export class ReadingHistoryService {
         ? this.db
             .select()
             .from(schema.occurrencePositions)
-            .where(inArray(schema.occurrencePositions.occurrenceId, occurrenceIds))
+            .where(
+              inArray(schema.occurrencePositions.occurrenceId, occurrenceIds),
+            )
             .orderBy(desc(schema.occurrencePositions.observedAt))
             .limit(2000)
         : Promise.resolve([]),
@@ -684,7 +684,10 @@ export class ReadingHistoryService {
             .from(schema.consumptionOccurrences)
             .where(
               and(
-                eq(schema.consumptionOccurrences.id, record.currentOccurrenceId),
+                eq(
+                  schema.consumptionOccurrences.id,
+                  record.currentOccurrenceId,
+                ),
                 eq(schema.consumptionOccurrences.userId, userId),
               ),
             )
@@ -869,7 +872,10 @@ export class ReadingHistoryService {
             .from(schema.consumptionOccurrences)
             .where(
               and(
-                eq(schema.consumptionOccurrences.id, record.currentOccurrenceId),
+                eq(
+                  schema.consumptionOccurrences.id,
+                  record.currentOccurrenceId,
+                ),
                 eq(schema.consumptionOccurrences.userId, userId),
               ),
             )
@@ -971,7 +977,10 @@ export class ReadingHistoryService {
             .from(schema.consumptionOccurrences)
             .where(
               and(
-                eq(schema.consumptionOccurrences.id, record.currentOccurrenceId),
+                eq(
+                  schema.consumptionOccurrences.id,
+                  record.currentOccurrenceId,
+                ),
                 eq(schema.consumptionOccurrences.userId, userId),
               ),
             )
@@ -1078,7 +1087,10 @@ export class ReadingHistoryService {
             .from(schema.consumptionOccurrences)
             .where(
               and(
-                eq(schema.consumptionOccurrences.id, record.currentOccurrenceId),
+                eq(
+                  schema.consumptionOccurrences.id,
+                  record.currentOccurrenceId,
+                ),
                 eq(schema.consumptionOccurrences.userId, userId),
               ),
             )

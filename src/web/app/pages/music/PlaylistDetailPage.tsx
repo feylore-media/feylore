@@ -281,14 +281,20 @@ export function PlaylistDetailPage() {
             <a
               href={`/api/v1/music/playlists/${encodeURIComponent(playlist.slug)}/export?format=m3u`}
               className={mx.pill}
-              style={{ textDecoration: "none", minHeight: "var(--control-height)" }}
+              style={{
+                textDecoration: "none",
+                minHeight: "var(--control-height)",
+              }}
             >
               Export M3U8
             </a>
             <a
               href={`/api/v1/music/playlists/${encodeURIComponent(playlist.slug)}/export?format=xspf`}
               className={mx.pill}
-              style={{ textDecoration: "none", minHeight: "var(--control-height)" }}
+              style={{
+                textDecoration: "none",
+                minHeight: "var(--control-height)",
+              }}
             >
               Export XSPF
             </a>

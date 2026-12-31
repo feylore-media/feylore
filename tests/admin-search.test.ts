@@ -38,10 +38,14 @@ describe("admin search", () => {
     ]);
     const results = searchAdminDestinations(filtered, "genre");
 
-    expect(results.some((entry) => entry.id === "formatting-genres")).toBe(true);
+    expect(results.some((entry) => entry.id === "formatting-genres")).toBe(
+      true,
+    );
 
     const tagResults = searchAdminDestinations(filtered, "tag");
-    expect(tagResults.some((entry) => entry.id === "formatting-tags")).toBe(true);
+    expect(tagResults.some((entry) => entry.id === "formatting-tags")).toBe(
+      true,
+    );
   });
 
   it("matches nav labels and keywords", () => {

@@ -2,12 +2,13 @@ import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
 import type { Database } from "../../src/server/db/client.js";
 import * as schema from "../../src/server/db/schema.js";
+import { allocateUserIdentity } from "../../src/server/modules/users/identity-allocation.js";
 import { generateId } from "../../src/server/security/crypto.js";
 
 export async function ensureTestUser(
   db: Database,
   email: string,
-  options?: { username?: string; displayName?: string; roleId?: string },
+  options?: { displayName?: string; roleId?: string },
 ): Promise<string> {
   const existing = await db.query.users.findFirst({
     where: eq(schema.users.email, email),
@@ -27,11 +28,20 @@ export async function ensureTestUser(
   }
 
   const userId = generateId();
+  const identity = await db.transaction((tx) =>
+    allocateUserIdentity(tx, {
+      userId,
+      displayName: options?.displayName ?? "Test User",
+    }),
+  );
+
   await db.insert(schema.users).values({
     id: userId,
     email,
-    username: options?.username ?? email.split("@")[0]!,
-    displayName: options?.displayName ?? "Test User",
+    displayName: identity.displayName,
+    displayNameNormalized: identity.displayNameNormalized,
+    discriminator: identity.discriminator,
+    profileHandle: identity.profileHandle,
     passwordHash: await hash("password123"),
   });
 

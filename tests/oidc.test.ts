@@ -209,7 +209,9 @@ describe("OIDC authentication", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "linked@test.local",
-      username: "linkeduser",
+      displayNameNormalized: "test user",
+      discriminator: "2062",
+      profileHandle: "linkeduser",
       displayName: "Linked User",
       passwordHash: await hash("password123"),
     });
@@ -279,7 +281,9 @@ describe("OIDC authentication", () => {
     await db.insert(schema.users).values({
       id: otherId,
       email: "other@test.local",
-      username: "otheruser",
+      displayNameNormalized: "test user",
+      discriminator: "2063",
+      profileHandle: "otheruser",
       displayName: "Other User",
       passwordHash: await hash("password123"),
     });
@@ -339,7 +343,9 @@ describe("OIDC authentication", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "recovery@test.local",
-      username: "recoveryuser",
+      displayNameNormalized: "test user",
+      discriminator: "2064",
+      profileHandle: "recoveryuser",
       displayName: "Recovery User",
       passwordHash: await hash("password123"),
     });

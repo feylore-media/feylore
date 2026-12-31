@@ -11,11 +11,7 @@ import type { EpubOpfCover } from "./extractors/epub-opf.js";
 import { outboundFetchBuffer } from "./outbound-fetch.js";
 
 const MAX_COVER_BYTES = 10 * 1024 * 1024;
-const ALLOWED_COVER_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-]);
+const ALLOWED_COVER_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 function extForMediaType(mediaType: string): string {
   switch (mediaType) {
@@ -30,7 +26,10 @@ function extForMediaType(mediaType: string): string {
   }
 }
 
-function normalizeCoverMediaType(mediaType: string, href: string): string | null {
+function normalizeCoverMediaType(
+  mediaType: string,
+  href: string,
+): string | null {
   if (ALLOWED_COVER_TYPES.has(mediaType)) return mediaType;
   const ext = href.split(".").pop()?.toLowerCase() ?? "";
   const map: Record<string, string> = {
@@ -149,10 +148,7 @@ export class CoverPipeline {
     const { data, mediaType } = await outboundFetchBuffer(input.coverUrl, {
       maxBytes: MAX_COVER_BYTES,
     });
-    const normalizedType = normalizeCoverMediaType(
-      mediaType,
-      input.coverUrl,
-    );
+    const normalizedType = normalizeCoverMediaType(mediaType, input.coverUrl);
     if (!normalizedType || data.length > MAX_COVER_BYTES) return null;
 
     const managedLocationId = await this.files.getManagedStorageLocationId();
@@ -200,15 +196,13 @@ export class CoverPipeline {
     const audiobook = await this.db.query.audiobooks.findFirst({
       where: eq(schema.audiobooks.id, input.audiobookId),
     });
-    if (!audiobook || audiobook.coverFileId) return audiobook?.coverFileId ?? null;
+    if (!audiobook || audiobook.coverFileId)
+      return audiobook?.coverFileId ?? null;
 
     const { data, mediaType } = await outboundFetchBuffer(input.coverUrl, {
       maxBytes: MAX_COVER_BYTES,
     });
-    const normalizedType = normalizeCoverMediaType(
-      mediaType,
-      input.coverUrl,
-    );
+    const normalizedType = normalizeCoverMediaType(mediaType, input.coverUrl);
     if (!normalizedType || data.length > MAX_COVER_BYTES) return null;
 
     const managedLocationId = await this.files.getManagedStorageLocationId();
@@ -259,10 +253,7 @@ export class CoverPipeline {
     const { data, mediaType } = await outboundFetchBuffer(input.coverUrl, {
       maxBytes: MAX_COVER_BYTES,
     });
-    const normalizedType = normalizeCoverMediaType(
-      mediaType,
-      input.coverUrl,
-    );
+    const normalizedType = normalizeCoverMediaType(mediaType, input.coverUrl);
     if (!normalizedType || data.length > MAX_COVER_BYTES) return null;
 
     const managedLocationId = await this.files.getManagedStorageLocationId();
@@ -307,10 +298,7 @@ export class CoverPipeline {
     const { data, mediaType } = await outboundFetchBuffer(input.coverUrl, {
       maxBytes: MAX_COVER_BYTES,
     });
-    const normalizedType = normalizeCoverMediaType(
-      mediaType,
-      input.coverUrl,
-    );
+    const normalizedType = normalizeCoverMediaType(mediaType, input.coverUrl);
     if (!normalizedType || data.length > MAX_COVER_BYTES) return null;
 
     const managedLocationId = await this.files.getManagedStorageLocationId();
@@ -319,12 +307,7 @@ export class CoverPipeline {
     const checksum = createHash("sha256").update(data).digest("hex");
     const ext = extForMediaType(normalizedType);
     const relativePath = normalizeRelativePath(
-      path.posix.join(
-        "artwork",
-        "podcasts",
-        input.showId,
-        `${checksum}${ext}`,
-      ),
+      path.posix.join("artwork", "podcasts", input.showId, `${checksum}${ext}`),
     );
 
     const coverFileId = await this.files.storeDerivedFile({

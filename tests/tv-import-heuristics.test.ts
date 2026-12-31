@@ -3,7 +3,9 @@ import { parseTvPath } from "../src/server/modules/tv/import-heuristics.js";
 
 describe("parseTvPath", () => {
   it("parses S01E05 in filename", () => {
-    const parsed = parseTvPath("Shows/Demo Show/Demo Show - S01E05 - Pilot.mkv");
+    const parsed = parseTvPath(
+      "Shows/Demo Show/Demo Show - S01E05 - Pilot.mkv",
+    );
     expect(parsed).toMatchObject({
       showTitle: "Demo Show",
       seasonNumber: 1,

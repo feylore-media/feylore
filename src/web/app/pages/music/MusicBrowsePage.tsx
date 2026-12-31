@@ -137,7 +137,9 @@ export function MusicBrowsePage({
               key={rt || "all"}
               type="button"
               size="sm"
-              variant={(filters.releaseType ?? "") === rt ? "primary" : "default"}
+              variant={
+                (filters.releaseType ?? "") === rt ? "primary" : "default"
+              }
               onClick={() => setFilter({ releaseType: rt || undefined })}
             >
               {rt === ""

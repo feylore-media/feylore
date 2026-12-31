@@ -147,7 +147,8 @@ export function ClubShelves({
                   <option value="">{t("shelfChoose")}</option>
                   {linkable.map((shelf) => (
                     <option key={shelf.id} value={shelf.id}>
-                      {shelf.name} · {t(`shelves:visibility_${shelf.visibility}`)}
+                      {shelf.name} ·{" "}
+                      {t(`shelves:visibility_${shelf.visibility}`)}
                     </option>
                   ))}
                 </Select>

@@ -341,10 +341,7 @@ export class ChallengeService {
    * moderator status (or the global club-write permission). Shared by
    * create() and the club tab's creation affordance so both agree.
    */
-  async requireClubCreateAccess(
-    user: AuthUser,
-    clubId: string,
-  ): Promise<void> {
+  async requireClubCreateAccess(user: AuthUser, clubId: string): Promise<void> {
     if (!this.clubs) throw new ValidationError("Unknown club");
     const club = await this.clubs.getClub(clubId);
     if (!(await this.clubs.canView(user, club))) {
@@ -820,9 +817,7 @@ export class ChallengeService {
 
   private validateQuestGraphInput(graph: QuestGraphInput) {
     if (!isQuestStyleKey(graph.styleKey)) {
-      throw new ValidationError(
-        `Unknown quest map style "${graph.styleKey}"`,
-      );
+      throw new ValidationError(`Unknown quest map style "${graph.styleKey}"`);
     }
     for (const node of graph.nodes) {
       if (node.kind === "objective" && node.objective) {
@@ -863,10 +858,7 @@ export class ChallengeService {
           activity: node.objective.activity,
           basis: node.objective.basis,
           domains: node.objective.domains,
-          rule: (node.objective.rule ?? null) as Record<
-            string,
-            unknown
-          > | null,
+          rule: (node.objective.rule ?? null) as Record<string, unknown> | null,
           sortOrder: sortOrder++,
         });
       }
@@ -1278,18 +1270,28 @@ export class ChallengeService {
   private toInvite(
     row: typeof schema.challengeInvites.$inferSelect,
     challenge?: ChallengeRecord | null,
-    inviter?: { username: string | null; displayName: string | null } | null,
-    invitee?: { username: string | null; displayName: string | null } | null,
+    inviter?: {
+      displayName: string | null;
+      discriminator?: string | null;
+      profileHandle?: string | null;
+    } | null,
+    invitee?: {
+      displayName: string | null;
+      discriminator?: string | null;
+      profileHandle?: string | null;
+    } | null,
   ): ChallengeInvite {
     return {
       id: row.id,
       challengeId: row.challengeId,
       inviterUserId: row.inviterUserId,
-      inviterUsername: inviter?.username ?? null,
       inviterDisplayName: inviter?.displayName ?? null,
+      inviterDiscriminator: inviter?.discriminator ?? null,
+      inviterProfileHandle: inviter?.profileHandle ?? null,
       inviteeUserId: row.inviteeUserId,
-      inviteeUsername: invitee?.username ?? null,
       inviteeDisplayName: invitee?.displayName ?? null,
+      inviteeDiscriminator: invitee?.discriminator ?? null,
+      inviteeProfileHandle: invitee?.profileHandle ?? null,
       state: row.state as ChallengeInviteState,
       createdAt: row.createdAt.toISOString(),
       respondedAt: row.respondedAt ? row.respondedAt.toISOString() : null,
@@ -1340,12 +1342,14 @@ export class ChallengeService {
         state: "pending",
       };
       await this.db.insert(schema.challengeInvites).values(created);
-      row = await this.db.query.challengeInvites.findFirst({
-        where: eq(schema.challengeInvites.id, created.id),
-      }).then((found) => {
-        if (!found) throw new NotFoundError("Invite not found");
-        return found;
-      });
+      row = await this.db.query.challengeInvites
+        .findFirst({
+          where: eq(schema.challengeInvites.id, created.id),
+        })
+        .then((found) => {
+          if (!found) throw new NotFoundError("Invite not found");
+          return found;
+        });
     }
     if (this.events) {
       await this.events.publish(
@@ -1376,8 +1380,9 @@ export class ChallengeService {
     const rows = await this.db
       .select({
         invite: schema.challengeInvites,
-        username: schema.users.username,
         displayName: schema.users.displayName,
+        discriminator: schema.users.discriminator,
+        profileHandle: schema.users.profileHandle,
       })
       .from(schema.challengeInvites)
       .innerJoin(
@@ -1387,8 +1392,9 @@ export class ChallengeService {
       .where(eq(schema.challengeInvites.challengeId, id));
     return rows.map((row) =>
       this.toInvite(row.invite, null, null, {
-        username: row.username,
         displayName: row.displayName,
+        discriminator: row.discriminator,
+        profileHandle: row.profileHandle,
       }),
     );
   }
@@ -1426,8 +1432,9 @@ export class ChallengeService {
           record,
           inviter
             ? {
-                username: inviter.username,
                 displayName: inviter.displayName,
+                discriminator: inviter.discriminator,
+                profileHandle: inviter.profileHandle,
               }
             : null,
         ),
@@ -1497,8 +1504,9 @@ export class ChallengeService {
     const rows = await this.db
       .select({
         participant: schema.challengeParticipants,
-        username: schema.users.username,
         displayName: schema.users.displayName,
+        discriminator: schema.users.discriminator,
+        profileHandle: schema.users.profileHandle,
       })
       .from(schema.challengeParticipants)
       .innerJoin(
@@ -1513,8 +1521,9 @@ export class ChallengeService {
       if (p.state === "left" && !manager && p.userId !== viewer.id) continue;
       views.push({
         userId: p.userId,
-        username: row.username,
         displayName: row.displayName,
+        discriminator: row.discriminator,
+        profileHandle: row.profileHandle,
         state: p.state as ChallengeParticipantView["state"],
         joinedAt: p.joinedAt.toISOString(),
         completedAt: p.completedAt ? p.completedAt.toISOString() : null,
@@ -1535,10 +1544,7 @@ export class ChallengeService {
     challenge: ChallengeRow,
     userId: string,
   ): Promise<ChallengeSocialSummary | null> {
-    const participation = await this.getParticipation(
-      challenge.id,
-      userId,
-    );
+    const participation = await this.getParticipation(challenge.id, userId);
     if (!participation) return null;
     if (challenge.format === "bingo") {
       const view = await this.evaluateBingoView(challenge, userId);
@@ -1568,10 +1574,7 @@ export class ChallengeService {
     for (const participant of participants) {
       summaries.push({
         ...participant,
-        summary: await this.summarizeParticipant(
-          challenge,
-          participant.userId,
-        ),
+        summary: await this.summarizeParticipant(challenge, participant.userId),
       });
     }
     return summaries;
@@ -1728,9 +1731,7 @@ export class ChallengeService {
     } else if (challenge.format === "quest") {
       // Node drill-down: which item(s) counted toward this node.
       if (!objectiveId) {
-        throw new ValidationError(
-          "Quest node detail requires an objectiveId",
-        );
+        throw new ValidationError("Quest node detail requires an objectiveId");
       }
       const graph = await this.getQuestConfig(id);
       const node = graph?.nodes.find(
@@ -1888,7 +1889,9 @@ export class ChallengeService {
     const nodes = graph.nodes.map((node) => {
       const result = outcomeByKey.get(node.key);
       const progress =
-        node.kind === "objective" ? (progressByKey.get(node.key) ?? null) : null;
+        node.kind === "objective"
+          ? (progressByKey.get(node.key) ?? null)
+          : null;
       let state: QuestNodeState = result?.state ?? "locked";
       if (node.kind === "objective" && progress && !result?.completed) {
         // Keep the Bingo-established progressing distinction for nodes
@@ -2302,8 +2305,9 @@ export class ChallengeService {
       id: string;
       type: string;
       actorUserId: string;
-      username: string | null;
       displayName: string | null;
+      discriminator?: string | null;
+      profileHandle?: string | null;
       challengeId: string;
       title: string | null;
       milestone: number | null;
@@ -2329,8 +2333,9 @@ export class ChallengeService {
     const rows = await this.db
       .select({
         event: schema.activityEvents,
-        username: schema.users.username,
         displayName: schema.users.displayName,
+        discriminator: schema.users.discriminator,
+        profileHandle: schema.users.profileHandle,
       })
       .from(schema.activityEvents)
       .innerJoin(
@@ -2365,8 +2370,9 @@ export class ChallengeService {
         id: row.event.id,
         type: row.event.type,
         actorUserId: row.event.actorUserId,
-        username: row.username,
         displayName: row.displayName,
+        discriminator: row.discriminator,
+        profileHandle: row.profileHandle,
         challengeId: rawChallengeId,
         title:
           typeof payload.title === "string"
@@ -2453,11 +2459,9 @@ export class ChallengeService {
           );
         }
         if (this.events) {
-          await this.events.publish(
-            CHALLENGE_EVENT_TYPES.STARTED,
-            payload,
-            { actorUserId: challenge.creatorUserId },
-          );
+          await this.events.publish(CHALLENGE_EVENT_TYPES.STARTED, payload, {
+            actorUserId: challenge.creatorUserId,
+          });
         }
         markers.add(`${CHALLENGE_EVENT_TYPES.STARTED}:${challenge.id}`);
         started.push(challenge.id);

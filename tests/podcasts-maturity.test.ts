@@ -166,21 +166,27 @@ describe("Podcasts Maturity — Parser, Security, Domain State, gPodder & Cross-
       {
         id: userAId,
         email: "pod-a@test.local",
-        username: "podusera",
+        displayNameNormalized: "test user",
+        discriminator: "2073",
+        profileHandle: "podusera",
         displayName: "Pod User A",
         passwordHash: await hash("PasswordA123!"),
       },
       {
         id: userBId,
         email: "pod-b@test.local",
-        username: "poduserb",
+        displayNameNormalized: "test user",
+        discriminator: "2074",
+        profileHandle: "poduserb",
         displayName: "Pod User B",
         passwordHash: await hash("PasswordB123!"),
       },
       {
         id: userNoAddId,
         email: "pod-no-add@test.local",
-        username: "podusernoadd",
+        displayNameNormalized: "test user",
+        discriminator: "2075",
+        profileHandle: "podusernoadd",
         displayName: "Podcast Follow Only",
         passwordHash: await hash("PasswordC123!"),
       },
@@ -991,13 +997,11 @@ describe("Podcasts Maturity — Parser, Security, Domain State, gPodder & Cross-
       expect(
         (await request(cookieNoAdd, "search")).json().data[0].feed,
       ).toBeUndefined();
-      await db
-        .insert(schema.libraryMemberships)
-        .values({
-          userId: userNoAddId,
-          targetId: comicId,
-          targetType: "comic",
-        });
+      await db.insert(schema.libraryMemberships).values({
+        userId: userNoAddId,
+        targetId: comicId,
+        targetType: "comic",
+      });
       const existing = (await request(cookieNoAdd, "search")).json().data[0]
         .feed;
       expect(existing).toMatchObject({

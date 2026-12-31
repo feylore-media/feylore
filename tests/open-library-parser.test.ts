@@ -216,7 +216,9 @@ describe("open-library provider-fields", () => {
     expect(fields[OPEN_LIBRARY_PROVIDER_FIELD_KEYS.workId]).toBe("OL18931307W");
     expect(fields[OPEN_LIBRARY_PROVIDER_FIELD_KEYS.editionId]).toBe("OL82563M");
     expect(fields[OPEN_LIBRARY_PROVIDER_FIELD_KEYS.goodreads]).toBe("4481817");
-    expect(fields[OPEN_LIBRARY_PROVIDER_FIELD_KEYS.pagination]).toBe("333 p. ;");
+    expect(fields[OPEN_LIBRARY_PROVIDER_FIELD_KEYS.pagination]).toBe(
+      "333 p. ;",
+    );
     expect(fields[OPEN_LIBRARY_PROVIDER_FIELD_KEYS.subjectPlaces]).toBe(
       "Latin America",
     );
@@ -255,7 +257,9 @@ describe("open-library provider-fields", () => {
 
     expect(fields[OPEN_LIBRARY_PROVIDER_FIELD_KEYS.goodreads]).toBe("4481817");
     expect(
-      (fields as Record<string, string | undefined>)["open-library.unknown_service"],
+      (fields as Record<string, string | undefined>)[
+        "open-library.unknown_service"
+      ],
     ).toBeUndefined();
   });
 });
@@ -279,13 +283,13 @@ describe("open-library parser", () => {
       "OL82563M",
     );
     expect(
-      (result?.payload as Record<string, unknown>)["open-library.physicalFormat"],
+      (result?.payload as Record<string, unknown>)[
+        "open-library.physicalFormat"
+      ],
     ).toBeUndefined();
     expect(
       Object.values(result?.payload ?? {}).some(
-        (value) =>
-          typeof value === "string" &&
-          /^urn:uuid:/i.test(value),
+        (value) => typeof value === "string" && /^urn:uuid:/i.test(value),
       ),
     ).toBe(false);
   });

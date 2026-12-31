@@ -10,9 +10,7 @@ export function hashSessionToken(token: string, secret: string): string {
 }
 
 export function hashResetToken(token: string, secret: string): string {
-  return createHash("sha256")
-    .update(`reset:${secret}:${token}`)
-    .digest("hex");
+  return createHash("sha256").update(`reset:${secret}:${token}`).digest("hex");
 }
 
 export function verifySessionToken(

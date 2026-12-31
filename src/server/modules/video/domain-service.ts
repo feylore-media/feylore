@@ -45,7 +45,10 @@ export class VideoDomainService {
           eq(schema.videoEditions.workId, workId),
         ),
       )
-      .orderBy(asc(schema.videoEditions.sortOrder), asc(schema.videoEditions.createdAt));
+      .orderBy(
+        asc(schema.videoEditions.sortOrder),
+        asc(schema.videoEditions.createdAt),
+      );
 
     if (rows.length === 0) return [];
     const expressionIds = rows.map((r) => r.expressionId);
@@ -55,7 +58,9 @@ export class VideoDomainService {
         expressionId: schema.creativeWorkManifestations.expressionId,
       })
       .from(schema.creativeWorkManifestations)
-      .where(inArray(schema.creativeWorkManifestations.expressionId, expressionIds));
+      .where(
+        inArray(schema.creativeWorkManifestations.expressionId, expressionIds),
+      );
 
     const manifestIds = manifestations.map((m) => m.id);
     const reps = manifestIds.length
@@ -234,7 +239,10 @@ export class VideoDomainService {
           eq(schema.videoExtras.workId, workId),
         ),
       )
-      .orderBy(asc(schema.videoExtras.sortOrder), asc(schema.videoExtras.createdAt));
+      .orderBy(
+        asc(schema.videoExtras.sortOrder),
+        asc(schema.videoExtras.createdAt),
+      );
 
     return rows.map((row) => ({
       id: row.id,
@@ -418,7 +426,10 @@ export class VideoDomainService {
       .select()
       .from(schema.tvEpisodeOrders)
       .where(eq(schema.tvEpisodeOrders.showId, showId))
-      .orderBy(desc(schema.tvEpisodeOrders.isDefault), asc(schema.tvEpisodeOrders.name));
+      .orderBy(
+        desc(schema.tvEpisodeOrders.isDefault),
+        asc(schema.tvEpisodeOrders.name),
+      );
     if (orders.length === 0) return [];
 
     const orderIds = orders.map((o) => o.id);
@@ -589,7 +600,8 @@ export class VideoDomainService {
         ),
       )
       .returning({ id: schema.tvEpisodeOrders.id });
-    if (deleted.length === 0) throw new NotFoundError("Episode order not found");
+    if (deleted.length === 0)
+      throw new NotFoundError("Episode order not found");
   }
 
   // --- Planned Consumption (Watchlist / TBR) vs Acquisition Wishlist ---
@@ -778,8 +790,7 @@ export class VideoDomainService {
         startedAt: watchedAt,
         completedAt: watchedAt,
         editionId: input.editionId ?? null,
-        provenance:
-          input.source === "playback" ? "observed" : "imported",
+        provenance: input.source === "playback" ? "observed" : "imported",
         sourceType: input.source,
         notes: input.notes ?? null,
       })

@@ -86,7 +86,8 @@ export class ImportActivityService {
         representation_id: string | null;
         title: string | null;
         reason: string | null;
-        processing_status: "none" | "queued" | "running" | "completed" | "failed";
+        processing_status:
+          "none" | "queued" | "running" | "completed" | "failed";
         created_at: Date;
       }>(
         `SELECT id, user_id, source_kind, filename, module, outcome,

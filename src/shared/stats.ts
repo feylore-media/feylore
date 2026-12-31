@@ -100,7 +100,12 @@ export interface StatsHeatDay {
 }
 
 export interface StatsResponse {
-  profile: { username: string; displayName: string };
+  profile: {
+    id: string;
+    displayName: string;
+    discriminator: string;
+    profileHandle: string;
+  };
   range: StatsRange;
   headline: {
     domainCounts: StatsDomainCount[];

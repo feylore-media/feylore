@@ -1,7 +1,4 @@
-import type {
-  ReadingLocator,
-  LocatorText,
-} from "@shared/books";
+import type { ReadingLocator, LocatorText } from "@shared/books";
 import type {
   PublicationCapabilities,
   TocEntry,
@@ -40,7 +37,8 @@ export interface AnnotationItem {
   updatedAt: string;
 }
 
-export type ReaderPanel = "toc" | "bookmarks" | "annotations" | "typography" | null;
+export type ReaderPanel =
+  "toc" | "bookmarks" | "annotations" | "typography" | null;
 
 export interface TextSelectionState {
   locator: ReadingLocator;
@@ -71,10 +69,18 @@ export interface ReaderSessionState {
 
 export type ReaderSessionAction =
   | { type: "SET_LOADING"; loading: boolean }
-  | { type: "SET_ERROR"; error: ReaderErrorCode | null; message?: string | null }
+  | {
+      type: "SET_ERROR";
+      error: ReaderErrorCode | null;
+      message?: string | null;
+    }
   | { type: "SET_REPRESENTATION"; representationId: string }
   | { type: "SET_LOCATOR"; locator: ReadingLocator | null }
-  | { type: "SET_CAPABILITIES"; capabilities: PublicationCapabilities; toc: TocEntry[] }
+  | {
+      type: "SET_CAPABILITIES";
+      capabilities: PublicationCapabilities;
+      toc: TocEntry[];
+    }
   | { type: "SET_BOOKMARKS"; bookmarks: BookmarkItem[] }
   | { type: "SET_ANNOTATIONS"; annotations: AnnotationItem[] }
   | { type: "SET_TYPOGRAPHY"; typography: TypographyPreferences }
@@ -92,7 +98,11 @@ export function readerSessionReducer(
 ): ReaderSessionState {
   switch (action.type) {
     case "SET_LOADING":
-      return { ...state, loading: action.loading, error: action.loading ? null : state.error };
+      return {
+        ...state,
+        loading: action.loading,
+        error: action.loading ? null : state.error,
+      };
     case "SET_ERROR":
       return {
         ...state,
@@ -165,7 +175,8 @@ function bookmarkMatches(
   return bookmarks.some(
     (b) =>
       (locator.cfi && b.locator.cfi === locator.cfi) ||
-      (locator.href && b.locator.href === locator.href &&
+      (locator.href &&
+        b.locator.href === locator.href &&
         b.locator.progression === locator.progression),
   );
 }

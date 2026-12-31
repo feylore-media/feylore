@@ -79,7 +79,9 @@ describe("Books reader progress", () => {
     await ctx.db.insert(schema.users).values({
       id: userId,
       email: "reader@test.local",
-      username: "readeruser",
+      displayNameNormalized: "test user",
+      discriminator: "2020",
+      profileHandle: "readeruser",
       displayName: "Reader",
       passwordHash: await hash("password123"),
     });

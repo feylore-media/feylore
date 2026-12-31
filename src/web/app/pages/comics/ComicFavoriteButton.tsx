@@ -3,12 +3,20 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api";
 import { Button } from "../../../components/primitives";
 
-export function ComicFavoriteButton({ comicId, canEdit }: { comicId: string; canEdit: boolean }) {
+export function ComicFavoriteButton({
+  comicId,
+  canEdit,
+}: {
+  comicId: string;
+  canEdit: boolean;
+}) {
   const { t } = useTranslation("comics");
   const [favorite, setFavorite] = useState(false);
   const [error, setError] = useState(false);
   useEffect(() => {
-    void api<{ data: { favorite: boolean } }>(`/comics/${encodeURIComponent(comicId)}/favorite`)
+    void api<{ data: { favorite: boolean } }>(
+      `/comics/${encodeURIComponent(comicId)}/favorite`,
+    )
       .then((response) => setFavorite(response.data.favorite))
       .catch(() => setError(true));
   }, [comicId]);
@@ -18,10 +26,13 @@ export function ComicFavoriteButton({ comicId, canEdit }: { comicId: string; can
     setFavorite(next);
     setError(false);
     try {
-      const response = await api<{ data: { favorite: boolean } }>(`/comics/${encodeURIComponent(comicId)}/favorite`, {
-        method: "PUT",
-        body: JSON.stringify({ favorite: next }),
-      });
+      const response = await api<{ data: { favorite: boolean } }>(
+        `/comics/${encodeURIComponent(comicId)}/favorite`,
+        {
+          method: "PUT",
+          body: JSON.stringify({ favorite: next }),
+        },
+      );
       setFavorite(response.data.favorite);
     } catch {
       setFavorite(!next);
@@ -29,8 +40,18 @@ export function ComicFavoriteButton({ comicId, canEdit }: { comicId: string; can
     }
   }
 
-  return <>
-    {canEdit ? <Button variant={favorite ? "primary" : "subtle"} aria-pressed={favorite} onPress={() => void toggle()}>{t(favorite ? "removeComicFavorite" : "addComicFavorite")}</Button> : null}
-    {error ? <p role="alert">{t("favoriteError")}</p> : null}
-  </>;
+  return (
+    <>
+      {canEdit ? (
+        <Button
+          variant={favorite ? "primary" : "subtle"}
+          aria-pressed={favorite}
+          onPress={() => void toggle()}
+        >
+          {t(favorite ? "removeComicFavorite" : "addComicFavorite")}
+        </Button>
+      ) : null}
+      {error ? <p role="alert">{t("favoriteError")}</p> : null}
+    </>
+  );
 }

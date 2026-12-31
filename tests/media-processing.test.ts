@@ -103,7 +103,9 @@ describe("independent media processing operations", () => {
       headers: { cookie: ctx.cookie },
     });
     expect(getRes.statusCode).toBe(200);
-    expect(getRes.json().data.settings.defaultDestinationTemplates.books).toBeTruthy();
+    expect(
+      getRes.json().data.settings.defaultDestinationTemplates.books,
+    ).toBeTruthy();
 
     const putRes = await ctx.app.inject({
       method: "PUT",

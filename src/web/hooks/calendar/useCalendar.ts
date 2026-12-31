@@ -32,10 +32,7 @@ export function defaultCalendarWindow(): { from: string; to: string } {
   };
 }
 
-export function useCalendarEvents(
-  params: CalendarQueryParams,
-  enabled = true,
-) {
+export function useCalendarEvents(params: CalendarQueryParams, enabled = true) {
   const [events, setEvents] = useState<UpcomingEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

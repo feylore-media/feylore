@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { ProfileCardView } from "@shared/profile-platform";
 import {
-  formatUserHandle,
+  formatDisplayTag,
+  formatRemoteIdentity,
+  identityDisplayName,
   isNavigableUserIdentity,
   userProfilePath,
   type UserIdentityLike,
@@ -10,33 +13,59 @@ import {
 import { api } from "../../app/api";
 import { ProfileName } from "../profile/ProfileName";
 import { UserAvatar } from "./UserAvatar";
-import { UserHandle, UserLink } from "./UserHandle";
 import styles from "./users.module.css";
 
-export type UserIdentityVariant = "handle" | "compact" | "full";
+export type UserIdentityVariant =
+  "compact" | "standard" | "rich" | "handle" | "full";
 
 export interface UserIdentityProps {
   user: UserIdentityLike | null | undefined;
   variant?: UserIdentityVariant;
-  /** Avatar size override. Defaults: full -> md, others -> sm. */
+  /** Avatar size override. Defaults: rich/full -> md, others -> sm. */
   avatarSize?: "sm" | "md" | "lg";
   /** Enable hover/focus profile preview. Defaults to true for links. */
   withHoverCard?: boolean;
   /** Disable display-name cosmetics. Escape hatch for plain surfaces. */
   plain?: boolean;
+  /** Show the 4-digit discriminator inline when disambiguating. */
+  showDiscriminator?: boolean;
   className?: string;
 }
 
+export function UserLink({
+  profileHandle,
+  userId,
+  className,
+  ariaLabel,
+  children,
+}: {
+  profileHandle?: string | null;
+  userId: string;
+  className?: string;
+  ariaLabel?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Link
+      to={userProfilePath(profileHandle || userId)}
+      className={className}
+      aria-label={ariaLabel}
+      onClick={(e: React.MouseEvent) => e.stopPropagation()}
+    >
+      {children}
+    </Link>
+  );
+}
+
 /**
- * Canonical account attribution.
+ * Canonical display-name-first account identity presentation.
  *
- * - `handle`  -> `@sally`
- * - `compact` -> `Sally @sally`
- * - `full`    -> avatar + `Sally` + `@sally`
+ * - `compact`  -> Display Name (optional discriminator)
+ * - `standard` -> Avatar + Display Name + optional pronouns
+ * - `rich`     -> Avatar + Display Name + optional discriminator + pronouns
  *
- * Every variant links to the canonical `/users/:username` profile. Display
- * name may accompany the handle but never substitutes for it. Missing or
- * empty identities render a non-navigable "Deleted user" placeholder.
+ * Remote identities render `Display Name @ domain`.
+ * Missing or empty identities render a non-navigable "Deleted user" placeholder.
  */
 export function UserIdentity({
   user,
@@ -44,6 +73,7 @@ export function UserIdentity({
   avatarSize,
   withHoverCard = true,
   plain = false,
+  showDiscriminator = false,
   className,
 }: UserIdentityProps) {
   const { t } = useTranslation("profile");
@@ -58,63 +88,100 @@ export function UserIdentity({
     );
   }
 
-  const username = user.username;
-  const displayName = (user.displayName ?? "").trim();
-  const showDisplayName = variant !== "handle" && displayName.length > 0;
-  const showAvatar = variant === "full";
-  const size = avatarSize ?? (variant === "full" ? "md" : "sm");
-  const label = showDisplayName
-    ? `${displayName} ${formatUserHandle(username)}`
-    : formatUserHandle(username);
+  const displayName = identityDisplayName(user);
+  const isRich = variant === "rich" || variant === "full";
+  const isStandard = variant === "standard";
+  const showAvatar = isRich || isStandard;
+  const size = avatarSize ?? (isRich ? "md" : "sm");
+  const isRemote = Boolean(user.remoteInstance);
+  const label = isRemote
+    ? formatRemoteIdentity(displayName, user.remoteInstance!)
+    : showDiscriminator
+      ? formatDisplayTag(displayName, user.discriminator)
+      : displayName;
 
-  const identity = (
-    <UserLink
-      username={username}
-      className={[styles.link, styles.identity, className]
-        .filter(Boolean)
-        .join(" ")}
-      ariaLabel={label}
-    >
+  const content = (
+    <>
       {showAvatar && (
         <UserAvatar
-          displayName={displayName || username}
-          username={username}
+          displayName={displayName}
           avatarUrl={user.avatarUrl}
           size={size}
         />
       )}
       <span className={styles.identityText}>
-        {showDisplayName && (
-          <ProfileName
-            user={{ username, displayName, cosmetics: user.cosmetics ?? null }}
-            size="sm"
-            plain={plain}
-            className={styles.displayName}
-          />
+        <ProfileName
+          user={{ displayName, cosmetics: user.cosmetics ?? null }}
+          size="sm"
+          plain={plain}
+          className={styles.displayName}
+        />
+        {isRemote && (
+          <span className={styles.handle}> @ {user.remoteInstance}</span>
         )}
-        <UserHandle username={username} />
+        {!isRemote && showDiscriminator && user.discriminator && (
+          <span className={styles.handle}>#{user.discriminator}</span>
+        )}
+        {(isRich || isStandard) && user.pronouns && (
+          <span className={styles.hoverCardPronouns}> · {user.pronouns}</span>
+        )}
       </span>
+    </>
+  );
+
+  if (isRemote) {
+    return (
+      <span
+        className={[styles.identity, className].filter(Boolean).join(" ")}
+        aria-label={label}
+      >
+        {content}
+      </span>
+    );
+  }
+
+  const identity = (
+    <UserLink
+      profileHandle={user.profileHandle}
+      userId={user.id}
+      className={[styles.link, styles.identity, className]
+        .filter(Boolean)
+        .join(" ")}
+      ariaLabel={label}
+    >
+      {content}
     </UserLink>
   );
 
   if (!withHoverCard) return identity;
 
   return (
-    <UserHoverCardAnchor username={username}>{identity}</UserHoverCardAnchor>
+    <UserHoverCardAnchor
+      userId={user.id}
+      displayName={displayName}
+      discriminator={user.discriminator}
+      profileHandle={user.profileHandle}
+    >
+      {identity}
+    </UserHoverCardAnchor>
   );
 }
 
 /**
- * Progressive-enhancement hover/focus card. Describes the user (`@sally`),
- * never contextual activity (read dates, ratings, reviews belong to the
- * activity event or media treatment). Clicking the wrapped identity always
- * navigates normally; touch never depends on hover.
+ * Progressive-enhancement hover/focus card. Clicking the wrapped identity
+ * navigates to `/u/:handle`; touch devices open the profile directly.
  */
 export function UserHoverCardAnchor({
-  username,
+  userId,
+  displayName,
+  discriminator,
+  profileHandle,
   children,
 }: {
-  username: string;
+  userId: string;
+  displayName: string;
+  discriminator?: string | null;
+  profileHandle?: string | null;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -146,7 +213,6 @@ export function UserHoverCardAnchor({
       window.clearTimeout(closeTimer.current);
       closeTimer.current = null;
     }
-    // Small delay avoids card flashing during pointer transit.
     openTimer.current = window.setTimeout(() => setOpen(true), 250);
   }
 
@@ -160,21 +226,21 @@ export function UserHoverCardAnchor({
 
   useEffect(() => {
     if (!open) return;
-    if (loadedFor.current === username && (card || error)) return;
+    if (loadedFor.current === userId && (card || error)) return;
     let live = true;
     setLoading(true);
     setError(false);
     void api<{ data: ProfileCardView }>(
-      `/profiles/${encodeURIComponent(username)}/card`,
+      `/users/${encodeURIComponent(userId)}/card`,
     )
       .then((res) => {
         if (!live) return;
-        loadedFor.current = username;
+        loadedFor.current = userId;
         setCard(res.data);
       })
       .catch(() => {
         if (!live) return;
-        loadedFor.current = username;
+        loadedFor.current = userId;
         setError(true);
       })
       .finally(() => {
@@ -184,7 +250,7 @@ export function UserHoverCardAnchor({
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, username]);
+  }, [open, userId]);
 
   return (
     <span
@@ -199,7 +265,7 @@ export function UserHoverCardAnchor({
         <span
           className={styles.hoverCard}
           role="dialog"
-          aria-label={formatUserHandle(username)}
+          aria-label={formatDisplayTag(displayName, discriminator)}
           onMouseEnter={() => {
             if (closeTimer.current) {
               window.clearTimeout(closeTimer.current);
@@ -209,7 +275,10 @@ export function UserHoverCardAnchor({
           onMouseLeave={scheduleClose}
         >
           <UserHoverCardBody
-            username={username}
+            userId={userId}
+            displayName={displayName}
+            discriminator={discriminator}
+            profileHandle={profileHandle}
             card={card}
             loading={loading}
             error={error}
@@ -221,12 +290,18 @@ export function UserHoverCardAnchor({
 }
 
 export function UserHoverCardBody({
-  username,
+  userId,
+  displayName,
+  discriminator,
+  profileHandle,
   card,
   loading,
   error,
 }: {
-  username: string;
+  userId: string;
+  displayName: string;
+  discriminator?: string | null;
+  profileHandle?: string | null;
   card: ProfileCardView | null;
   loading: boolean;
   error: boolean;
@@ -240,17 +315,20 @@ export function UserHoverCardBody({
     );
   }
   if (error || !card) {
-    // Privacy-preserving: an unloadable card degrades to the plain handle
-    // link rather than leaking why (private vs missing).
     return (
       <span className={styles.hoverCardHeader}>
         <span>
           <span className={styles.hoverCardName}>
-            {formatUserHandle(username)}
+            {formatDisplayTag(displayName, discriminator)}
           </span>
           <span className={styles.hoverCardMeta}>
             {" "}
-            {t("cardUnavailable", { defaultValue: "View profile" })}
+            <a
+              href={userProfilePath(profileHandle || userId)}
+              onClick={(e: React.MouseEvent) => e.stopPropagation()}
+            >
+              {t("cardUnavailable", { defaultValue: "View profile" })}
+            </a>
           </span>
         </span>
       </span>
@@ -261,7 +339,6 @@ export function UserHoverCardBody({
       <span className={styles.hoverCardHeader}>
         <UserAvatar
           displayName={card.displayName}
-          username={card.username}
           avatarUrl={card.avatarUrl}
           size="md"
         />
@@ -269,18 +346,13 @@ export function UserHoverCardBody({
           <span className={styles.hoverCardName}>
             <ProfileName
               user={{
-                username: card.username,
                 displayName: card.displayName,
                 cosmetics: card.cosmetics ?? null,
               }}
               size="sm"
             />
           </span>
-          <br />
-          <UserHandle
-            username={card.username}
-            className={styles.hoverCardHandle}
-          />
+          <span className={styles.hoverCardHandle}> #{card.discriminator}</span>
           {card.pronouns && (
             <span className={styles.hoverCardPronouns}> · {card.pronouns}</span>
           )}
@@ -296,8 +368,8 @@ export function UserHoverCardBody({
           ` · ${t("followingBadge", { defaultValue: "Following" })}`}
         {" · "}
         <a
-          href={userProfilePath(card.username)}
-          onClick={(e) => e.stopPropagation()}
+          href={userProfilePath(card.profileHandle || card.userId)}
+          onClick={(e: React.MouseEvent) => e.stopPropagation()}
         >
           {t("viewProfile", { defaultValue: "View profile" })}
         </a>

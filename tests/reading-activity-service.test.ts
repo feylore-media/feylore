@@ -58,7 +58,9 @@ describe("ReadingActivityService", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "reading-activity@test.local",
-      username: "readingactivity",
+      displayNameNormalized: "test user",
+      discriminator: "2083",
+      profileHandle: "readingactivity",
       displayName: "Reading Activity",
       passwordHash: await hash("password123"),
     });

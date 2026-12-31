@@ -47,7 +47,9 @@ describe("Music playlists", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "music-playlists@test.local",
-      username: "musicplaylists",
+      displayNameNormalized: "test user",
+      discriminator: "2056",
+      profileHandle: "musicplaylists",
       displayName: "Music Playlists",
       passwordHash: await hash("password123"),
     });

@@ -127,7 +127,11 @@ async function outboundFetchResponse(
         received = true;
         await admission?.verify();
         await controls?.observe(response.status, response.headers);
-        if (response.status >= 300 && response.status < 400 && response.status !== 304) {
+        if (
+          response.status >= 300 &&
+          response.status < 400 &&
+          response.status !== 304
+        ) {
           await response.body?.cancel();
           if (redirectsFollowed >= maxRedirects)
             throw new OutboundFetchError(
@@ -178,7 +182,12 @@ async function outboundFetchResponse(
 export async function outboundFetch(
   urlString: string,
   options: OutboundFetchOptions = {},
-): Promise<{ status: number; body: string; headers: Headers; finalUrl?: string }> {
+): Promise<{
+  status: number;
+  body: string;
+  headers: Headers;
+  finalUrl?: string;
+}> {
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
   let release = async () => {};
   let admitted: Awaited<ReturnType<typeof outboundFetchResponse>> | undefined;
@@ -204,7 +213,12 @@ export async function outboundFetch(
     admitted.signal.throwIfAborted();
     await admitted.verify();
     const body = Buffer.concat(chunks).toString("utf8");
-    return { status: response.status, body, headers: response.headers, finalUrl: admitted.finalUrl };
+    return {
+      status: response.status,
+      body,
+      headers: response.headers,
+      finalUrl: admitted.finalUrl,
+    };
   } catch (err) {
     if (
       admitted &&

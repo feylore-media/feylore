@@ -7,7 +7,9 @@ export const relationshipEntityTypeSchema = z.enum([
   "movie",
   "tv",
 ]);
-export type RelationshipEntityType = z.infer<typeof relationshipEntityTypeSchema>;
+export type RelationshipEntityType = z.infer<
+  typeof relationshipEntityTypeSchema
+>;
 
 export const relationshipTypeSchema = z.enum([
   "related_edition",
@@ -166,7 +168,9 @@ export function validateRelationshipEndpoints(
     case "novelization_of":
       if (
         (sourceType !== "book" && sourceType !== "audiobook") ||
-        (targetType !== "movie" && targetType !== "tv" && targetType !== "comic")
+        (targetType !== "movie" &&
+          targetType !== "tv" &&
+          targetType !== "comic")
       ) {
         return {
           ok: false,
@@ -177,7 +181,9 @@ export function validateRelationshipEndpoints(
       return { ok: true };
     case "novelized_as":
       if (
-        (sourceType !== "movie" && sourceType !== "tv" && sourceType !== "comic") ||
+        (sourceType !== "movie" &&
+          sourceType !== "tv" &&
+          sourceType !== "comic") ||
         (targetType !== "book" && targetType !== "audiobook")
       ) {
         return {

@@ -39,7 +39,9 @@ export class ClubUpcomingService {
     return this.project(clubs, from, to, limit);
   }
 
-  private async clubsForUser(user: AuthUser): Promise<{ id: string; name: string }[]> {
+  private async clubsForUser(
+    user: AuthUser,
+  ): Promise<{ id: string; name: string }[]> {
     return this.db
       .select({ id: s.clubs.id, name: s.clubs.name })
       .from(s.clubs)

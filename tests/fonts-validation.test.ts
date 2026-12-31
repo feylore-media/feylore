@@ -144,30 +144,21 @@ describe("Font structural validation", () => {
 // Real font file (if fixture is present)
 // ---------------------------------------------------------------------------
 
-const fixturePath = resolve(
-  __dirname,
-  "fixtures/conversion/Abel-Regular.ttf",
-);
+const fixturePath = resolve(__dirname, "fixtures/conversion/Abel-Regular.ttf");
 
 describe("Real font file validation", () => {
   const fixtureExists = existsSync(fixturePath);
 
-  it.skipIf(!fixtureExists)(
-    "validates Abel-Regular.ttf successfully",
-    () => {
-      const data = readFileSync(fixturePath);
-      const result = validateFontStructure(data, DEFAULT_OPTIONS);
-      expect(result.ok).toBe(true);
-      expect(result.format).toBe("ttf");
-    },
-  );
+  it.skipIf(!fixtureExists)("validates Abel-Regular.ttf successfully", () => {
+    const data = readFileSync(fixturePath);
+    const result = validateFontStructure(data, DEFAULT_OPTIONS);
+    expect(result.ok).toBe(true);
+    expect(result.format).toBe("ttf");
+  });
 
-  it.skipIf(!fixtureExists)(
-    "detects Abel-Regular.ttf as TTF format",
-    () => {
-      const data = readFileSync(fixturePath);
-      const result = detectFontFormat(data);
-      expect(result).toEqual({ detected: true, format: "ttf" });
-    },
-  );
+  it.skipIf(!fixtureExists)("detects Abel-Regular.ttf as TTF format", () => {
+    const data = readFileSync(fixturePath);
+    const result = detectFontFormat(data);
+    expect(result).toEqual({ detected: true, format: "ttf" });
+  });
 });

@@ -79,11 +79,7 @@ export function Button({
         ? styles.buttonSubtle
         : styles.button;
   const sizeCls =
-    size === "sm"
-      ? styles.buttonSm
-      : size === "lg"
-        ? styles.buttonLg
-        : "";
+    size === "sm" ? styles.buttonSm : size === "lg" ? styles.buttonLg : "";
   const cls = [variantCls, sizeCls, iconOnly ? styles.buttonIcon : ""]
     .filter(Boolean)
     .join(" ");
@@ -134,13 +130,12 @@ export function ButtonLink({
         ? styles.buttonSubtle
         : styles.button;
   const sizeCls =
-    size === "sm"
-      ? styles.buttonSm
-      : size === "lg"
-        ? styles.buttonLg
-        : "";
+    size === "sm" ? styles.buttonSm : size === "lg" ? styles.buttonLg : "";
   return (
-    <Link className={`${variantCls} ${sizeCls} ${className}`.trim()} {...props} />
+    <Link
+      className={`${variantCls} ${sizeCls} ${className}`.trim()}
+      {...props}
+    />
   );
 }
 

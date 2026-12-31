@@ -14,7 +14,10 @@ import {
   favoriteUpdateSchema,
   trackListQuerySchema,
 } from "../../shared/music.js";
-import { fetchLyricsFromLrclib, parseSyncedLrc } from "../modules/music/lrclib.js";
+import {
+  fetchLyricsFromLrclib,
+  parseSyncedLrc,
+} from "../modules/music/lrclib.js";
 import {
   startAudioTranscodeStream,
   TRANSCODE_AUDIO_FORMATS,
@@ -68,12 +71,16 @@ export function registerMusicDomainRoutes(
   app.post("/api/v1/music/albums/:slug/listen", async (request, reply) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.MUSIC_READ);
-    const { slug } = z.object({ slug: z.string().min(1) }).parse(request.params);
+    const { slug } = z
+      .object({ slug: z.string().min(1) })
+      .parse(request.params);
     const body = z
       .object({
         playedAt: z.string().datetime().optional(),
         listenedSeconds: z.number().int().min(0).max(86400).optional(),
-        source: z.enum(["manual", "physical", "vinyl", "cd", "cassette"]).default("manual"),
+        source: z
+          .enum(["manual", "physical", "vinyl", "cd", "cassette"])
+          .default("manual"),
       })
       .parse(request.body ?? {});
     const album = await ctx.music.getAlbumByRef(slug);
@@ -237,15 +244,18 @@ export function registerMusicDomainRoutes(
     return reply.status(201).send({ data });
   });
 
-  app.delete("/api/v1/music/physical/copies/:copyId", async (request, reply) => {
-    const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
-    const { copyId } = z
-      .object({ copyId: z.string().uuid() })
-      .parse(request.params);
-    await ctx.musicDomain.deletePhysicalCopy(user.id, copyId);
-    return reply.status(204).send();
-  });
+  app.delete(
+    "/api/v1/music/physical/copies/:copyId",
+    async (request, reply) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
+      const { copyId } = z
+        .object({ copyId: z.string().uuid() })
+        .parse(request.params);
+      await ctx.musicDomain.deletePhysicalCopy(user.id, copyId);
+      return reply.status(204).send();
+    },
+  );
 
   // --- Track Lyrics (Local + Manual Edit + Optional LRCLIB Lookup) ---
 
@@ -274,7 +284,10 @@ export function registerMusicDomainRoutes(
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     const body = z
       .object({
-        lyrics: z.string().max(256 * 1024).nullable(),
+        lyrics: z
+          .string()
+          .max(256 * 1024)
+          .nullable(),
         lyricsSynced: z.boolean().optional(),
       })
       .parse(request.body);
@@ -331,7 +344,9 @@ export function registerMusicDomainRoutes(
       durationSeconds: track.durationSeconds,
     });
     if (!result) {
-      return { data: { fetched: false, lyrics: null, lyricsSynced: false, lines: [] } };
+      return {
+        data: { fetched: false, lyrics: null, lyricsSynced: false, lines: [] },
+      };
     }
     await ctx.db
       .update(schema.musicTracks)
@@ -406,7 +421,9 @@ export function registerMusicDomainRoutes(
   app.get("/api/v1/music/playlists/:slug/export", async (request, reply) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.MUSIC_READ);
-    const { slug } = z.object({ slug: z.string().min(1) }).parse(request.params);
+    const { slug } = z
+      .object({ slug: z.string().min(1) })
+      .parse(request.params);
     const { format } = z
       .object({ format: z.enum(["m3u", "xspf"]).default("m3u") })
       .parse(request.query);

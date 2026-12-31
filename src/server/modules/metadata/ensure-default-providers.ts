@@ -12,7 +12,9 @@ export async function ensureDefaultMetadataProviders(
     if (descriptor.implemented === false) continue;
     if (getMetadataSourceCategory(descriptor) !== "provider") continue;
 
-    const requiresConfig = descriptor.configSchema?.some((field) => field.required);
+    const requiresConfig = descriptor.configSchema?.some(
+      (field) => field.required,
+    );
     if (requiresConfig) continue;
 
     const existing = await metadata.getProviderRow(descriptor.id);

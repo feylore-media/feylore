@@ -613,9 +613,7 @@ export function PlaybackProvider({
               controller.signal,
               preferences.replayGainMode,
               preferences.replayGainPreampDb,
-            ).catch(
-              () => undefined,
-            )
+            ).catch(() => undefined)
           : undefined);
       if (cancelled || !isCurrentSession(token)) {
         song?.destroy();

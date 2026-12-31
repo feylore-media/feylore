@@ -12,7 +12,10 @@ export function formatBookProgressLabel(locator: ReadingLocator): {
   const percent = hasPercent ? Math.round(progression * 100) : undefined;
 
   if (title && percent !== undefined) {
-    return { progressLabel: `${title} · ${percent}%`, progressPercent: percent };
+    return {
+      progressLabel: `${title} · ${percent}%`,
+      progressPercent: percent,
+    };
   }
   if (title) {
     return { progressLabel: title };

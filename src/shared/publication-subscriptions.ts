@@ -20,7 +20,7 @@ export interface SeriesFeed {
   nextFetchAt: string | null;
 }
 export interface FeedRelease {
-  chapterDetails?:import("./comic-discovery.js").Chapter|null;
+  chapterDetails?: import("./comic-discovery.js").Chapter | null;
   id: string;
   title: string;
   destination: string;

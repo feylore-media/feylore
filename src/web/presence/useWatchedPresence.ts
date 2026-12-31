@@ -8,7 +8,7 @@ import { usePresenceStream } from "./presence-stream-context";
  * stream, with an initial HTTP fetch fallback.
  */
 export function useWatchedPresence(
-  username: string,
+  userId: string,
 ): PresenceSnapshot | null | undefined {
   const ctx = usePresenceStream();
   const [fallback, setFallback] = useState<PresenceSnapshot | null | undefined>(
@@ -18,17 +18,17 @@ export function useWatchedPresence(
   const subscribe = ctx?.subscribe;
   useEffect(() => {
     if (!subscribe) return;
-    return subscribe(username);
-  }, [subscribe, username]);
+    return subscribe(userId);
+  }, [subscribe, userId]);
 
-  const streamSnapshot = ctx ? ctx.getSnapshot(username) : undefined;
+  const streamSnapshot = ctx ? ctx.getSnapshot(userId) : undefined;
 
   useEffect(() => {
     if (streamSnapshot !== undefined) return;
     let active = true;
     setFallback(undefined);
     void api<{ data: unknown; snapshot?: PresenceSnapshot | null }>(
-      `/profiles/${encodeURIComponent(username)}/presence`,
+      `/users/${encodeURIComponent(userId)}/presence`,
     )
       .then((res) => {
         if (active) setFallback(res.snapshot ?? null);
@@ -39,7 +39,7 @@ export function useWatchedPresence(
     return () => {
       active = false;
     };
-  }, [username, streamSnapshot]);
+  }, [userId, streamSnapshot]);
 
   return streamSnapshot !== undefined ? streamSnapshot : fallback;
 }

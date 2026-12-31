@@ -20,7 +20,9 @@ describe("admin sections", () => {
   });
 
   it("resolves first admin path to the dashboard", () => {
-    expect(getFirstAdminPath([PERMISSIONS.SYSTEM_SETTINGS_READ])).toBe("/admin");
+    expect(getFirstAdminPath([PERMISSIONS.SYSTEM_SETTINGS_READ])).toBe(
+      "/admin",
+    );
     expect(getFirstAdminPath([PERMISSIONS.AUDIT_READ])).toBe("/admin");
     expect(getFirstAdminPath([])).toBe("/admin");
   });

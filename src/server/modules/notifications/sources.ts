@@ -37,7 +37,9 @@ export interface NotificationDraft {
 
 export interface NotificationSource {
   eventType: string;
-  resolve(event: DomainEvent): Promise<NotificationDraft[]> | NotificationDraft[];
+  resolve(
+    event: DomainEvent,
+  ): Promise<NotificationDraft[]> | NotificationDraft[];
 }
 
 export class NotificationSourceRegistry {

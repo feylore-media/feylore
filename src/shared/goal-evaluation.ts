@@ -62,7 +62,9 @@ function candidateDomains(workType: string): string[] {
   return [workType, aliases[workType] ?? workType];
 }
 
-function formatPredicate(expression: Extract<GoalRuleExpression, { type: "predicate" }>): string {
+function formatPredicate(
+  expression: Extract<GoalRuleExpression, { type: "predicate" }>,
+): string {
   return `${expression.field} ${expression.operator} ${JSON.stringify(expression.value)}`;
 }
 
@@ -73,10 +75,12 @@ function explainExpression(
   if (expression.type === "predicate") {
     return evaluateGoalRule(subject, expression)
       ? []
-      : [{
-          predicate: formatPredicate(expression),
-          reason: `The candidate value for ${expression.field} did not satisfy the predicate`,
-        }];
+      : [
+          {
+            predicate: formatPredicate(expression),
+            reason: `The candidate value for ${expression.field} did not satisfy the predicate`,
+          },
+        ];
   }
 
   const childFailures = expression.children.map((child) =>
@@ -129,7 +133,9 @@ export function evaluateCandidate(
   return { eligible: failures.length === 0, failures };
 }
 
-function aggregationFor(goal: Pick<GoalRecord, "aggregation" | "metric">): GoalAggregation {
+function aggregationFor(
+  goal: Pick<GoalRecord, "aggregation" | "metric">,
+): GoalAggregation {
   return goal.aggregation ?? { kind: "count" };
 }
 
@@ -146,9 +152,11 @@ export function aggregateGoalCandidates(
   const distinct = new Map<string, GoalCandidate>();
 
   for (const candidate of qualifying) {
-    const key = goal.metric === "works"
-      ? `${candidate.workType}:${candidate.workId}`
-      : candidate.distinctKey ?? `${candidate.workType}:${candidate.workId}`;
+    const key =
+      goal.metric === "works"
+        ? `${candidate.workType}:${candidate.workId}`
+        : (candidate.distinctKey ??
+          `${candidate.workType}:${candidate.workId}`);
     if (!distinct.has(key)) distinct.set(key, candidate);
   }
 
@@ -161,7 +169,8 @@ export function aggregateGoalCandidates(
     current = 0;
     contributingItems = 0;
     for (const candidate of candidates) {
-      const value = definition?.candidateValue(candidate) ?? candidate.contribution ?? null;
+      const value =
+        definition?.candidateValue(candidate) ?? candidate.contribution ?? null;
       if (value == null || !Number.isFinite(value)) {
         missingContributionData += 1;
       } else {
@@ -171,18 +180,20 @@ export function aggregateGoalCandidates(
     }
   } else {
     const definition = getGoalDimensionDefinition(aggregation.field);
-    const values = candidates.flatMap((candidate) =>
-      definition?.candidateValues(candidate) ??
-      (candidate.attributes[aggregation.field] == null
-        ? []
-        : [candidate.attributes[aggregation.field]]),
+    const values = candidates.flatMap(
+      (candidate) =>
+        definition?.candidateValues(candidate) ??
+        (candidate.attributes[aggregation.field] == null
+          ? []
+          : [candidate.attributes[aggregation.field]]),
     );
     current = new Set(values.map((value) => String(value))).size;
   }
 
-  const percentage = goal.target <= 0
-    ? 0
-    : Math.min(100, Math.round((current / goal.target) * 100));
+  const percentage =
+    goal.target <= 0
+      ? 0
+      : Math.min(100, Math.round((current / goal.target) * 100));
   return {
     current,
     target: goal.target,

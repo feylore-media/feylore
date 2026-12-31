@@ -18,10 +18,7 @@ export function validateActivityDuration(
     return 0;
   }
 
-  const capped = Math.min(
-    requestedDuration,
-    policy.maxActiveBurstSeconds,
-  );
+  const capped = Math.min(requestedDuration, policy.maxActiveBurstSeconds);
 
   if (startedAt) {
     const maxElapsed =

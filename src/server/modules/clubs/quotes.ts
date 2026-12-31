@@ -295,8 +295,9 @@ export class ClubQuotesService {
     const rows = await this.db
       .select({
         quote: schema.clubQuotes,
-        authorUsername: schema.users.username,
         authorDisplayName: schema.users.displayName,
+        authorDiscriminator: schema.users.discriminator,
+        authorProfileHandle: schema.users.profileHandle,
         authorCosmetics: schema.userProfiles.cosmetics,
       })
       .from(schema.clubQuotes)
@@ -327,8 +328,9 @@ export class ClubQuotesService {
           id: row.quote.id,
           clubId: row.quote.clubId,
           authorUserId: row.quote.authorUserId,
-          authorUsername: row.authorUsername,
           authorDisplayName: row.authorDisplayName,
+          authorDiscriminator: row.authorDiscriminator,
+          authorProfileHandle: row.authorProfileHandle,
           authorCosmetics: normalizeProfileCosmetics(row.authorCosmetics),
           workSubjectType: row.quote
             .workSubjectType as ClubQuotePublic["workSubjectType"],

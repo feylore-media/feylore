@@ -91,7 +91,10 @@ export class LocatorService {
   compare(
     a: CanonicalLocator,
     b: CanonicalLocator,
-    options?: { readingDirection?: "ltr" | "rtl"; sameRepresentation?: boolean },
+    options?: {
+      readingDirection?: "ltr" | "rtl";
+      sameRepresentation?: boolean;
+    },
   ): LocatorComparisonResult {
     return compareCanonicalLocators(a, b, options);
   }
@@ -172,7 +175,10 @@ export class LocatorService {
       if (safeTarget < next || track === tracks[tracks.length - 1]) {
         return {
           trackIndex: track.trackIndex,
-          offsetSeconds: Math.max(0, Math.min(track.durationSeconds, safeTarget - cursor)),
+          offsetSeconds: Math.max(
+            0,
+            Math.min(track.durationSeconds, safeTarget - cursor),
+          ),
           mappingQuality: "exact",
           strategy: "audio_cumulative_to_track_offset",
         };
@@ -214,7 +220,8 @@ export class LocatorService {
         pageIndex: mapped,
         totalPages: lineage.targetTotalPages,
         pageHalf: extractPageHalf(sourceLocator),
-        viewportOffsetY: sourceLocator.locations.otherLocations?.viewportOffsetY,
+        viewportOffsetY:
+          sourceLocator.locations.otherLocations?.viewportOffsetY,
         contentRevision: options?.targetContentRevision,
         href: options?.targetHref,
       }),
@@ -249,7 +256,8 @@ export class LocatorService {
         locator: temporalLocator({
           positionSeconds:
             sourceTotalDurationSeconds > 0
-              ? (seconds / sourceTotalDurationSeconds) * targetTotalDurationSeconds
+              ? (seconds / sourceTotalDurationSeconds) *
+                targetTotalDurationSeconds
               : seconds,
           durationSeconds: targetTotalDurationSeconds,
           contentRevision: options?.targetContentRevision,
@@ -494,17 +502,17 @@ export class LocatorService {
     return result;
   }
 
-  async toKoreaderXPointer(
-    epubBytes: Uint8Array,
-    locator: CanonicalLocator,
-  ) {
+  async toKoreaderXPointer(epubBytes: Uint8Array, locator: CanonicalLocator) {
     return canonicalToKoreaderXPointer(epubBytes, locator);
   }
 
   async convertEpub(
     targetEpubBytes: Uint8Array,
     sourceLocator: CanonicalLocator,
-    options?: { targetRepresentationId?: string; targetContentRevision?: string },
+    options?: {
+      targetRepresentationId?: string;
+      targetContentRevision?: string;
+    },
   ): Promise<LocatorConversionResult> {
     const cacheKey =
       options?.targetRepresentationId && options?.targetContentRevision

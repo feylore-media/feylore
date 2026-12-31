@@ -392,8 +392,9 @@ export interface ProfileFollowCounts {
  */
 export interface ProfileCardView {
   userId: string;
-  username: string;
   displayName: string;
+  discriminator: string;
+  profileHandle: string;
   avatarUrl?: string;
   pronouns: string | null;
   bio: string | null;
@@ -404,13 +405,15 @@ export interface ProfileCardView {
 }
 
 export interface ViewerProfileView {
-  username: string;
+  id: string;
   displayName: string;
+  discriminator: string;
+  profileHandle: string;
   pronouns: string | null;
   bio: string | null;
   avatarUrl?: string;
   bannerUrl?: string;
-  profileVisibility: "public" | "members" | "private";
+  profileVisibility: "app" | "followers" | "private";
   isOwner: boolean;
   isFollowing: boolean;
   counts: ProfileFollowCounts;

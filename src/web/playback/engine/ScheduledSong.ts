@@ -1,7 +1,4 @@
-import {
-  computeReplayGainLinear,
-  type ReplayGainMode,
-} from "@shared/playback";
+import { computeReplayGainLinear, type ReplayGainMode } from "@shared/playback";
 import type { PlaybackState } from "../context/playbackReducer";
 import type { EngineState, PlaybackEngine } from "./PlaybackEngine";
 import { isAuthenticatedFileContentUrl } from "../../lib/urls";
@@ -120,7 +117,10 @@ export async function decodeSong(
     );
     return new ScheduledSong(context, item, buffer, rgLinear, actualPcmBytes);
   } finally {
-    inFlightDecodedPcmBytes = Math.max(0, inFlightDecodedPcmBytes - reservation);
+    inFlightDecodedPcmBytes = Math.max(
+      0,
+      inFlightDecodedPcmBytes - reservation,
+    );
   }
 }
 

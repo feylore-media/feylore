@@ -28,7 +28,9 @@ describe("Library View settings API", () => {
     await db.insert(schema.users).values({
       id: userId,
       email,
-      username: `user-${userIds.length}-${userId.slice(-8)}`,
+      displayNameNormalized: "test user",
+      discriminator: "2047",
+      profileHandle: `user-${userIds.length}-${userId.slice(-8)}`,
       displayName: "Library Settings User",
       passwordHash: await hash("password123"),
     });

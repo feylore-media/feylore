@@ -277,7 +277,8 @@ export function SettingsPlaybackPage() {
             disabled={saving}
             onChange={(e) =>
               void patchPlayback({
-                replayGainMode: e.target.value as PlaybackSettings["replayGainMode"],
+                replayGainMode: e.target
+                  .value as PlaybackSettings["replayGainMode"],
               })
             }
           >
@@ -285,10 +286,14 @@ export function SettingsPlaybackPage() {
               {t("replayGainOff", { defaultValue: "Off" })}
             </option>
             <option value="track">
-              {t("replayGainTrack", { defaultValue: "Track gain (playlists & mixes)" })}
+              {t("replayGainTrack", {
+                defaultValue: "Track gain (playlists & mixes)",
+              })}
             </option>
             <option value="album">
-              {t("replayGainAlbum", { defaultValue: "Album gain (preserve album dynamics)" })}
+              {t("replayGainAlbum", {
+                defaultValue: "Album gain (preserve album dynamics)",
+              })}
             </option>
           </Select>
         </SettingsRow>
@@ -325,9 +330,7 @@ export function SettingsPlaybackPage() {
           value={Math.round(settings.crossfadeSeconds)}
           isDisabled={saving}
           formatValue={(v) =>
-            v === 0
-              ? t("crossfadeOff", { defaultValue: "Off" })
-              : `${v}s`
+            v === 0 ? t("crossfadeOff", { defaultValue: "Off" }) : `${v}s`
           }
           onChange={(value) => {
             setSettings((prev) => ({ ...prev, crossfadeSeconds: value }));

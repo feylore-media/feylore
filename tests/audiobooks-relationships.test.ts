@@ -48,7 +48,9 @@ describe("Audiobook relationships", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "ab-rel@test.local",
-      username: "abrel",
+      displayNameNormalized: "test user",
+      discriminator: "2014",
+      profileHandle: "abrel",
       displayName: "AB Rel",
       passwordHash: await hash("password123"),
     });

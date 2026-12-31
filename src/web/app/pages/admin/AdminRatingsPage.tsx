@@ -100,7 +100,9 @@ function DimensionEditor({
         />
       </div>
       <div className={pageStyles.formField}>
-        <label htmlFor={`dim-desc-${key}`}>{t("ratingsDimensionDescription")}</label>
+        <label htmlFor={`dim-desc-${key}`}>
+          {t("ratingsDimensionDescription")}
+        </label>
         <textarea
           id={`dim-desc-${key}`}
           rows={2}
@@ -133,8 +135,21 @@ function DimensionEditor({
           value={displayOrder}
           onChange={(e) => setDisplayOrder(Number(e.target.value))}
         />
-        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)", justifyContent: "flex-end" }}>
-          <label style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: "var(--space-2)",
+            justifyContent: "flex-end",
+          }}
+        >
+          <label
+            style={{
+              display: "flex",
+              gap: "var(--space-2)",
+              alignItems: "center",
+            }}
+          >
             <input
               type="checkbox"
               checked={required}
@@ -142,7 +157,13 @@ function DimensionEditor({
             />
             {t("ratingsDimensionRequired")}
           </label>
-          <label style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
+          <label
+            style={{
+              display: "flex",
+              gap: "var(--space-2)",
+              alignItems: "center",
+            }}
+          >
             <input
               type="checkbox"
               checked={contributes}
@@ -150,7 +171,13 @@ function DimensionEditor({
             />
             {t("ratingsDimensionContributes")}
           </label>
-          <label style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
+          <label
+            style={{
+              display: "flex",
+              gap: "var(--space-2)",
+              alignItems: "center",
+            }}
+          >
             <input
               type="checkbox"
               checked={enabled}
@@ -160,8 +187,18 @@ function DimensionEditor({
           </label>
         </div>
       </div>
-      <div style={{ display: "flex", gap: "var(--space-3)", marginTop: "var(--space-3)" }}>
-        <Button variant="primary" disabled={busy || !key || !name} onClick={() => void submit()}>
+      <div
+        style={{
+          display: "flex",
+          gap: "var(--space-3)",
+          marginTop: "var(--space-3)",
+        }}
+      >
+        <Button
+          variant="primary"
+          disabled={busy || !key || !name}
+          onClick={() => void submit()}
+        >
           {busy ? "…" : t("ratingsSave")}
         </Button>
         <Button onClick={onCancel}>{t("cancel")}</Button>
@@ -187,11 +224,15 @@ function SettingsEditor({
   const [error, setError] = useState<string | null>(null);
 
   const providerKeys = providers.map((p) => p.key);
-  const editing = providerKeys.includes((draft.externalPosting?.providers?.[0] ?? { key: "" }).key)
+  const editing = providerKeys.includes(
+    (draft.externalPosting?.providers?.[0] ?? { key: "" }).key,
+  )
     ? draft.externalPosting.providers
     : providers.map((p) => ({
         key: p.key,
-        enabled: draft.externalPosting?.providers?.find((x) => x.key === p.key)?.enabled ?? false,
+        enabled:
+          draft.externalPosting?.providers?.find((x) => x.key === p.key)
+            ?.enabled ?? false,
         label: p.label,
         description: p.description ?? "",
       }));
@@ -221,13 +262,24 @@ function SettingsEditor({
   return (
     <div>
       {error && <p role="alert">{error}</p>}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0,1fr))", gap: "var(--space-3)" }}>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(2, minmax(0,1fr))",
+          gap: "var(--space-3)",
+        }}
+      >
         <div className={pageStyles.formField}>
           <label htmlFor="rating-mode">{t("ratingsMode")}</label>
           <select
             id="rating-mode"
             value={draft.mode}
-            onChange={(e) => setDraft({ ...draft, mode: e.target.value as RatingSystemSettings["mode"] })}
+            onChange={(e) =>
+              setDraft({
+                ...draft,
+                mode: e.target.value as RatingSystemSettings["mode"],
+              })
+            }
           >
             <option value="advanced">{t("ratingsModeAdvanced")}</option>
             <option value="simple">{t("ratingsModeSimple")}</option>
@@ -238,7 +290,9 @@ function SettingsEditor({
           <select
             id="rating-scale"
             value={draft.scale}
-            onChange={(e) => setDraft({ ...draft, scale: Number(e.target.value) as 5 | 10 })}
+            onChange={(e) =>
+              setDraft({ ...draft, scale: Number(e.target.value) as 5 | 10 })
+            }
           >
             <option value={5}>★ 1–5</option>
             <option value={10}>★ 1–10</option>
@@ -246,26 +300,53 @@ function SettingsEditor({
         </div>
       </div>
 
-      <label style={{ display: "flex", gap: "var(--space-2)", alignItems: "center", marginTop: "var(--space-3)" }}>
+      <label
+        style={{
+          display: "flex",
+          gap: "var(--space-2)",
+          alignItems: "center",
+          marginTop: "var(--space-3)",
+        }}
+      >
         <input
           type="checkbox"
           checked={draft.allowHalfStars}
-          onChange={(e) => setDraft({ ...draft, allowHalfStars: e.target.checked })}
+          onChange={(e) =>
+            setDraft({ ...draft, allowHalfStars: e.target.checked })
+          }
         />
         {t("ratingsAllowHalfStars")}
       </label>
 
-      <h4 style={{ margin: "var(--space-5) 0 var(--space-2)" }}>{t("ratingsCalculationTitle")}</h4>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0,1fr))", gap: "var(--space-3)" }}>
+      <h4 style={{ margin: "var(--space-5) 0 var(--space-2)" }}>
+        {t("ratingsCalculationTitle")}
+      </h4>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(2, minmax(0,1fr))",
+          gap: "var(--space-3)",
+        }}
+      >
         {(["useCore", "useGenre", "useTrajectory"] as const).map((flag) => (
-          <label key={flag} style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
+          <label
+            key={flag}
+            style={{
+              display: "flex",
+              gap: "var(--space-2)",
+              alignItems: "center",
+            }}
+          >
             <input
               type="checkbox"
               checked={draft.calculation[flag]}
               onChange={(e) =>
                 setDraft({
                   ...draft,
-                  calculation: { ...draft.calculation, [flag]: e.target.checked },
+                  calculation: {
+                    ...draft.calculation,
+                    [flag]: e.target.checked,
+                  },
                 })
               }
             />
@@ -283,7 +364,10 @@ function SettingsEditor({
             onChange={(e) =>
               setDraft({
                 ...draft,
-                calculation: { ...draft.calculation, coreWeight: Number(e.target.value) },
+                calculation: {
+                  ...draft.calculation,
+                  coreWeight: Number(e.target.value),
+                },
               })
             }
           />
@@ -299,13 +383,18 @@ function SettingsEditor({
             onChange={(e) =>
               setDraft({
                 ...draft,
-                calculation: { ...draft.calculation, genreWeight: Number(e.target.value) },
+                calculation: {
+                  ...draft.calculation,
+                  genreWeight: Number(e.target.value),
+                },
               })
             }
           />
         </div>
         <div className={pageStyles.formField}>
-          <label htmlFor="calc-traj-weight">{t("ratingsTrajectoryWeight")}</label>
+          <label htmlFor="calc-traj-weight">
+            {t("ratingsTrajectoryWeight")}
+          </label>
           <input
             id="calc-traj-weight"
             type="number"
@@ -315,7 +404,10 @@ function SettingsEditor({
             onChange={(e) =>
               setDraft({
                 ...draft,
-                calculation: { ...draft.calculation, trajectoryWeight: Number(e.target.value) },
+                calculation: {
+                  ...draft.calculation,
+                  trajectoryWeight: Number(e.target.value),
+                },
               })
             }
           />
@@ -349,7 +441,8 @@ function SettingsEditor({
                 ...draft,
                 calculation: {
                   ...draft.calculation,
-                  rounding: e.target.value as "nearest" | "floor" | "ceil" | "none",
+                  rounding: e.target.value as
+                    "nearest" | "floor" | "ceil" | "none",
                 },
               })
             }
@@ -362,23 +455,44 @@ function SettingsEditor({
         </div>
       </div>
 
-      <h4 style={{ margin: "var(--space-5) 0 var(--space-2)" }}>{t("ratingsExternalProvidersTitle")}</h4>
+      <h4 style={{ margin: "var(--space-5) 0 var(--space-2)" }}>
+        {t("ratingsExternalProvidersTitle")}
+      </h4>
       {providers.length === 0 ? (
         <p style={{ color: "var(--color-ink-muted)" }}>—</p>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: "var(--space-3)",
+          }}
+        >
           {providers.map((provider) => (
             <label
               key={provider.key}
-              style={{ display: "flex", gap: "var(--space-3)", alignItems: "center" }}
+              style={{
+                display: "flex",
+                gap: "var(--space-3)",
+                alignItems: "center",
+              }}
             >
               <input
                 type="checkbox"
-                checked={editing.find((p) => p.key === provider.key)?.enabled ?? false}
-                onChange={(e) => setProviderEnabled(provider.key, e.target.checked)}
+                checked={
+                  editing.find((p) => p.key === provider.key)?.enabled ?? false
+                }
+                onChange={(e) =>
+                  setProviderEnabled(provider.key, e.target.checked)
+                }
               />
               <span>{provider.label}</span>
-              <span style={{ color: "var(--color-ink-muted)", fontSize: "0.875rem" }}>
+              <span
+                style={{
+                  color: "var(--color-ink-muted)",
+                  fontSize: "0.875rem",
+                }}
+              >
                 {provider.description}
               </span>
             </label>
@@ -397,8 +511,12 @@ function SettingsEditor({
 
 export function AdminRatingsPage() {
   const { t } = useTranslation(["admin", "common"]);
-  const [config, setConfig] = useState<AdminConfigResponse["data"] | null>(null);
-  const [editingCore, setEditingCore] = useState<RatingDimension | null | "new">(null);
+  const [config, setConfig] = useState<AdminConfigResponse["data"] | null>(
+    null,
+  );
+  const [editingCore, setEditingCore] = useState<
+    RatingDimension | null | "new"
+  >(null);
   const [editingGenre, setEditingGenre] = useState<{
     termId: string;
     dimension: RatingDimension | null;
@@ -417,10 +535,13 @@ export function AdminRatingsPage() {
   }, [loadConfig, refreshKey]);
 
   async function saveSettings(patch: Partial<RatingSystemSettings>) {
-    await api<{ data: { settings: RatingSystemSettings } }>("/admin/ratings/settings", {
-      method: "PATCH",
-      body: JSON.stringify(patch),
-    });
+    await api<{ data: { settings: RatingSystemSettings } }>(
+      "/admin/ratings/settings",
+      {
+        method: "PATCH",
+        body: JSON.stringify(patch),
+      },
+    );
   }
 
   async function saveCoreDimension(payload: Record<string, unknown>) {
@@ -446,7 +567,11 @@ export function AdminRatingsPage() {
     setRefreshKey((k) => k + 1);
   }
 
-  async function toggleGenre(termId: string, enabled: boolean, displayOrder: number) {
+  async function toggleGenre(
+    termId: string,
+    enabled: boolean,
+    displayOrder: number,
+  ) {
     await api(`/admin/ratings/genres/${termId}`, {
       method: "PUT",
       body: JSON.stringify({ genreTermId: termId, enabled, displayOrder }),
@@ -465,7 +590,11 @@ export function AdminRatingsPage() {
   const termById = new Map(flatGenreTerms.map(({ term }) => [term.id, term]));
   const genreRows = flatGenreTerms.filter(({ term }) => {
     if (!term.enabled) return false;
-    if (genreSearch && !term.name.toLowerCase().includes(genreSearch.toLowerCase())) return false;
+    if (
+      genreSearch &&
+      !term.name.toLowerCase().includes(genreSearch.toLowerCase())
+    )
+      return false;
     if (showAllGenres || definitionsByTerm.has(term.id)) return true;
     let parentId = term.parentId;
     while (parentId) {
@@ -491,7 +620,13 @@ export function AdminRatingsPage() {
 
       <section className={pageStyles.settingsSection}>
         <h3>{t("ratingsCoreDimensionsTitle")}</h3>
-        <p style={{ color: "var(--color-ink-muted)", fontSize: "0.9375rem", margin: "0 0 var(--space-3)" }}>
+        <p
+          style={{
+            color: "var(--color-ink-muted)",
+            fontSize: "0.9375rem",
+            margin: "0 0 var(--space-3)",
+          }}
+        >
           {t("ratingsCoreDimensionsDescription")}
         </p>
         <DimensionList
@@ -513,60 +648,134 @@ export function AdminRatingsPage() {
 
       <section className={pageStyles.settingsSection}>
         <h3>{t("ratingsGenreDimensionsTitle")}</h3>
-        <p style={{ color: "var(--color-ink-muted)", fontSize: "0.9375rem", margin: "0 0 var(--space-3)" }}>
+        <p
+          style={{
+            color: "var(--color-ink-muted)",
+            fontSize: "0.9375rem",
+            margin: "0 0 var(--space-3)",
+          }}
+        >
           {t("ratingsGenreDimensionsDescription")}
         </p>
-        <div style={{ display: "flex", gap: "var(--space-3)", alignItems: "end", marginBottom: "var(--space-3)" }}>
-          <TextField id="ratings-genre-search" label={t("formattingSearch")} value={genreSearch} onChange={(event) => setGenreSearch(event.target.value)} />
-          <label><input type="checkbox" checked={showAllGenres} onChange={(event) => setShowAllGenres(event.target.checked)} /> {t("ratingsShowAllGenres")}</label>
+        <div
+          style={{
+            display: "flex",
+            gap: "var(--space-3)",
+            alignItems: "end",
+            marginBottom: "var(--space-3)",
+          }}
+        >
+          <TextField
+            id="ratings-genre-search"
+            label={t("formattingSearch")}
+            value={genreSearch}
+            onChange={(event) => setGenreSearch(event.target.value)}
+          />
+          <label>
+            <input
+              type="checkbox"
+              checked={showAllGenres}
+              onChange={(event) => setShowAllGenres(event.target.checked)}
+            />{" "}
+            {t("ratingsShowAllGenres")}
+          </label>
         </div>
         {genreRows.map(({ term, depth }) => {
           const configured = definitionsByTerm.get(term.id);
-          let inherited = configured?.inheritanceMode === "inherit" ? undefined : configured;
+          let inherited =
+            configured?.inheritanceMode === "inherit" ? undefined : configured;
           let parentId = term.parentId;
           while (!inherited && parentId) {
             const parentDefinition = definitionsByTerm.get(parentId);
-            if (parentDefinition?.enabled && parentDefinition.inheritanceMode === "custom") inherited = parentDefinition;
+            if (
+              parentDefinition?.enabled &&
+              parentDefinition.inheritanceMode === "custom"
+            )
+              inherited = parentDefinition;
             parentId = termById.get(parentId)?.parentId ?? null;
           }
           const def = configured ?? {
             genreTermId: term.id,
             genreName: term.name,
-            parentGenreName: term.parentId ? (termById.get(term.parentId)?.name ?? null) : null,
+            parentGenreName: term.parentId
+              ? (termById.get(term.parentId)?.name ?? null)
+              : null,
             mediaType: "books",
-            inheritanceMode: inherited ? "inherit" as const : "custom" as const,
+            inheritanceMode: inherited
+              ? ("inherit" as const)
+              : ("custom" as const),
             enabled: false,
             displayOrder: term.sortOrder ?? 0,
             dimensions: [],
           };
           const open = genresOpen[def.genreTermId] ?? false;
           return (
-            <div key={def.genreTermId} className={adminStyles.adminPanel} style={{ marginBottom: "var(--space-3)" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", padding: "var(--space-3)", paddingLeft: `calc(var(--space-3) + ${depth * 1.25}rem)` }}>
-                <label style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
+            <div
+              key={def.genreTermId}
+              className={adminStyles.adminPanel}
+              style={{ marginBottom: "var(--space-3)" }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "var(--space-3)",
+                  padding: "var(--space-3)",
+                  paddingLeft: `calc(var(--space-3) + ${depth * 1.25}rem)`,
+                }}
+              >
+                <label
+                  style={{
+                    display: "flex",
+                    gap: "var(--space-2)",
+                    alignItems: "center",
+                  }}
+                >
                   <input
                     type="checkbox"
                     checked={def.enabled}
                     onChange={(e) =>
-                      void toggleGenre(def.genreTermId, e.target.checked, def.displayOrder)
+                      void toggleGenre(
+                        def.genreTermId,
+                        e.target.checked,
+                        def.displayOrder,
+                      )
                     }
                   />
                   <strong>{def.genreName}</strong>
                   {!configured && inherited ? (
-                    <span style={{ color: "var(--color-ink-muted)", fontWeight: 400 }}>
+                    <span
+                      style={{
+                        color: "var(--color-ink-muted)",
+                        fontWeight: 400,
+                      }}
+                    >
                       {t("ratingsInheritsFrom", { genre: inherited.genreName })}
                     </span>
                   ) : null}
                   {def.parentGenreName ? (
-                    <span style={{ color: "var(--color-ink-muted)", fontWeight: 400 }}>
+                    <span
+                      style={{
+                        color: "var(--color-ink-muted)",
+                        fontWeight: 400,
+                      }}
+                    >
                       ({def.parentGenreName})
                     </span>
                   ) : null}
                 </label>
                 <button
                   type="button"
-                  onClick={() => setGenresOpen({ ...genresOpen, [def.genreTermId]: !open })}
-                  style={{ marginLeft: "auto", background: "none", border: "none", cursor: "pointer", color: "var(--color-ink-muted)" }}
+                  onClick={() =>
+                    setGenresOpen({ ...genresOpen, [def.genreTermId]: !open })
+                  }
+                  style={{
+                    marginLeft: "auto",
+                    background: "none",
+                    border: "none",
+                    cursor: "pointer",
+                    color: "var(--color-ink-muted)",
+                  }}
                 >
                   {open ? "−" : "+"}
                 </button>
@@ -575,10 +784,23 @@ export function AdminRatingsPage() {
                 <div style={{ padding: "0 var(--space-3) var(--space-3)" }}>
                   <DimensionList
                     dimensions={def.dimensions}
-                    onAdd={() => setEditingGenre({ termId: def.genreTermId, dimension: null })}
-                    onEdit={(dim) => setEditingGenre({ termId: def.genreTermId, dimension: dim })}
+                    onAdd={() =>
+                      setEditingGenre({
+                        termId: def.genreTermId,
+                        dimension: null,
+                      })
+                    }
+                    onEdit={(dim) =>
+                      setEditingGenre({
+                        termId: def.genreTermId,
+                        dimension: dim,
+                      })
+                    }
                     onDelete={(dim) => void deleteDimension(dim.id)}
-                    onNewOpen={editingGenre?.termId === def.genreTermId && editingGenre.dimension === null}
+                    onNewOpen={
+                      editingGenre?.termId === def.genreTermId &&
+                      editingGenre.dimension === null
+                    }
                   />
                   {editingGenre?.termId === def.genreTermId && (
                     <DimensionEditor
@@ -637,15 +859,33 @@ function DimensionList({
           }}
         >
           <span style={{ opacity: dim.enabled ? 1 : 0.5 }}>{dim.name}</span>
-          <span style={{ color: "var(--color-ink-muted)", fontSize: "0.875rem" }}>
+          <span
+            style={{ color: "var(--color-ink-muted)", fontSize: "0.875rem" }}
+          >
             {dim.key}
           </span>
-          {dim.required && <span aria-label={t("ratingsDimensionRequired")}>*</span>}
-          <span style={{ marginLeft: "auto", display: "flex", gap: "var(--space-2)" }}>
-            <button type="button" onClick={() => onEdit(dim)} style={linkButtonStyles}>
+          {dim.required && (
+            <span aria-label={t("ratingsDimensionRequired")}>*</span>
+          )}
+          <span
+            style={{
+              marginLeft: "auto",
+              display: "flex",
+              gap: "var(--space-2)",
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => onEdit(dim)}
+              style={linkButtonStyles}
+            >
               {t("edit")}
             </button>
-            <button type="button" onClick={() => onDelete(dim)} style={linkButtonStyles}>
+            <button
+              type="button"
+              onClick={() => onDelete(dim)}
+              style={linkButtonStyles}
+            >
               {t("delete")}
             </button>
           </span>

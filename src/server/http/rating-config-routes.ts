@@ -17,16 +17,27 @@ export async function registerRatingConfigRoutes(
   app.get("/api/v1/admin/ratings/config", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.RATINGS_READ);
-    const [settings, coreDimensions, genreDefinitions, genreTerms, externalProviders] =
-      await Promise.all([
-        ctx.ratingsConfig.getSettings(),
-        ctx.ratingsConfig.listCoreDimensions(),
-        ctx.ratingsConfig.listAllGenreDefinitions(),
-        ctx.metadataFormatting.listTerms("genre", "books"),
-        ctx.externalPosting.listProviders(),
-      ]);
+    const [
+      settings,
+      coreDimensions,
+      genreDefinitions,
+      genreTerms,
+      externalProviders,
+    ] = await Promise.all([
+      ctx.ratingsConfig.getSettings(),
+      ctx.ratingsConfig.listCoreDimensions(),
+      ctx.ratingsConfig.listAllGenreDefinitions(),
+      ctx.metadataFormatting.listTerms("genre", "books"),
+      ctx.externalPosting.listProviders(),
+    ]);
     return {
-      data: { settings, coreDimensions, genreDefinitions, genreTerms, externalProviders },
+      data: {
+        settings,
+        coreDimensions,
+        genreDefinitions,
+        genreTerms,
+        externalProviders,
+      },
     };
   });
 

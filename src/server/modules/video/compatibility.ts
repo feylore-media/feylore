@@ -50,7 +50,9 @@ export function negotiateVideoPlayback(input: {
     profile.audioStreams[0];
   const selectedSub =
     input.subtitleStreamIndex != null
-      ? profile.subtitleStreams.find((s) => s.index === input.subtitleStreamIndex)
+      ? profile.subtitleStreams.find(
+          (s) => s.index === input.subtitleStreamIndex,
+        )
       : undefined;
 
   if (selectedSub && !selectedSub.isTextBased) {
@@ -68,7 +70,8 @@ export function negotiateVideoPlayback(input: {
     if (containerSupported) {
       return {
         method: "direct",
-        reason: "Direct play (browser-compatible container; detailed stream probe unavailable)",
+        reason:
+          "Direct play (browser-compatible container; detailed stream probe unavailable)",
         selectedAudioIndex: null,
         selectedSubtitleIndex: null,
         warnings,
@@ -129,7 +132,8 @@ export function negotiateVideoPlayback(input: {
   ) {
     return {
       method: "direct",
-      reason: "Container, video, and audio codecs are natively supported by this browser",
+      reason:
+        "Container, video, and audio codecs are natively supported by this browser",
       selectedAudioIndex: selectedAudio?.index ?? null,
       selectedSubtitleIndex: selectedSub?.index ?? null,
       warnings,
@@ -200,10 +204,14 @@ export function negotiateVideoPlayback(input: {
   // 4. Full video transcode (H.264 + AAC HLS)
   const reasons: string[] = [];
   if (!videoCodecSupported) {
-    reasons.push(`unsupported video codec (${primaryVideo?.codec ?? "unknown"})`);
+    reasons.push(
+      `unsupported video codec (${primaryVideo?.codec ?? "unknown"})`,
+    );
   }
   if (!audioCodecSupported) {
-    reasons.push(`unsupported audio codec (${selectedAudio?.codec ?? "unknown"})`);
+    reasons.push(
+      `unsupported audio codec (${selectedAudio?.codec ?? "unknown"})`,
+    );
   }
   if (needsDownscale) {
     reasons.push(`quality cap (${quality})`);

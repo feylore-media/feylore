@@ -293,9 +293,15 @@ export class ReadingProgressService {
       const completedAt = nowCompleted
         ? (existing.completedAt ?? new Date())
         : null;
-      const completionSource = nowCompleted ? (completion.source ?? "feylore") : "feylore";
+      const completionSource = nowCompleted
+        ? (completion.source ?? "feylore")
+        : "feylore";
 
-      if (work.workType !== "comic" && eventType === "completed" && completedAt) {
+      if (
+        work.workType !== "comic" &&
+        eventType === "completed" &&
+        completedAt
+      ) {
         await this.statsRecorder?.record({
           userId,
           kind: "completed",

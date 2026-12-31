@@ -5,7 +5,7 @@ import type { AppContext } from "../context.js";
 import { requireAuth } from "./auth-hooks.js";
 import { ForbiddenError, UnauthorizedError } from "../../shared/errors.js";
 import { PERMISSIONS } from "../../shared/permissions.js";
-import { usernameSchema } from "../../shared/username.js";
+import { validateDisplayName } from "../../shared/user-identity.js";
 import * as schema from "../db/schema.js";
 
 const AUTH_RATE_LIMIT = {
@@ -97,8 +97,11 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext) {
     const body = z
       .object({
         email: z.string().email(),
-        username: usernameSchema,
-        displayName: z.string().min(1),
+        displayName: z
+          .string()
+          .min(1)
+          .max(64)
+          .refine((v) => validateDisplayName(v).ok, "Invalid display name"),
         password: z.string().min(8),
       })
       .parse(request.body);
@@ -180,8 +183,9 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext) {
         user: {
           id: request.user.id,
           email: request.user.email,
-          username: request.user.username,
           displayName: request.user.displayName,
+          discriminator: request.user.discriminator,
+          profileHandle: request.user.profileHandle,
           locale: request.user.locale,
           theme: (() => {
             const t = row?.theme;

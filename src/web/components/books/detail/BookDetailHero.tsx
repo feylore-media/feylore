@@ -275,8 +275,7 @@ export function BookDetailHero({
         : t("continueReading");
 
   const readableRep = book.representations.find(
-    (r) =>
-      ["epub", "pdf"].includes(r.format.toLowerCase()) && !r.unavailableAt,
+    (r) => ["epub", "pdf"].includes(r.format.toLowerCase()) && !r.unavailableAt,
   );
   const canOpenReader =
     readingState.canContinueInReader || Boolean(readableRep);

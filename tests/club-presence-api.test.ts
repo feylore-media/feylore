@@ -55,10 +55,12 @@ describe("Club member presence and Stats API", () => {
       await built.ctx.db.insert(s.users).values({
         id,
         email: `${username}@example.test`,
-        username,
+        displayNameNormalized: name.toLowerCase(),
+        discriminator: String(1000 + index).padStart(4, "0"),
+        profileHandle: username,
         displayName: name,
         passwordHash: await hash("password123"),
-        profileVisibility: index === 1 ? "private" : "public",
+        profileVisibility: index === 1 ? "private" : "app",
       });
       await built.ctx.db.insert(s.userPreferences).values({ userId: id });
       await built.ctx.db

@@ -50,8 +50,18 @@ describe("Goal evaluation", () => {
               type: "group",
               operator: "or",
               children: [
-                { type: "predicate", field: "creator.gender", operator: "eq", value: "woman" },
-                { type: "predicate", field: "country", operator: "eq", value: "GB" },
+                {
+                  type: "predicate",
+                  field: "creator.gender",
+                  operator: "eq",
+                  value: "woman",
+                },
+                {
+                  type: "predicate",
+                  field: "country",
+                  operator: "eq",
+                  value: "GB",
+                },
               ],
             },
           ],
@@ -68,8 +78,8 @@ describe("Goal evaluation", () => {
     expect(result.eligible).toBe(false);
     expect(result.failures).toHaveLength(2);
     expect(result.failures.map((failure) => failure.predicate)).toEqual([
-      "creator.gender eq \"woman\"",
-      "country eq \"GB\"",
+      'creator.gender eq "woman"',
+      'country eq "GB"',
     ]);
   });
 
@@ -77,9 +87,24 @@ describe("Goal evaluation", () => {
     const progress = aggregateGoalCandidates(
       { metric: "works", target: 2, aggregation: { kind: "count" } },
       [
-        { workType: "book", workId: "one", occurredAt: "2027-02-01", attributes: {} },
-        { workType: "book", workId: "one", occurredAt: "2027-03-01", attributes: {} },
-        { workType: "book", workId: "two", occurredAt: "2027-04-01", attributes: {} },
+        {
+          workType: "book",
+          workId: "one",
+          occurredAt: "2027-02-01",
+          attributes: {},
+        },
+        {
+          workType: "book",
+          workId: "one",
+          occurredAt: "2027-03-01",
+          attributes: {},
+        },
+        {
+          workType: "book",
+          workId: "two",
+          occurredAt: "2027-04-01",
+          attributes: {},
+        },
       ],
     );
 
@@ -90,10 +115,24 @@ describe("Goal evaluation", () => {
 
   it("does not count missing distinct dimensions and keeps future goals incomplete", () => {
     const progress = aggregateGoalCandidates(
-      { metric: "works", target: 1, aggregation: { kind: "count_distinct", field: "creator" } },
+      {
+        metric: "works",
+        target: 1,
+        aggregation: { kind: "count_distinct", field: "creator" },
+      },
       [
-        { workType: "book", workId: "missing", occurredAt: "2027-01-01", attributes: {} },
-        { workType: "book", workId: "known", occurredAt: "2027-01-01", attributes: { creator: "A" } },
+        {
+          workType: "book",
+          workId: "missing",
+          occurredAt: "2027-01-01",
+          attributes: {},
+        },
+        {
+          workType: "book",
+          workId: "known",
+          occurredAt: "2027-01-01",
+          attributes: { creator: "A" },
+        },
       ],
     );
 
@@ -114,10 +153,24 @@ describe("Goal evaluation", () => {
 
   it("reports missing contribution data for sum aggregations", () => {
     const progress = aggregateGoalCandidates(
-      { metric: "pages", target: 100, aggregation: { kind: "sum", field: "pages" } },
+      {
+        metric: "pages",
+        target: 100,
+        aggregation: { kind: "sum", field: "pages" },
+      },
       [
-        { workType: "book", workId: "known", occurredAt: "2027-01-01", attributes: { consumedPages: 40 } },
-        { workType: "book", workId: "unknown", occurredAt: "2027-01-02", attributes: {} },
+        {
+          workType: "book",
+          workId: "known",
+          occurredAt: "2027-01-01",
+          attributes: { consumedPages: 40 },
+        },
+        {
+          workType: "book",
+          workId: "unknown",
+          occurredAt: "2027-01-02",
+          attributes: {},
+        },
       ],
     );
 

@@ -102,13 +102,13 @@ export function AdminSearchInput() {
         />
       </form>
       {open && query.trim() && results.length > 0 && (
-        <ul
-          id="admin-search-results"
-          className={styles.results}
-          role="listbox"
-        >
+        <ul id="admin-search-results" className={styles.results} role="listbox">
           {results.map((result, index) => (
-            <li key={result.id} role="option" aria-selected={index === highlightIndex}>
+            <li
+              key={result.id}
+              role="option"
+              aria-selected={index === highlightIndex}
+            >
               <button
                 type="button"
                 className={

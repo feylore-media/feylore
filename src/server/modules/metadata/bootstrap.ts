@@ -13,7 +13,7 @@ import { musicbrainzProvider } from "../../../providers/musicbrainz/provider.js"
 import { wikidataProvider } from "../../../providers/wikidata/provider.js";
 import { METADATA_PROVIDER_CONTRACT } from "../../../shared/metadata-contract/index.js";
 
-import {comicProvider} from "../comics/providers.js";
+import { comicProvider } from "../comics/providers.js";
 const SOURCES = [
   comicProvider("mangadex"),
   comicProvider("anilist"),

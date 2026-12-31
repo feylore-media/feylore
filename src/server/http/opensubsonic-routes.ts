@@ -141,7 +141,7 @@ export function registerOpenSubsonicRoutes(
     reply.header("Cache-Control", "no-store");
     const data = await ctx.clientCredentials.createForUser(
       user.id,
-      user.username,
+      body.clientLogin,
       body,
     );
     return reply.status(201).send({ data });
@@ -177,7 +177,7 @@ export function registerOpenSubsonicRoutes(
     if (!perms.has(PERMISSIONS.MUSIC_READ)) return null;
     return {
       id: user.id,
-      username: user.username,
+      displayName: user.displayName,
       permissions: perms,
     };
   }
@@ -204,7 +204,7 @@ export function registerOpenSubsonicRoutes(
 
       case "getLicense":
         return sendSubsonic(reply, format, {
-          license: { valid: true, email: `${user.username}@feylore.local` },
+          license: { valid: true, email: `${user.id}@feylore.local` },
         });
 
       case "getOpenSubsonicExtensions":
@@ -538,7 +538,7 @@ export function registerOpenSubsonicRoutes(
             playlist: playlists.map((p) => ({
               id: p.id,
               name: p.name,
-              owner: user.username,
+              owner: user.displayName,
               songCount: p.trackCount,
               created: p.createdAt,
               changed: p.updatedAt,
@@ -563,7 +563,7 @@ export function registerOpenSubsonicRoutes(
           playlist: {
             id: detail.id,
             name: detail.name,
-            owner: user.username,
+            owner: user.displayName,
             songCount: detail.tracks.length,
             created: detail.createdAt,
             changed: detail.updatedAt,
@@ -613,7 +613,7 @@ export function registerOpenSubsonicRoutes(
           playlist: {
             id: detail.id,
             name: detail.name,
-            owner: user.username,
+            owner: user.displayName,
             songCount: detail.tracks.length,
           },
         });

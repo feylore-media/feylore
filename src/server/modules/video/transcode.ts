@@ -15,7 +15,10 @@ import {
   type VideoQualityPreset,
   type VideoTranscodeSettings,
 } from "../../../shared/video.js";
-import { ServiceUnavailableError, ValidationError } from "../../../shared/errors.js";
+import {
+  ServiceUnavailableError,
+  ValidationError,
+} from "../../../shared/errors.js";
 import { detectFfmpegTools } from "./probe.js";
 
 interface ActiveTranscodeSession {
@@ -106,7 +109,16 @@ export function buildFfmpegHlsArgs(input: {
     } else if (input.hwAccel === "videotoolbox") {
       args.push("-c:v", "h264_videotoolbox");
     } else {
-      args.push("-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p");
+      args.push(
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "22",
+        "-pix_fmt",
+        "yuv420p",
+      );
     }
 
     if (filters.length > 0) {
@@ -149,7 +161,10 @@ export function buildFfmpegHlsArgs(input: {
 export class VideoTranscodeService {
   private sessions = new Map<string, ActiveTranscodeSession>();
   private cleanupTimer?: ReturnType<typeof setInterval>;
-  private cachedSettings: { value: VideoTranscodeSettings; expiresAt: number } | null = null;
+  private cachedSettings: {
+    value: VideoTranscodeSettings;
+    expiresAt: number;
+  } | null = null;
 
   constructor(private readonly db: Database) {}
 
@@ -220,11 +235,15 @@ export class VideoTranscodeService {
   }): Promise<{ sessionId: string; playlistUrl: string }> {
     const tools = await detectFfmpegTools();
     if (!tools.ffmpegPath) {
-      throw new ServiceUnavailableError("FFmpeg is not available on this server");
+      throw new ServiceUnavailableError(
+        "FFmpeg is not available on this server",
+      );
     }
     const settings = await this.getSettings();
     if (!settings.enabled) {
-      throw new ValidationError("Video transcoding is disabled by administrator");
+      throw new ValidationError(
+        "Video transcoding is disabled by administrator",
+      );
     }
 
     await this.reapIdleSessions();
@@ -291,7 +310,9 @@ export class VideoTranscodeService {
       } catch {
         if (child.exitCode !== null) {
           await this.stopSession(sessionId);
-          throw new ServiceUnavailableError("Video transcode failed to initialize");
+          throw new ServiceUnavailableError(
+            "Video transcode failed to initialize",
+          );
         }
       }
       await delay(100);
@@ -303,7 +324,10 @@ export class VideoTranscodeService {
     };
   }
 
-  getSessionForUser(sessionId: string, userId: string): ActiveTranscodeSession | null {
+  getSessionForUser(
+    sessionId: string,
+    userId: string,
+  ): ActiveTranscodeSession | null {
     const session = this.sessions.get(sessionId);
     if (!session || session.userId !== userId) return null;
     session.lastAccessedAt = Date.now();
@@ -321,7 +345,9 @@ export class VideoTranscodeService {
     } catch {
       // ignore
     }
-    await fs.rm(session.tempDir, { recursive: true, force: true }).catch(() => {});
+    await fs
+      .rm(session.tempDir, { recursive: true, force: true })
+      .catch(() => {});
   }
 
   async stopAll(): Promise<void> {
@@ -329,7 +355,9 @@ export class VideoTranscodeService {
       clearInterval(this.cleanupTimer);
       this.cleanupTimer = undefined;
     }
-    await Promise.all([...this.sessions.keys()].map((id) => this.stopSession(id)));
+    await Promise.all(
+      [...this.sessions.keys()].map((id) => this.stopSession(id)),
+    );
   }
 
   /** Extract an embedded text subtitle stream directly to WebVTT without writing temp files. */
@@ -340,7 +368,9 @@ export class VideoTranscodeService {
   ): Promise<string> {
     const tools = await detectFfmpegTools();
     if (!tools.ffmpegPath) {
-      throw new ServiceUnavailableError("FFmpeg is required to extract embedded subtitles");
+      throw new ServiceUnavailableError(
+        "FFmpeg is required to extract embedded subtitles",
+      );
     }
     return new Promise<string>((resolve, reject) => {
       const child = spawn(
@@ -378,7 +408,9 @@ export class VideoTranscodeService {
             settled = true;
             clearTimeout(timer);
             child.kill("SIGTERM");
-            reject(new ValidationError("Extracted subtitle exceeds size limit"));
+            reject(
+              new ValidationError("Extracted subtitle exceeds size limit"),
+            );
           }
           return;
         }
@@ -398,7 +430,9 @@ export class VideoTranscodeService {
         settled = true;
         clearTimeout(timer);
         if (code !== 0) {
-          reject(new ValidationError("Could not extract subtitle stream as WebVTT"));
+          reject(
+            new ValidationError("Could not extract subtitle stream as WebVTT"),
+          );
           return;
         }
         resolve(Buffer.concat(chunks).toString("utf8"));

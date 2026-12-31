@@ -40,7 +40,6 @@ describe("Music media model", () => {
     await ctx.jobs.start();
 
     userId = await ensureTestUser(ctx.db, "music-wem@test.local", {
-      username: "musicwem",
       displayName: "Music WEM User",
     });
     await ctx.db.insert(schema.userPreferences).values({ userId });

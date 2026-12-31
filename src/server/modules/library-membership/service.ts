@@ -47,7 +47,9 @@ export class LibraryMembershipService {
           and(
             eq(schema.libraryMemberships.userId, userId),
             eq(schema.libraryMemberships.targetType, targetType),
-            targetId === undefined ? undefined : eq(schema.libraryMemberships.targetId, targetId),
+            targetId === undefined
+              ? undefined
+              : eq(schema.libraryMemberships.targetId, targetId),
           ),
         );
     }

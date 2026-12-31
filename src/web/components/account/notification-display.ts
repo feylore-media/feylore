@@ -61,13 +61,17 @@ export function notificationCategoryLabel(
 export function groupNotificationTypesByCategory(
   definitions: NotificationTypeDefinition[],
 ): Array<[NotificationCategory, NotificationTypeDefinition[]]> {
-  const byCategory = new Map<NotificationCategory, NotificationTypeDefinition[]>();
+  const byCategory = new Map<
+    NotificationCategory,
+    NotificationTypeDefinition[]
+  >();
   for (const def of definitions) {
     const group = byCategory.get(def.category) ?? [];
     group.push(def);
     byCategory.set(def.category, group);
   }
-  const groups: Array<[NotificationCategory, NotificationTypeDefinition[]]> = [];
+  const groups: Array<[NotificationCategory, NotificationTypeDefinition[]]> =
+    [];
   for (const category of NOTIFICATION_CATEGORY_ORDER) {
     const group = byCategory.get(category);
     if (group) groups.push([category, group]);
@@ -84,9 +88,7 @@ export function notificationSettingsChanges(
   loaded: NotificationSettingsPublic,
   draft: NotificationSettingsPublic,
 ): NotificationSettingsUpdate {
-  const loadedByType = new Map(
-    loaded.preferences.map((p) => [p.type, p]),
-  );
+  const loadedByType = new Map(loaded.preferences.map((p) => [p.type, p]));
   const preferences: NotificationPreferenceUpdate[] = [];
   for (const pref of draft.preferences) {
     const current = loadedByType.get(pref.type);

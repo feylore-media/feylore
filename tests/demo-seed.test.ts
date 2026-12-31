@@ -45,7 +45,9 @@ describe("demo initialization", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "owner@example.test",
-      username: "owner",
+      displayNameNormalized: "test user",
+      discriminator: "2028",
+      profileHandle: "owner",
       displayName: "Owner",
     });
     await db.insert(schema.systemSettings).values([
@@ -85,7 +87,9 @@ describe("demo initialization", () => {
       await db.insert(schema.users).values({
         id: userId,
         email: "demo@example.test",
-        username: "demoowner",
+        displayNameNormalized: "test user",
+        discriminator: "2029",
+        profileHandle: "demoowner",
         displayName: "Owner",
       });
       await initializeDemoData(db, userId);

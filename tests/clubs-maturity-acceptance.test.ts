@@ -56,7 +56,9 @@ describe("Clubs maturity: universal mentions, watch parties, and federation read
     await db.insert(schema.users).values({
       id: userId,
       email,
-      username,
+      displayNameNormalized: "test user",
+      discriminator: "7011",
+      profileHandle: username,
       displayName: username,
       passwordHash: await hash("password123!"),
     });
@@ -172,7 +174,7 @@ describe("Clubs maturity: universal mentions, watch parties, and federation read
     // Rename Bob -> bob_renamed; historical mention resolves to current username.
     await db
       .update(schema.users)
-      .set({ username: "bob_renamed" })
+      .set({ displayName: "Bob Renamed", displayNameNormalized: "bob renamed" })
       .where(eq(schema.users.id, bob.userId));
 
     const topicDetail = await app.inject({
@@ -184,20 +186,21 @@ describe("Clubs maturity: universal mentions, watch parties, and federation read
     const mentions = (
       topicDetail.json() as {
         data: {
-          topic: { mentions: Array<{ username: string; rawHandle: string }> };
+          topic: {
+            mentions: Array<{ displayName: string; rawHandle: string }>;
+          };
         };
       }
     ).data.topic.mentions;
     expect(mentions).toHaveLength(1);
-    expect(mentions[0]!.username).toBe("bob_renamed");
-    expect(mentions[0]!.rawHandle).toBe("@bob_m");
+    expect(mentions[0]!.displayName).toBe("Bob Renamed");
 
     // Bob blocks Alice -> Alice sees no Bob in autocomplete.
     const blockRes = await app.inject({
       method: "POST",
       url: "/api/v1/users/blocks",
       headers: authedHeaders(bob.cookie),
-      payload: { username: "alice_m" },
+      payload: { userId: alice.userId },
     });
     expect(blockRes.statusCode).toBe(201);
 

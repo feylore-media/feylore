@@ -14,8 +14,16 @@ process.once("message", async (request: Request) => {
   try {
     if (request.tool === "foliate") {
       if (!request.sourceFormat) throw new Error("Missing source format");
-      await convertFoliate(request.source, request.output, request.sourceFormat);
-      process.send?.({ ok: true, stdout: "Foliate-js 78914ae; Storyteller 1.1.1", code: 0 });
+      await convertFoliate(
+        request.source,
+        request.output,
+        request.sourceFormat,
+      );
+      process.send?.({
+        ok: true,
+        stdout: "Foliate-js 78914ae; Storyteller 1.1.1",
+        code: 0,
+      });
       process.disconnect?.();
       return;
     }
@@ -44,9 +52,10 @@ process.once("message", async (request: Request) => {
     }
     process.send?.({ ok: true, stdout: "Storyteller 1.1.1", code: 0 });
   } catch (error) {
-    const reason = error instanceof Error && /^conversion_[a-z_]+$/.test(error.message)
-      ? error.message
-      : "conversion_failed";
+    const reason =
+      error instanceof Error && /^conversion_[a-z_]+$/.test(error.message)
+        ? error.message
+        : "conversion_failed";
     process.send?.({ ok: false, reason });
   }
   process.disconnect?.();

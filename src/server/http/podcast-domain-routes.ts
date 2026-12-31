@@ -32,14 +32,18 @@ export function registerPodcastDomainRoutes(
 ) {
   // --- Public & Private Authenticated Feed Subscription ---
 
-  app.post("/api/v1/podcasts/subscribe-feed", {config:{rateLimit:{max:12,timeWindow:"1 minute"}}}, async (request, reply) => {
-    const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.PODCASTS_WRITE);
-    ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
-    const body = subscribePrivateOrPublicFeedSchema.parse(request.body);
-    const data = await ctx.podcastDomain.subscribeFeed(user.id, body);
-    return reply.status(201).send({ data });
-  });
+  app.post(
+    "/api/v1/podcasts/subscribe-feed",
+    { config: { rateLimit: { max: 12, timeWindow: "1 minute" } } },
+    async (request, reply) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.PODCASTS_WRITE);
+      ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
+      const body = subscribePrivateOrPublicFeedSchema.parse(request.body);
+      const data = await ctx.podcastDomain.subscribeFeed(user.id, body);
+      return reply.status(201).send({ data });
+    },
+  );
 
   // --- Feedless Local / Archived Podcast Show Creation ---
 
@@ -163,7 +167,7 @@ export function registerPodcastDomainRoutes(
           apple: true,
           podcastIndexConfigured: Boolean(
             process.env.PODCASTINDEX_API_KEY?.trim() &&
-              process.env.PODCASTINDEX_API_SECRET?.trim(),
+            process.env.PODCASTINDEX_API_SECRET?.trim(),
           ),
         },
       },
@@ -196,9 +200,12 @@ export function registerPodcastDomainRoutes(
         maxBytes: 1_500_000,
         timeoutMs: 8_000,
         maxRedirects: 3,
-        headers: { accept: "image/avif,image/webp,image/png,image/jpeg,*/*;q=0.5" },
+        headers: {
+          accept: "image/avif,image/webp,image/png,image/jpeg,*/*;q=0.5",
+        },
       });
-      const mime = (res.mediaType ?? "").toLowerCase().split(";")[0]?.trim() ?? "";
+      const mime =
+        (res.mediaType ?? "").toLowerCase().split(";")[0]?.trim() ?? "";
       if (!ALLOWED_ARTWORK_MIME.has(mime)) {
         return reply.status(404).send();
       }
@@ -316,7 +323,9 @@ export function registerPodcastDomainRoutes(
   app.patch("/api/v1/podcasts/:slug/preferences", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.PODCASTS_READ);
-    const { slug } = z.object({ slug: z.string().min(1) }).parse(request.params);
+    const { slug } = z
+      .object({ slug: z.string().min(1) })
+      .parse(request.params);
     const body = updateSubscriptionPreferencesSchema.parse(request.body);
     const show = await ctx.podcasts.getShowByRef(slug, user.id);
     const data = await ctx.podcastDomain.updateSubscriptionPreferences(
@@ -330,13 +339,17 @@ export function registerPodcastDomainRoutes(
   app.post("/api/v1/podcasts/:slug/refresh", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.PODCASTS_WRITE);
-    const { slug } = z.object({ slug: z.string().min(1) }).parse(request.params);
+    const { slug } = z
+      .object({ slug: z.string().min(1) })
+      .parse(request.params);
     const show = await ctx.podcasts.getShowByRef(slug, user.id);
     const feed = await ctx.db.query.podcastFeeds.findFirst({
       where: eq(schema.podcastFeeds.showId, show.id),
     });
     if (!feed) {
-      throw new ValidationError("Local podcast show has no remote feed to refresh");
+      throw new ValidationError(
+        "Local podcast show has no remote feed to refresh",
+      );
     }
     const result = await runPodcastFeedSync(
       ctx.db,
@@ -352,7 +365,9 @@ export function registerPodcastDomainRoutes(
   app.put("/api/v1/podcasts/:slug/favorite", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.PODCASTS_READ);
-    const { slug } = z.object({ slug: z.string().min(1) }).parse(request.params);
+    const { slug } = z
+      .object({ slug: z.string().min(1) })
+      .parse(request.params);
     const body = favoriteUpdateSchema.parse(request.body);
     const show = await ctx.podcasts.getShowByRef(slug, user.id);
     await ctx.userState.setFavorite(user.id, "podcast", show.id, body.favorite);
@@ -463,14 +478,17 @@ export function registerPodcastDomainRoutes(
     return { data };
   });
 
-  app.post("/api/v1/podcasts/episodes/:id/bookmarks", async (request, reply) => {
-    const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.PODCASTS_READ);
-    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
-    const body = createPodcastBookmarkSchema.parse(request.body);
-    const data = await ctx.podcastDomain.createBookmark(user.id, id, body);
-    return reply.status(201).send({ data });
-  });
+  app.post(
+    "/api/v1/podcasts/episodes/:id/bookmarks",
+    async (request, reply) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.PODCASTS_READ);
+      const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+      const body = createPodcastBookmarkSchema.parse(request.body);
+      const data = await ctx.podcastDomain.createBookmark(user.id, id, body);
+      return reply.status(201).send({ data });
+    },
+  );
 
   app.delete("/api/v1/podcasts/bookmarks/:id", async (request, reply) => {
     const user = requireAuth(request);
@@ -485,7 +503,9 @@ export function registerPodcastDomainRoutes(
   app.post("/api/v1/podcasts/:slug/retention", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.PODCASTS_READ);
-    const { slug } = z.object({ slug: z.string().min(1) }).parse(request.params);
+    const { slug } = z
+      .object({ slug: z.string().min(1) })
+      .parse(request.params);
     const show = await ctx.podcasts.getShowByRef(slug, user.id);
     const data = await ctx.podcastDomain.enforceRetentionForShow(show.id);
     return { data };

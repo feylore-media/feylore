@@ -22,14 +22,23 @@ const document = z.object({
   }),
   completed: z.boolean().optional(),
 });
-type Page = { resourceFingerprint?:string;contentRevision?:string;pageIndex: number; contentType: string };
+type Page = {
+  resourceFingerprint?: string;
+  contentRevision?: string;
+  pageIndex: number;
+  contentType: string;
+};
 export function progressionDocument(
   progress: ReadingProgressPublic,
   pages: Page[],
   path: string,
 ) {
-  const index = pages.findIndex(
-    (p) => progress.locator.resourceFingerprint ? p.resourceFingerprint===progress.locator.resourceFingerprint : p.pageIndex === progress.locator.pageIndex && (!progress.locator.contentRevision||p.contentRevision===progress.locator.contentRevision),
+  const index = pages.findIndex((p) =>
+    progress.locator.resourceFingerprint
+      ? p.resourceFingerprint === progress.locator.resourceFingerprint
+      : p.pageIndex === progress.locator.pageIndex &&
+        (!progress.locator.contentRevision ||
+          p.contentRevision === progress.locator.contentRevision),
   );
   if (index < 0) return null;
   return {
@@ -111,7 +120,9 @@ export async function writeProgress(
     locator: {
       type: "page",
       href: "page:" + (page.pageIndex + 1),
-      pageIndex: page.pageIndex,resourceFingerprint:page.resourceFingerprint,contentRevision:page.contentRevision,
+      pageIndex: page.pageIndex,
+      resourceFingerprint: page.resourceFingerprint,
+      contentRevision: page.contentRevision,
       pageLabel: String(index + 1),
       position: index + 1,
       progression: locator.locations.progression ?? 0,
@@ -161,8 +172,7 @@ export async function writeGenericProgress(
   if (Date.parse(modified) > Date.now() + 300000)
     throw new ValidationError("Progress timestamp is in the future");
   const clientId = "opds:" + input.device.id;
-  const completed =
-    input.completed ?? locator.locations.totalProgression === 1;
+  const completed = input.completed ?? locator.locations.totalProgression === 1;
   const pageIndex =
     locator.locations.position !== undefined
       ? Math.max(0, locator.locations.position - 1)

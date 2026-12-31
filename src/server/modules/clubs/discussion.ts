@@ -37,7 +37,6 @@ import {
 import type { ProgressLocator } from "../../../shared/progress-locator.js";
 import { normalizeProfileCosmetics } from "../../../shared/profile-cosmetics.js";
 import {
-  extractMentionUsernames,
   type ClubFeedItem,
   type ClubFeedPage,
   type ClubMention,
@@ -85,45 +84,6 @@ export class ClubDiscussionService {
       throw new ForbiddenError("Club membership required");
     }
     return { club, membership };
-  }
-
-  private async getMemberUsernameMap(clubId: string) {
-    const members = await this.clubs.listMembers(clubId);
-    const byUsername = new Map<
-      string,
-      { userId: string; username: string; displayName: string }
-    >();
-    for (const member of members) {
-      byUsername.set(member.username.toLowerCase(), {
-        userId: member.userId,
-        username: member.username,
-        displayName: member.displayName,
-      });
-    }
-    return byUsername;
-  }
-
-  private resolveMentions(
-    body: string,
-    memberMap: Map<
-      string,
-      { userId: string; username: string; displayName: string }
-    >,
-  ): ClubMention[] {
-    const usernames = extractMentionUsernames(body);
-    const mentions: ClubMention[] = [];
-    const seen = new Set<string>();
-    for (const username of usernames) {
-      const member = memberMap.get(username);
-      if (!member || seen.has(member.userId)) continue;
-      seen.add(member.userId);
-      mentions.push({
-        userId: member.userId,
-        username: member.username,
-        displayName: member.displayName,
-      });
-    }
-    return mentions;
   }
 
   private formatContentBody(
@@ -196,21 +156,6 @@ export class ClubDiscussionService {
     };
   }
 
-  private validateMentions(
-    body: string,
-    memberMap: Map<
-      string,
-      { userId: string; username: string; displayName: string }
-    >,
-  ) {
-    const usernames = extractMentionUsernames(body);
-    for (const username of usernames) {
-      if (!memberMap.has(username)) {
-        throw new ValidationError(`Cannot mention non-member @${username}`);
-      }
-    }
-  }
-
   private async loadTopicMentions(topicIds: string[]) {
     if (!this.mentionsService || topicIds.length === 0) {
       return new Map<string, ClubMention[]>();
@@ -269,8 +214,9 @@ export class ClubDiscussionService {
 
   private toTopic(
     row: typeof schema.clubTopics.$inferSelect & {
-      authorUsername: string;
       authorDisplayName: string;
+      authorDiscriminator?: string | null;
+      authorProfileHandle?: string | null;
       authorCosmetics?: unknown;
     },
     mentions: ClubMention[],
@@ -285,8 +231,9 @@ export class ClubDiscussionService {
       id: row.id,
       clubId: row.clubId,
       authorUserId: row.authorUserId,
-      authorUsername: row.authorUsername,
       authorDisplayName: row.authorDisplayName,
+      authorDiscriminator: row.authorDiscriminator ?? null,
+      authorProfileHandle: row.authorProfileHandle ?? null,
       authorCosmetics: normalizeProfileCosmetics(row.authorCosmetics),
       kind: row.kind,
       title: contentOptions?.autoHidden ? "" : row.title,
@@ -325,8 +272,9 @@ export class ClubDiscussionService {
     const rows = await this.db
       .select({
         topic: schema.clubTopics,
-        authorUsername: schema.users.username,
         authorDisplayName: schema.users.displayName,
+        authorDiscriminator: schema.users.discriminator,
+        authorProfileHandle: schema.users.profileHandle,
         authorCosmetics: schema.userProfiles.cosmetics,
       })
       .from(schema.clubTopics)
@@ -359,8 +307,9 @@ export class ClubDiscussionService {
       this.toTopic(
         {
           ...row.topic,
-          authorUsername: row.authorUsername,
           authorDisplayName: row.authorDisplayName,
+          authorDiscriminator: row.authorDiscriminator,
+          authorProfileHandle: row.authorProfileHandle,
           authorCosmetics: normalizeProfileCosmetics(row.authorCosmetics),
         },
         mentionMap.get(row.topic.id) ?? [],
@@ -724,8 +673,9 @@ export class ClubDiscussionService {
     );
     const mentionInput = {
       authorUserId: user.id,
-      authorUsername: user.username,
       authorDisplayName: user.displayName,
+      authorDiscriminator: user.discriminator,
+      authorProfileHandle: user.profileHandle,
       sourceType: "club_topic" as const,
       sourceId: id,
       contextType: "club" as const,
@@ -821,8 +771,9 @@ export class ClubDiscussionService {
     const topicRow = await this.db
       .select({
         topic: schema.clubTopics,
-        authorUsername: schema.users.username,
         authorDisplayName: schema.users.displayName,
+        authorDiscriminator: schema.users.discriminator,
+        authorProfileHandle: schema.users.profileHandle,
         authorCosmetics: schema.userProfiles.cosmetics,
       })
       .from(schema.clubTopics)
@@ -885,8 +836,9 @@ export class ClubDiscussionService {
         topic: this.toTopic(
           {
             ...row.topic,
-            authorUsername: row.authorUsername,
             authorDisplayName: row.authorDisplayName,
+            authorDiscriminator: row.authorDiscriminator,
+            authorProfileHandle: row.authorProfileHandle,
             authorCosmetics: normalizeProfileCosmetics(row.authorCosmetics),
           },
           [],
@@ -909,8 +861,9 @@ export class ClubDiscussionService {
     const postRows = await this.db
       .select({
         post: schema.clubPosts,
-        authorUsername: schema.users.username,
         authorDisplayName: schema.users.displayName,
+        authorDiscriminator: schema.users.discriminator,
+        authorProfileHandle: schema.users.profileHandle,
         authorCosmetics: schema.userProfiles.cosmetics,
       })
       .from(schema.clubPosts)
@@ -954,8 +907,9 @@ export class ClubDiscussionService {
         id: postRow.post.id,
         topicId: postRow.post.topicId,
         authorUserId: postRow.post.authorUserId,
-        authorUsername: postRow.authorUsername,
         authorDisplayName: postRow.authorDisplayName,
+        authorDiscriminator: postRow.authorDiscriminator,
+        authorProfileHandle: postRow.authorProfileHandle,
         authorCosmetics: normalizeProfileCosmetics(postRow.authorCosmetics),
         ...content,
         deleted,
@@ -1026,8 +980,9 @@ export class ClubDiscussionService {
       topic: this.toTopic(
         {
           ...row.topic,
-          authorUsername: row.authorUsername,
           authorDisplayName: row.authorDisplayName,
+          authorDiscriminator: row.authorDiscriminator,
+          authorProfileHandle: row.authorProfileHandle,
           authorCosmetics: normalizeProfileCosmetics(row.authorCosmetics),
         },
         mentionMap.get(topicId) ?? [],
@@ -1103,8 +1058,9 @@ export class ClubDiscussionService {
     );
     const mentionInput = {
       authorUserId: user.id,
-      authorUsername: user.username,
       authorDisplayName: user.displayName,
+      authorDiscriminator: user.discriminator,
+      authorProfileHandle: user.profileHandle,
       sourceType: "club_post" as const,
       sourceId: id,
       contextType: "club" as const,
@@ -1282,8 +1238,9 @@ export class ClubDiscussionService {
         title: schema.clubTopics.title,
         kind: schema.clubTopics.kind,
         createdAt: schema.clubTopics.createdAt,
-        username: schema.users.username,
         displayName: schema.users.displayName,
+        discriminator: schema.users.discriminator,
+        profileHandle: schema.users.profileHandle,
         cosmetics: schema.userProfiles.cosmetics,
       })
       .from(schema.clubTopics)
@@ -1315,8 +1272,9 @@ export class ClubDiscussionService {
         topicTitle: schema.clubTopics.title,
         topicKind: schema.clubTopics.kind,
         createdAt: schema.clubPosts.createdAt,
-        username: schema.users.username,
         displayName: schema.users.displayName,
+        discriminator: schema.users.discriminator,
+        profileHandle: schema.users.profileHandle,
         cosmetics: schema.userProfiles.cosmetics,
       })
       .from(schema.clubPosts)
@@ -1348,8 +1306,9 @@ export class ClubDiscussionService {
         type: sql<string>`'member_joined'`,
         actorUserId: schema.clubMembers.userId,
         createdAt: schema.clubMembers.joinedAt,
-        username: schema.users.username,
         displayName: schema.users.displayName,
+        discriminator: schema.users.discriminator,
+        profileHandle: schema.users.profileHandle,
         cosmetics: schema.userProfiles.cosmetics,
       })
       .from(schema.clubMembers)
@@ -1373,8 +1332,9 @@ export class ClubDiscussionService {
       id: string;
       type: "topic_created" | "post_created" | "member_joined";
       actorUserId: string;
-      username: string;
       displayName: string;
+      discriminator?: string | null;
+      profileHandle?: string | null;
       cosm: unknown;
       createdAt: Date;
       title?: string;
@@ -1389,8 +1349,9 @@ export class ClubDiscussionService {
         id: `topic:${row.id}`,
         type: "topic_created" as const,
         actorUserId: row.actorUserId,
-        username: row.username,
         displayName: row.displayName,
+        discriminator: row.discriminator,
+        profileHandle: row.profileHandle,
         cosm: row.cosmetics,
         createdAt: row.createdAt,
         title: row.title,
@@ -1403,8 +1364,9 @@ export class ClubDiscussionService {
         id: `post:${row.id}`,
         type: "post_created" as const,
         actorUserId: row.actorUserId,
-        username: row.username,
         displayName: row.displayName,
+        discriminator: row.discriminator,
+        profileHandle: row.profileHandle,
         cosm: row.cosmetics,
         createdAt: row.createdAt,
         topicId: row.topicId,
@@ -1416,8 +1378,9 @@ export class ClubDiscussionService {
         id: `member:${row.id}`,
         type: "member_joined" as const,
         actorUserId: row.actorUserId,
-        username: row.username,
         displayName: row.displayName,
+        discriminator: row.discriminator,
+        profileHandle: row.profileHandle,
         cosm: row.cosmetics,
         createdAt: row.createdAt,
       })),
@@ -1458,8 +1421,9 @@ export class ClubDiscussionService {
     id: string;
     type: "topic_created" | "post_created" | "member_joined";
     actorUserId: string;
-    username: string;
     displayName: string;
+    discriminator?: string | null;
+    profileHandle?: string | null;
     cosm?: unknown;
     createdAt: Date;
     title?: string;
@@ -1485,8 +1449,9 @@ export class ClubDiscussionService {
       id: row.id,
       type: row.type,
       actorUserId: row.actorUserId,
-      actorUsername: row.username,
       actorDisplayName: row.displayName,
+      actorDiscriminator: row.discriminator ?? null,
+      actorProfileHandle: row.profileHandle ?? null,
       actorCosmetics: normalizeProfileCosmetics(row.cosm),
       summary,
       topicId: row.topicId,

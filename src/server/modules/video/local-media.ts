@@ -54,9 +54,7 @@ export interface ParsedEpisodeNfo {
 }
 
 export type ParsedVideoNfo =
-  | ParsedMovieNfo
-  | ParsedTvShowNfo
-  | ParsedEpisodeNfo;
+  ParsedMovieNfo | ParsedTvShowNfo | ParsedEpisodeNfo;
 
 export interface LocalSubtitleSidecar {
   filename: string;
@@ -112,13 +110,15 @@ function extractAllTags(xml: string, tag: string): string[] {
 
 function extractUniqueIds(xml: string): Record<string, string> {
   const ids: Record<string, string> = {};
-  const re = /<uniqueid\s+[^>]*type=["']([^"']+)["'][^>]*>([\s\S]*?)<\/uniqueid>/gi;
+  const re =
+    /<uniqueid\s+[^>]*type=["']([^"']+)["'][^>]*>([\s\S]*?)<\/uniqueid>/gi;
   for (const m of xml.matchAll(re)) {
     const key = (m[1] ?? "").trim().toLowerCase();
     const val = decodeXmlEntities(m[2] ?? "");
     if (key && val) ids[key] = val;
   }
-  const legacyImdb = extractFirstTag(xml, "imdbid") ?? extractFirstTag(xml, "id");
+  const legacyImdb =
+    extractFirstTag(xml, "imdbid") ?? extractFirstTag(xml, "id");
   if (legacyImdb && /^tt\d+$/i.test(legacyImdb) && !ids.imdb) {
     ids.imdb = legacyImdb;
   }
@@ -142,7 +142,9 @@ function extractActors(xml: string): ParsedNfoActor[] {
   return actors;
 }
 
-function parseRuntimeMinutesToSeconds(raw: string | undefined): number | undefined {
+function parseRuntimeMinutesToSeconds(
+  raw: string | undefined,
+): number | undefined {
   if (!raw) return undefined;
   const match = /(\d+)/.exec(raw);
   if (!match) return undefined;
@@ -196,7 +198,7 @@ export function parseVideoNfoXml(xml: string): ParsedVideoNfo | null {
   if (/<movie\b/i.test(xml)) {
     const setBlock = /<set(?:\s[^>]*)?>([\s\S]*?)<\/set>/i.exec(xml)?.[1];
     const collection = setBlock
-      ? extractFirstTag(setBlock, "name") ?? decodeXmlEntities(setBlock)
+      ? (extractFirstTag(setBlock, "name") ?? decodeXmlEntities(setBlock))
       : undefined;
     const yearRaw = extractFirstTag(xml, "year");
     return {
@@ -206,8 +208,7 @@ export function parseVideoNfoXml(xml: string): ParsedVideoNfo | null {
       tagline: extractFirstTag(xml, "tagline"),
       description:
         extractFirstTag(xml, "plot") ?? extractFirstTag(xml, "outline"),
-      year:
-        yearRaw && /^\d{4}$/.test(yearRaw) ? Number(yearRaw) : undefined,
+      year: yearRaw && /^\d{4}$/.test(yearRaw) ? Number(yearRaw) : undefined,
       releaseDate: extractFirstTag(xml, "premiered"),
       runtimeSeconds: parseRuntimeMinutesToSeconds(
         extractFirstTag(xml, "runtime"),
@@ -295,7 +296,9 @@ export async function discoverLocalVideoSidecars(
   const videoBase = videoFilename.slice(0, -videoExt.length);
   const videoBaseLower = videoBase.toLowerCase();
 
-  const entries = await fs.readdir(videoDir, { withFileTypes: true }).catch(() => []);
+  const entries = await fs
+    .readdir(videoDir, { withFileTypes: true })
+    .catch(() => []);
   const files = entries.filter((e) => e.isFile()).map((e) => e.name);
 
   let nfoPath: string | null = null;
@@ -313,7 +316,10 @@ export async function discoverLocalVideoSidecars(
     if (ext === ".nfo") {
       if (stem === videoBaseLower) {
         nfoPath = full;
-      } else if (!nfoPath && (lower === "movie.nfo" || lower === "tvshow.nfo")) {
+      } else if (
+        !nfoPath &&
+        (lower === "movie.nfo" || lower === "tvshow.nfo")
+      ) {
         nfoPath = full;
       }
       continue;

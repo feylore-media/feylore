@@ -41,7 +41,9 @@ describe("Auth account API", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "account@test.local",
-      username: "accountuser",
+      displayNameNormalized: "test user",
+      discriminator: "2015",
+      profileHandle: "accountuser",
       displayName: "Account User",
       passwordHash: await hash("password123"),
       locale: "en",
@@ -210,7 +212,9 @@ describe("Auth account API", () => {
     await db.insert(schema.users).values({
       id: memberId,
       email: "member@test.local",
-      username: "memberuser",
+      displayNameNormalized: "test user",
+      discriminator: "2016",
+      profileHandle: "memberuser",
       displayName: "Member User",
       passwordHash: await hash("memberpass123"),
       locale: "en",

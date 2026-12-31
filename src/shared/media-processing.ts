@@ -55,10 +55,7 @@ export const conversionSettingsSchema = z.object({
       audiobooks: z.string().max(256).default("{author}/{title}/{filename}"),
       music: z.string().max(256).default("{artist}/{album}/{filename}"),
       movies: z.string().max(256).default("{title} ({year})/{filename}"),
-      tv: z
-        .string()
-        .max(256)
-        .default("{show}/Season {season}/{filename}"),
+      tv: z.string().max(256).default("{show}/Season {season}/{filename}"),
     })
     .default({
       books: "{author}/{title}/{title}.{ext}",
@@ -82,13 +79,21 @@ function stripControlChars(value: string): string {
   return out;
 }
 
-export function sanitizePathSegment(value: string, fallback = "Unknown"): string {
+export function sanitizePathSegment(
+  value: string,
+  fallback = "Unknown",
+): string {
   const cleaned = stripControlChars(value.normalize("NFKC"))
     .replace(UNSAFE_SEGMENT_CHARS, "")
     .replace(/\s+/g, " ")
     .trim()
     .replace(/[. ]+$/g, "");
-  if (!cleaned || cleaned === "." || cleaned === ".." || WINDOWS_RESERVED.test(cleaned)) {
+  if (
+    !cleaned ||
+    cleaned === "." ||
+    cleaned === ".." ||
+    WINDOWS_RESERVED.test(cleaned)
+  ) {
     return fallback;
   }
   return cleaned.slice(0, 120);
@@ -116,8 +121,15 @@ export function validateDestinationTemplate(template: string): {
   if (!template.trim() || template.length > 256) {
     return { valid: false, error: "Template must be 1-256 characters" };
   }
-  if (template.startsWith("/") || template.includes("\\") || template.includes("..")) {
-    return { valid: false, error: "Template must be a safe relative POSIX path" };
+  if (
+    template.startsWith("/") ||
+    template.includes("\\") ||
+    template.includes("..")
+  ) {
+    return {
+      valid: false,
+      error: "Template must be a safe relative POSIX path",
+    };
   }
   const tokens = [...template.matchAll(/\{([^}]+)\}/g)].map((m) => m[1]!);
   for (const token of tokens) {
@@ -144,7 +156,12 @@ export function renderDestinationTemplate(
       return "Unknown";
     }
     if (token === "ext") {
-      return String(raw).replace(/^\./, "").toLowerCase().replace(/[^a-z0-9]/g, "") || "bin";
+      return (
+        String(raw)
+          .replace(/^\./, "")
+          .toLowerCase()
+          .replace(/[^a-z0-9]/g, "") || "bin"
+      );
     }
     return sanitizePathSegment(String(raw));
   });

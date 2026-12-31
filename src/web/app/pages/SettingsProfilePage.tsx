@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
-import { formatUserHandle } from "@shared/user-identity";
 import { api, formatApiError } from "../api";
 import { useAuth } from "../auth-context";
 import { useInstance } from "../instance-context";
@@ -139,9 +138,9 @@ export function SettingsProfilePage() {
           artifacts: ArtifactRow[];
         };
       }>("/profiles/me/extended"),
-      user?.username
+      user?.id
         ? api<{ data: ViewerProfileView }>(
-            `/profiles/${encodeURIComponent(user.username)}/full`,
+            `/u/${encodeURIComponent(user.profileHandle || user.id)}/full`,
           ).catch(() => null)
         : Promise.resolve(null),
     ]);
@@ -153,7 +152,7 @@ export function SettingsProfilePage() {
     if (fullRes?.data?.artifacts) {
       setPreviewArtifacts(fullRes.data.artifacts);
     }
-  }, [user?.username]);
+  }, [user?.id, user?.profileHandle]);
 
   useEffect(() => {
     void load().catch((err) =>
@@ -230,8 +229,8 @@ export function SettingsProfilePage() {
             "Customize your public identity, banner, profile appearance, featured artifacts, and guestbook.",
         })}
         actions={
-          user?.username ? (
-            <ButtonLink to={userProfilePath(user.username)}>
+          user ? (
+            <ButtonLink to={userProfilePath(user.profileHandle || user.id)}>
               {t("viewPublicProfile", { defaultValue: "View profile" })}
             </ButtonLink>
           ) : undefined
@@ -300,8 +299,9 @@ export function SettingsProfilePage() {
           secondary={
             user ? (
               <ProfilePreview
+                userId={user.id}
                 displayName={profile?.displayName ?? user.displayName}
-                username={user.username}
+                discriminator={user.discriminator}
                 pronouns={extended.pronouns}
                 bio={profile?.bio ?? null}
                 avatarUrl={profile?.avatarUrl ?? undefined}
@@ -978,8 +978,8 @@ function AppearanceSection({
       </p>
       <NameStylePreview
         user={{
-          username: user?.username ?? "",
           displayName: user?.displayName ?? null,
+          discriminator: user?.discriminator ?? null,
           avatarUrl: profile?.avatarUrl ?? null,
         }}
         pronouns={extended.pronouns}
@@ -1158,8 +1158,8 @@ function NameStylePreview({
   onThemeChange,
 }: {
   user: {
-    username: string;
     displayName: string | null;
+    discriminator?: string | null;
     avatarUrl: string | null;
   };
   pronouns: string | null;
@@ -1205,7 +1205,6 @@ function NameStylePreview({
         <span className={styles.nameStylePreviewCard}>
           <UserAvatar
             displayName={user.displayName ?? ""}
-            username={user.username}
             avatarUrl={user.avatarUrl}
             size="lg"
           />
@@ -1213,7 +1212,6 @@ function NameStylePreview({
             <span className={styles.nameStylePreviewName}>
               <ProfileName
                 user={{
-                  username: user.username,
                   displayName: user.displayName,
                   cosmetics,
                 }}
@@ -1223,9 +1221,11 @@ function NameStylePreview({
                 <span className={styles.nameStylePronouns}> {pronouns}</span>
               )}
             </span>
-            <span className={styles.nameStyleHandle}>
-              {formatUserHandle(user.username)}
-            </span>
+            {user.discriminator && (
+              <span className={styles.nameStyleHandle}>
+                #{user.discriminator}
+              </span>
+            )}
             <span className={styles.nameStylePresence}>
               <span className={styles.nameStylePresenceDot} aria-hidden />
               {presence}
@@ -1422,8 +1422,9 @@ function GuestbookPrefsSection({
 
 interface BlockedUserItem {
   userId: string;
-  username: string;
   displayName: string;
+  discriminator?: string | null;
+  profileHandle?: string | null;
   avatarFileId: string | null;
   blockedAt: string;
 }
@@ -1456,7 +1457,9 @@ function BlockedUsersSection() {
     try {
       await api("/users/blocks", {
         method: "POST",
-        body: JSON.stringify({ username: handle.trim() }),
+        body: JSON.stringify({
+          profileHandle: handle.trim().replace(/^@+/, "").toLowerCase(),
+        }),
       });
       setHandle("");
       await loadBlocks();
@@ -1493,17 +1496,22 @@ function BlockedUsersSection() {
     >
       <form
         onSubmit={(e) => void handleBlock(e)}
-        style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap", alignItems: "flex-end" }}
+        style={{
+          display: "flex",
+          gap: "var(--space-2)",
+          flexWrap: "wrap",
+          alignItems: "flex-end",
+        }}
       >
         <FormField
-          label={t("blockUsernameLabel", { defaultValue: "Username" })}
+          label={t("blockHandleLabel", { defaultValue: "Profile handle" })}
           htmlFor="block-username-input"
         >
           <Input
             id="block-username-input"
             value={handle}
             onChange={(e) => setHandle(e.target.value)}
-            placeholder="@username"
+            placeholder="display-name-1234"
           />
         </FormField>
         <Button type="submit" disabled={busy || !handle.trim()}>
@@ -1534,8 +1542,10 @@ function BlockedUsersSection() {
             >
               <UserIdentity
                 user={{
-                  username: entry.username,
+                  id: entry.userId,
                   displayName: entry.displayName,
+                  discriminator: entry.discriminator ?? null,
+                  profileHandle: entry.profileHandle ?? null,
                 }}
               />
               <Button

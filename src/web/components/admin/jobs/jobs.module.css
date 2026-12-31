@@ -104,7 +104,11 @@
 }
 
 .statusCompleted {
-  background: color-mix(in srgb, var(--color-success, #81c784) 15%, transparent);
+  background: color-mix(
+    in srgb,
+    var(--color-success, #81c784) 15%,
+    transparent
+  );
   color: var(--color-success, #81c784);
 }
 
@@ -124,7 +128,8 @@
 }
 
 .historyPanel {
-  padding: var(--space-3) var(--space-3) var(--space-3) calc(var(--space-3) + 2rem);
+  padding: var(--space-3) var(--space-3) var(--space-3)
+    calc(var(--space-3) + 2rem);
   background: var(--color-surface-raised);
   border-bottom: 1px solid var(--color-border);
 }
@@ -193,5 +198,6 @@
   padding: var(--space-3);
   font-size: 0.875rem;
   color: var(--color-danger, #e57373);
-  border: 1px solid color-mix(in srgb, var(--color-danger, #e57373) 30%, transparent);
+  border: 1px solid
+    color-mix(in srgb, var(--color-danger, #e57373) 30%, transparent);
 }

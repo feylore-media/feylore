@@ -9,10 +9,10 @@ import {
 export type ClubPostBodyFormat = "plain" | "structured";
 
 export type ClubPostBodySegment =
-  | { type: "text"; text: string }
-  | { type: "spoiler"; text: string };
+  { type: "text"; text: string } | { type: "spoiler"; text: string };
 
-export type ConsumptionProgressComparison = "before" | "at_or_after" | "unknown";
+export type ConsumptionProgressComparison =
+  "before" | "at_or_after" | "unknown";
 
 export interface ViewerConsumptionContext {
   progress: ProgressLocator | null;
@@ -49,7 +49,10 @@ export function parseDiscordSpoilerInput(input: string): ClubPostBodySegment[] {
   DISCORD_SPOILER_PATTERN.lastIndex = 0;
   while ((match = DISCORD_SPOILER_PATTERN.exec(input)) !== null) {
     if (match.index > lastIndex) {
-      segments.push({ type: "text", text: input.slice(lastIndex, match.index) });
+      segments.push({
+        type: "text",
+        text: input.slice(lastIndex, match.index),
+      });
     }
     segments.push({ type: "spoiler", text: match[1] });
     lastIndex = DISCORD_SPOILER_PATTERN.lastIndex;
@@ -70,7 +73,9 @@ export function segmentsToPlainText(segments: ClubPostBodySegment[]): string {
   return segments.map((segment) => segment.text).join("");
 }
 
-export function serializeStructuredBody(segments: ClubPostBodySegment[]): string {
+export function serializeStructuredBody(
+  segments: ClubPostBodySegment[],
+): string {
   return JSON.stringify(segments);
 }
 

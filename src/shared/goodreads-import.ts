@@ -9,7 +9,9 @@ export const goodreadsImportOptionsSchema = z
     journalNotes: z.boolean().default(true),
     physicalOwnership: z.boolean().default(false),
     updateExistingPersonalData: z.boolean().default(false),
-    unmatchedHandling: z.enum(["reference", "physical", "skip"]).default("reference"),
+    unmatchedHandling: z
+      .enum(["reference", "physical", "skip"])
+      .default("reference"),
   })
   .strict();
 
@@ -40,6 +42,4 @@ export const goodreadsImportRecordSchema = z.object({
   ownedCopies: z.number().int().nonnegative().nullable(),
 });
 
-export type GoodreadsImportRecord = z.infer<
-  typeof goodreadsImportRecordSchema
->;
+export type GoodreadsImportRecord = z.infer<typeof goodreadsImportRecordSchema>;

@@ -96,7 +96,6 @@ describe("Job handlers", () => {
     );
 
     const userId = await ensureTestUser(db, "jobs@test.local", {
-      username: "jobsuser",
       displayName: "Jobs User",
     });
     await db.insert(schema.userPreferences).values({ userId });

@@ -39,7 +39,10 @@ export function restoreQueueOrder<T extends { id: string }>(
     if (!seen.has(item.id)) restored.push(item);
   }
   const idx = currentItemId
-    ? Math.max(0, restored.findIndex((item) => item.id === currentItemId))
+    ? Math.max(
+        0,
+        restored.findIndex((item) => item.id === currentItemId),
+      )
     : 0;
   return { queue: restored, queueIndex: idx };
 }

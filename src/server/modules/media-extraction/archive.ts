@@ -107,7 +107,10 @@ export async function inspectArchive(
     let cursor = 0;
     let total = 0;
     for (let n = 0; n < count; n++) {
-      if (cursor + 46 > length || directory.readUInt32LE(cursor) !== 0x02014b50) {
+      if (
+        cursor + 46 > length ||
+        directory.readUInt32LE(cursor) !== 0x02014b50
+      ) {
         unsafe("Invalid ZIP entry");
       }
       const flags = directory.readUInt16LE(cursor + 8);
@@ -421,10 +424,7 @@ export async function extractArchiveToTempDir(
     signal.throwIfAborted();
     const normalized = normalizeRelativePath(entry.name);
     const fullPath = path.resolve(realRoot, normalized);
-    if (
-      fullPath !== realRoot &&
-      !fullPath.startsWith(realRoot + path.sep)
-    ) {
+    if (fullPath !== realRoot && !fullPath.startsWith(realRoot + path.sep)) {
       unsafe("Extraction target escapes isolated directory");
     }
     await fs.mkdir(path.dirname(fullPath), { recursive: true });

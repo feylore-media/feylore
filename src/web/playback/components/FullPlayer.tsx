@@ -541,7 +541,10 @@ export function FullPlayer() {
                     onClick={() =>
                       seek(
                         duration > 0
-                          ? Math.min(duration, state.positionSeconds + skipForward)
+                          ? Math.min(
+                              duration,
+                              state.positionSeconds + skipForward,
+                            )
                           : state.positionSeconds + skipForward,
                       )
                     }
@@ -596,9 +599,7 @@ export function FullPlayer() {
                         state.status === "loading" || state.status === "ended"
                       }
                       aria-label={t("sleep")}
-                      value={
-                        chapterSleep ? "-1" : sleepUntil ? "active" : "0"
-                      }
+                      value={chapterSleep ? "-1" : sleepUntil ? "active" : "0"}
                       onChange={(event) =>
                         setSleepMinutes(
                           Number(event.target.value),
@@ -1021,7 +1022,9 @@ export function FullPlayer() {
                           disabled={savingPlaylist}
                           onClick={() => void saveQueueAsPlaylist()}
                         >
-                          {savingPlaylist ? "Saving…" : "Save Queue as Playlist"}
+                          {savingPlaylist
+                            ? "Saving…"
+                            : "Save Queue as Playlist"}
                         </Button>
                         {queueMsg && (
                           <span

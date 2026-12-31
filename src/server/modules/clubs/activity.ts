@@ -26,7 +26,9 @@ export async function getClubDiscussionActivityAt(
   const topicRows = await db
     .select({
       clubId: schema.clubTopics.clubId,
-      lastActivityAt: sql<Date | string | null>`max(${schema.clubTopics.lastActivityAt})`,
+      lastActivityAt: sql<
+        Date | string | null
+      >`max(${schema.clubTopics.lastActivityAt})`,
     })
     .from(schema.clubTopics)
     .where(inArray(schema.clubTopics.clubId, clubIds))
@@ -35,7 +37,9 @@ export async function getClubDiscussionActivityAt(
   const memberRows = await db
     .select({
       clubId: schema.clubMembers.clubId,
-      lastJoinAt: sql<Date | string | null>`max(${schema.clubMembers.joinedAt})`,
+      lastJoinAt: sql<
+        Date | string | null
+      >`max(${schema.clubMembers.joinedAt})`,
     })
     .from(schema.clubMembers)
     .innerJoin(schema.clubs, eq(schema.clubMembers.clubId, schema.clubs.id))

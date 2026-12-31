@@ -1,9 +1,11 @@
 import { Fragment } from "react";
 import { Link } from "react-router";
 import type { ClubMention } from "@shared/clubs";
-import type { ResolvedMention } from "@shared/mentions";
-import { userProfilePath } from "@shared/user-identity";
-import { USERNAME_MENTION_SPLIT_PATTERN } from "@shared/username";
+import {
+  parseMentionOccurrences,
+  type ResolvedMention,
+} from "@shared/mentions";
+import { formatDisplayTag, userProfilePath } from "@shared/user-identity";
 import styles from "./mentions.module.css";
 
 type MentionLike = ResolvedMention | ClubMention;
@@ -14,14 +16,57 @@ export interface MentionTextProps {
 }
 
 /**
- * Renders user-authored text with highlighted `@username` profile links.
- * Uses stored UTF-16 offsets when available and valid, falling back to
- * `rawHandle` / current `username` token matching so historical mentions
- * continue resolving to the user's current `/users/:username` after renames.
+ * Renders user-authored text with highlighted `@DisplayName` profile links.
+ * Uses canonical `@{user:<uuid>}` tokens / stored UTF-16 offsets so display-name
+ * changes never break existing mentions.
  */
 export function MentionText({ text, mentions = [] }: MentionTextProps) {
   if (!text) return null;
   if (mentions.length === 0) return <>{text}</>;
+
+  const byUserId = new Map<string, MentionLike>();
+  for (const mention of mentions) {
+    byUserId.set(mention.userId.toLowerCase(), mention);
+  }
+
+  const parsed = parseMentionOccurrences(text);
+  if (parsed.length > 0) {
+    const nodes: React.ReactNode[] = [];
+    let cursor = 0;
+    parsed.forEach((occ, index) => {
+      if (occ.startOffset < cursor) return;
+      if (occ.startOffset > cursor) {
+        nodes.push(
+          <Fragment key={`t-${index}`}>
+            {text.slice(cursor, occ.startOffset)}
+          </Fragment>,
+        );
+      }
+      const matched = byUserId.get(occ.mentionedUserId);
+      if (matched) {
+        const displayLabel = `@${matched.displayName}`;
+        nodes.push(
+          <Link
+            key={`m-${matched.id ?? matched.userId}-${occ.startOffset}`}
+            to={userProfilePath(matched.profileHandle || matched.userId)}
+            className={styles.mentionLink}
+            title={formatDisplayTag(matched.displayName, matched.discriminator)}
+          >
+            {displayLabel}
+          </Link>,
+        );
+      } else {
+        nodes.push(
+          <Fragment key={`u-${occ.startOffset}`}>{occ.rawHandle}</Fragment>,
+        );
+      }
+      cursor = occ.endOffset;
+    });
+    if (cursor < text.length) {
+      nodes.push(<Fragment key="t-end">{text.slice(cursor)}</Fragment>);
+    }
+    return <>{nodes}</>;
+  }
 
   const positioned = mentions
     .filter(
@@ -31,8 +76,9 @@ export function MentionText({ text, mentions = [] }: MentionTextProps) {
         m.endOffset > m.startOffset &&
         m.startOffset >= 0 &&
         m.endOffset <= text.length &&
+        m.rawHandle != null &&
         text.slice(m.startOffset, m.endOffset).toLowerCase() ===
-          (m.rawHandle ?? `@${m.username}`).toLowerCase(),
+          m.rawHandle.toLowerCase(),
     )
     .sort((a, b) => (a.startOffset ?? 0) - (b.startOffset ?? 0));
 
@@ -48,19 +94,15 @@ export function MentionText({ text, mentions = [] }: MentionTextProps) {
           <Fragment key={`t-${index}`}>{text.slice(cursor, start)}</Fragment>,
         );
       }
-      const displayHandle = `@${mention.username}`;
+      const displayLabel = `@${mention.displayName}`;
       nodes.push(
         <Link
           key={`m-${mention.id ?? mention.userId}-${start}`}
-          to={userProfilePath(mention.username)}
+          to={userProfilePath(mention.profileHandle || mention.userId)}
           className={styles.mentionLink}
-          title={
-            mention.displayName
-              ? `${mention.displayName} (${displayHandle})`
-              : displayHandle
-          }
+          title={formatDisplayTag(mention.displayName, mention.discriminator)}
         >
-          {displayHandle}
+          {displayLabel}
         </Link>,
       );
       cursor = end;
@@ -71,36 +113,5 @@ export function MentionText({ text, mentions = [] }: MentionTextProps) {
     return <>{nodes}</>;
   }
 
-  // Fallback for legacy unpositioned rows: match rawHandle or current username.
-  const byToken = new Map<string, MentionLike>();
-  for (const mention of mentions) {
-    byToken.set(mention.username.toLowerCase(), mention);
-    if (mention.rawHandle) {
-      const bare = mention.rawHandle.replace(/^@+/, "").toLowerCase();
-      if (bare) byToken.set(bare, mention);
-    }
-  }
-
-  const parts = text.split(USERNAME_MENTION_SPLIT_PATTERN);
-  return (
-    <>
-      {parts.map((part, index) => {
-        if (part.startsWith("@")) {
-          const matched = byToken.get(part.slice(1).toLowerCase());
-          if (matched) {
-            return (
-              <Link
-                key={index}
-                to={userProfilePath(matched.username)}
-                className={styles.mentionLink}
-              >
-                @{matched.username}
-              </Link>
-            );
-          }
-        }
-        return <Fragment key={index}>{part}</Fragment>;
-      })}
-    </>
-  );
+  return <>{text}</>;
 }

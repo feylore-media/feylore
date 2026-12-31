@@ -54,7 +54,12 @@ export interface ReadExperience extends ReadSummary {
   viewerCheckedIn: boolean;
   caughtUpCount: number;
   memberCount: number;
-  members: { userId: string; displayName: string; checkedIn: boolean; cosmetics?: ProfileCosmetics | null }[];
+  members: {
+    userId: string;
+    displayName: string;
+    checkedIn: boolean;
+    cosmetics?: ProfileCosmetics | null;
+  }[];
   checkIn: {
     id: string;
     consumption: ConsumptionTarget;
@@ -72,7 +77,11 @@ export interface ReadExperience extends ReadSummary {
   }[];
   discussions: SafeClubItem[];
   journal: SafeClubItem[];
-  participants: { userId: string; displayName: string; cosmetics?: ProfileCosmetics | null }[];
+  participants: {
+    userId: string;
+    displayName: string;
+    cosmetics?: ProfileCosmetics | null;
+  }[];
   rating: {
     coreValues: Record<string, number>;
     genreValues: Record<string, Record<string, number>>;

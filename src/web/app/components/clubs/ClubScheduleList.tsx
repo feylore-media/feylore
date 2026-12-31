@@ -33,7 +33,8 @@ function OccurrenceRow({
     >
       <div>{occurrence.title}</div>
       <div className="muted" style={{ fontSize: "0.9rem" }}>
-        {occurrence.consumptionLabel} · {t("due")} {formatWhen(occurrence.scheduledAt)}
+        {occurrence.consumptionLabel} · {t("due")}{" "}
+        {formatWhen(occurrence.scheduledAt)}
       </div>
       {occurrence.topicId && (
         <Link to={`/clubs/${clubId}/topics/${occurrence.topicId}`}>

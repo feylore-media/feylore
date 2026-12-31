@@ -38,7 +38,9 @@ export const federationCapabilitiesSchema = z
   })
   .strict();
 
-export type FederationCapabilitiesV1 = z.infer<typeof federationCapabilitiesSchema>;
+export type FederationCapabilitiesV1 = z.infer<
+  typeof federationCapabilitiesSchema
+>;
 
 const membershipPayloadSchema = z
   .object({

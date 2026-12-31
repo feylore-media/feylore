@@ -317,17 +317,11 @@ export function UniverseCommunityTab({
                       className={styles.quoteBlock}
                       style={{ whiteSpace: "pre-wrap" }}
                     >
-                      <MentionText
-                        text={item.body}
-                        mentions={item.mentions}
-                      />
+                      <MentionText text={item.body} mentions={item.mentions} />
                     </blockquote>
                   ) : (
                     <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>
-                      <MentionText
-                        text={item.body}
-                        mentions={item.mentions}
-                      />
+                      <MentionText text={item.body} mentions={item.mentions} />
                     </p>
                   )}
                   {item.subjectTitle && item.subjectHref && (

@@ -84,7 +84,9 @@ export function parseVttOrSrtTranscript(raw: string): PodcastTranscriptCue[] {
 
     const timeLine = lines[arrowIdx]!;
     const [startRaw, endRaw] = timeLine.split("-->").map((s) => s.trim());
-    const startSeconds = startRaw ? parseTimestamp(startRaw.split(" ")[0]!) : null;
+    const startSeconds = startRaw
+      ? parseTimestamp(startRaw.split(" ")[0]!)
+      : null;
     const endSeconds = endRaw ? parseTimestamp(endRaw.split(" ")[0]!) : null;
     if (startSeconds === null) continue;
 
@@ -205,7 +207,11 @@ export async function fetchPodcastTranscript(
   let cues: PodcastTranscriptCue[] = [];
   if (mime.includes("json")) {
     cues = parseJsonTranscript(res.body);
-  } else if (mime.includes("vtt") || mime.includes("srt") || mime.includes("subrip")) {
+  } else if (
+    mime.includes("vtt") ||
+    mime.includes("srt") ||
+    mime.includes("subrip")
+  ) {
     cues = parseVttOrSrtTranscript(res.body);
   }
   const plainText =

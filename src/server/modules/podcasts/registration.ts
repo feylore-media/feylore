@@ -130,7 +130,9 @@ export async function registerLocalPodcastFile(
       : [];
     if (exact.length > 0) {
       if (input.duplicateHandling === "review") {
-        throw new IdentityReviewError("Duplicate podcast episode requires review");
+        throw new IdentityReviewError(
+          "Duplicate podcast episode requires review",
+        );
       }
       if (input.duplicateHandling !== "keep") {
         const hit = exact[0]!;

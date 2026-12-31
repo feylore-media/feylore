@@ -13,10 +13,7 @@ import {
 } from "../ui/Dialog";
 import { ShelfVisibilityIndicator } from "./ShelfVisibilityIndicator";
 import { ShelfIcon } from "../icons/ShelfIcon";
-import {
-  ShelfEditorForm,
-  type ShelfEditorValues,
-} from "./ShelfEditorForm";
+import { ShelfEditorForm, type ShelfEditorValues } from "./ShelfEditorForm";
 
 const FORM_ID = "shelf-editor-form";
 
@@ -49,7 +46,10 @@ export function ShelfEditorModal({
         if (!open) onCancel();
       }}
     >
-      <DialogContent size="wide" aria-label={isNew ? t("create") : t("editShelf")}>
+      <DialogContent
+        size="wide"
+        aria-label={isNew ? t("create") : t("editShelf")}
+      >
         <DialogHeader icon={<ShelfIcon iconId={icon} identity />}>
           <DialogTitle>
             {isNew ? t("create") : t("editShelf")}
@@ -79,7 +79,12 @@ export function ShelfEditorModal({
           <Button type="button" onClick={onCancel} disabled={saving}>
             {t("cancel")}
           </Button>
-          <Button type="submit" form={FORM_ID} variant="primary" disabled={saving}>
+          <Button
+            type="submit"
+            form={FORM_ID}
+            variant="primary"
+            disabled={saving}
+          >
             {t("saveShelf")}
           </Button>
         </DialogFooter>

@@ -37,13 +37,17 @@ export function MoviesHomePage() {
       fetchMovies({ view: "continue", limit: 12 }).catch(() => []),
       fetchMovies({ view: "recent", limit: 12 }).catch(() => []),
       fetchMovies({ favorite: true, limit: 12 }).catch(() => []),
-      api<{ data: PlannedItemPublic[] }>("/planned?intent=planned&subjectType=movie")
+      api<{ data: PlannedItemPublic[] }>(
+        "/planned?intent=planned&subjectType=movie",
+      )
         .then((r) => r.data ?? [])
         .catch(() => []),
       api<{ data: MovieCollectionPublic[] }>("/movies/collections")
         .then((r) => r.data ?? [])
         .catch(() => []),
-      api<{ data: ShelfPreviewItem[] }>("/shelves/previews?scope=movies&limit=6")
+      api<{ data: ShelfPreviewItem[] }>(
+        "/shelves/previews?scope=movies&limit=6",
+      )
         .then((r) =>
           (r.data ?? []).map((item) => ({
             shelf: item.shelf,
@@ -64,9 +68,7 @@ export function MoviesHomePage() {
         const allKnown = [...recent, ...favs, ...cont];
         const uniqueWatchlist = Array.from(
           new Map(
-            allKnown
-              .filter((m) => plannedIds.has(m.id))
-              .map((m) => [m.id, m]),
+            allKnown.filter((m) => plannedIds.has(m.id)).map((m) => [m.id, m]),
           ).values(),
         );
         setWatchlistMovies(uniqueWatchlist);

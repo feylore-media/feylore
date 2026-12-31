@@ -4,11 +4,7 @@ import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { UpcomingEvent } from "@shared/upcoming";
 import { CalendarCover } from "./CalendarCover";
-import {
-  domainLabel,
-  kindLabel,
-  reasonLabels,
-} from "./calendar-display";
+import { domainLabel, kindLabel, reasonLabels } from "./calendar-display";
 import styles from "./calendar.module.css";
 
 /**

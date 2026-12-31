@@ -124,9 +124,9 @@ interface ClientAppCredentialItem {
   createdAt: string;
 }
 
-import {useTranslation} from "react-i18next";
-import {usePermission} from "../../app/auth-context";
-import {PERMISSIONS} from "@shared/permissions";
+import { useTranslation } from "react-i18next";
+import { usePermission } from "../../app/auth-context";
+import { PERMISSIONS } from "@shared/permissions";
 export function PersonalSyncAccountsSection() {
   const canOpds = usePermission(PERMISSIONS.COMICS_READ);
   const { t } = useTranslation("comics");
@@ -160,8 +160,9 @@ export function PersonalSyncAccountsSection() {
             enabledProviders: PersonalIntegrationProviderKey[];
           };
         }>("/account/connected-accounts"),
-        api<{ data: ClientAppCredentialItem[] }>("/account/client-credentials")
-          .catch(() => ({ data: [] })),
+        api<{ data: ClientAppCredentialItem[] }>(
+          "/account/client-credentials",
+        ).catch(() => ({ data: [] })),
       ]);
       setConnections(res.data.connections ?? []);
       setEnabledProviders(res.data.enabledProviders ?? []);

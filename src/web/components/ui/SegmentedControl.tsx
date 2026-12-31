@@ -22,11 +22,7 @@ export function SegmentedControl<T extends string>({
   "aria-label": ariaLabel,
 }: SegmentedControlProps<T>) {
   return (
-    <div
-      className={styles.group}
-      role="radiogroup"
-      aria-label={ariaLabel}
-    >
+    <div className={styles.group} role="radiogroup" aria-label={ariaLabel}>
       {options.map((option) => {
         const selected = value === option.value;
         return (

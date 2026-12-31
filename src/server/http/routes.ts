@@ -30,7 +30,7 @@ import {
   ROLE_NAMES,
   type Permission,
 } from "../../shared/permissions.js";
-import { usernameSchema } from "../../shared/username.js";
+import { validateDisplayName } from "../../shared/user-identity.js";
 import {
   ForbiddenError,
   ValidationError,
@@ -446,8 +446,11 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const body = z
       .object({
         email: z.string().email(),
-        username: usernameSchema,
-        displayName: z.string().min(1),
+        displayName: z
+          .string()
+          .min(1)
+          .max(64)
+          .refine((v) => validateDisplayName(v).ok, "Invalid display name"),
         password: z.string().min(8).optional(),
         roleNames: z.array(z.string()).default(["member"]),
       })
@@ -462,7 +465,6 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const result = await ctx.userAdmin.createUser(
       {
         email: body.email,
-        username: body.username,
         displayName: body.displayName,
         password: body.password,
         roleNames: body.roleNames,
@@ -479,8 +481,12 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const body = z
       .object({
         email: z.string().email().optional(),
-        username: usernameSchema.optional(),
-        displayName: z.string().min(1).optional(),
+        displayName: z
+          .string()
+          .min(1)
+          .max(64)
+          .refine((v) => validateDisplayName(v).ok, "Invalid display name")
+          .optional(),
         password: z.string().min(8).optional(),
         token: z.string().length(64).optional(),
       })
@@ -510,12 +516,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       ctx.presenceRealtime.invalidateViewer(id);
       ctx.playbackPartyRealtime.invalidateViewer(id);
       ctx.channelRealtime.invalidateViewer(id);
-      if (row?.username) {
-        await ctx.presenceRealtime.publishForUsername(
-          row.username,
-          "access_revoked",
-        );
-      }
+      await ctx.presenceRealtime.publishForUser(id, "access_revoked");
     }
     return { data: row };
   });
@@ -793,7 +794,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     const body = privacySettingsUpdateSchema.parse(request.body);
     const settings = await ctx.settings.updatePrivacySettings(user.id, body);
-    await ctx.presenceRealtime.publishForUsername(user.username, "privacy");
+    await ctx.presenceRealtime.publishForUser(user.id, "privacy");
     return { data: settings };
   });
 

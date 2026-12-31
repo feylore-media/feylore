@@ -51,12 +51,7 @@ export const CANONICAL_FIELD_IDS = [
 export type CanonicalFieldId = (typeof CANONICAL_FIELD_IDS)[number];
 
 export type MetadataFieldGroup =
-  | "identity"
-  | "publication"
-  | "content"
-  | "artwork"
-  | "people"
-  | "production";
+  "identity" | "publication" | "content" | "artwork" | "people" | "production";
 
 export interface CanonicalFieldDefinition {
   id: CanonicalFieldId;

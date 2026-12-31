@@ -3,7 +3,10 @@ import { useTranslation } from "react-i18next";
 import type { BookJournalSummary } from "@shared/books";
 import { bookJournalPath } from "../../../../routes/paths";
 import { WorkDetailSection } from "../../../work-detail/WorkDetailSection";
-import { formatLocatorExcerpt, formatLocatorLabel } from "../../../work-detail/locatorPreview";
+import {
+  formatLocatorExcerpt,
+  formatLocatorLabel,
+} from "../../../work-detail/locatorPreview";
 import styles from "../../../work-detail/work-detail.module.css";
 
 interface JournalTeaserSectionProps {
@@ -11,7 +14,10 @@ interface JournalTeaserSectionProps {
   summary: BookJournalSummary;
 }
 
-export function JournalTeaserSection({ slug, summary }: JournalTeaserSectionProps) {
+export function JournalTeaserSection({
+  slug,
+  summary,
+}: JournalTeaserSectionProps) {
   const { t } = useTranslation("books");
 
   const hasContent =
@@ -38,7 +44,10 @@ export function JournalTeaserSection({ slug, summary }: JournalTeaserSectionProp
                   item.label,
                 );
                 return (
-                  <li key={`${item.kind}-${item.id}`} className={styles.journalItem}>
+                  <li
+                    key={`${item.kind}-${item.id}`}
+                    className={styles.journalItem}
+                  >
                     <div className={styles.journalItemLocation}>
                       {formatLocatorLabel(item.locator)}
                     </div>

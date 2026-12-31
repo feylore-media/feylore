@@ -34,7 +34,9 @@ async function createUserAndCookie(
   await ctx.db.insert(schema.users).values({
     id: userId,
     email,
-    username,
+    displayNameNormalized: "test user",
+    discriminator: "7017",
+    profileHandle: username,
     displayName: username,
     passwordHash: await hash("test-password-123"),
   });

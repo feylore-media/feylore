@@ -52,7 +52,9 @@ describe("Wave 1 Video Foundation & Cross-Module Repairs", () => {
       await ctx.db.insert(schema.users).values({
         id,
         email,
-        username,
+        displayNameNormalized: "test user",
+        discriminator: "7029",
+        profileHandle: username,
         displayName: username,
         passwordHash: await hash("Password123!"),
         locale: "en",
@@ -362,7 +364,8 @@ describe("Wave 1 Video Foundation & Cross-Module Repairs", () => {
     }>;
     expect(
       works.find(
-        (w) => w.workSubjectType === "tv_episode" && w.workSubjectId === episodeId,
+        (w) =>
+          w.workSubjectType === "tv_episode" && w.workSubjectId === episodeId,
       )?.href,
     ).toBe(`/tv/shows/${show.slug}/seasons/1/episodes/1`);
   });

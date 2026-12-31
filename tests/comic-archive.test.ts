@@ -202,7 +202,9 @@ describe("Managed comic archives", () => {
       comicLayout: "continuous_vertical",
     });
     const otherEmail = `comic-reader-other-${randomUUID()}@example.test`;
-    const otherUser = await ensureTestUser(built.ctx.db, otherEmail, { roleId: role });
+    const otherUser = await ensureTestUser(built.ctx.db, otherEmail, {
+      roleId: role,
+    });
     const otherLogin = await built.app.inject({
       method: "POST",
       url: "/api/v1/auth/login",

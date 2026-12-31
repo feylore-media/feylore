@@ -69,7 +69,9 @@ export function IngestActivityPage() {
     <main className={styles.page}>
       <header className={styles.header}>
         <div>
-          <h1>{t("importActivityTitle", { defaultValue: "Import Activity" })}</h1>
+          <h1>
+            {t("importActivityTitle", { defaultValue: "Import Activity" })}
+          </h1>
           <p className={styles.hint}>
             {t("importActivitySubtitle", {
               defaultValue:

@@ -43,7 +43,11 @@ describe("deriveTaskKey", () => {
   it("uses representationId for metadata.ingest", () => {
     const rep = "22222222-2222-4222-8222-222222222222";
     expect(
-      deriveTaskKey(JOB_TYPES.METADATA_INGEST, { representationId: rep }, JOB_ID),
+      deriveTaskKey(
+        JOB_TYPES.METADATA_INGEST,
+        { representationId: rep },
+        JOB_ID,
+      ),
     ).toBe(rep);
   });
 
@@ -92,10 +96,7 @@ describe("computeFailureStreak", () => {
 
   it("returns 0 when latest is running", () => {
     expect(
-      computeFailureStreak([
-        row("running", "1"),
-        row("failed", "2"),
-      ] as never),
+      computeFailureStreak([row("running", "1"), row("failed", "2")] as never),
     ).toBe(0);
   });
 

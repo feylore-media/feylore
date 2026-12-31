@@ -59,7 +59,9 @@ describe("Clubs revision PostgreSQL API", () => {
       await built.ctx.db.insert(schema.users).values({
         id,
         email: `${username}@example.test`,
-        username,
+        displayNameNormalized: "test user",
+        discriminator: "7012",
+        profileHandle: username,
         displayName: name,
         passwordHash: await hash("password123"),
       });

@@ -52,7 +52,6 @@ import styles from "./pages.module.css";
 import settingsUiStyles from "../../components/settings/settings.module.css";
 import { useAuth, useAnyPermission, usePermission } from "../auth-context";
 import { ADMIN_AREA_PERMISSIONS, PERMISSIONS } from "@shared/permissions";
-import { normalizeUsername, validateUsername } from "@shared/username";
 import { useAnimationPolicy } from "../../animation/useAnimationPolicy";
 import type { AnimationPreference } from "@shared/settings";
 import {
@@ -797,7 +796,14 @@ export function SettingsPrivacyPage() {
     timezone: string;
     sessionRecordingEnabled: boolean;
     defaultVisibility: Record<
-      "note" | "bookmark" | "highlight" | "annotation" | "quote" | "rating" | "review" | "history",
+      | "note"
+      | "bookmark"
+      | "highlight"
+      | "annotation"
+      | "quote"
+      | "rating"
+      | "review"
+      | "history",
       "private" | "followers" | "app"
     >;
   } | null>(null);
@@ -824,7 +830,14 @@ export function SettingsPrivacyPage() {
           timezone: string;
           sessionRecordingEnabled: boolean;
           defaultVisibility: Record<
-            "note" | "bookmark" | "highlight" | "annotation" | "quote" | "rating" | "review" | "history",
+            | "note"
+            | "bookmark"
+            | "highlight"
+            | "annotation"
+            | "quote"
+            | "rating"
+            | "review"
+            | "history",
             "private" | "followers" | "app"
           >;
         };
@@ -1160,7 +1173,8 @@ export function SettingsPrivacyPage() {
                 value={journalPrefs.defaultVisibility[key]}
                 disabled={saving}
                 onChange={(e) => {
-                  const nextVal = e.target.value as "private" | "followers" | "app";
+                  const nextVal = e.target.value as
+                    "private" | "followers" | "app";
                   const prev = journalPrefs;
                   const nextPrefs = {
                     ...prev,
@@ -1211,21 +1225,17 @@ interface StatusFeedback {
 
 export function SettingsAccountPage() {
   const { t } = useTranslation(["settings", "auth"]);
-  const { user, refresh } = useAuth();
+  const { user } = useAuth();
   const canAdmin = useAnyPermission(ADMIN_AREA_PERMISSIONS);
 
   const [profile, setProfile] = useState<SelfUserProfile | null>(null);
-  const [username, setUsername] = useState(user?.username ?? "");
-  const [usernameMessage, setUsernameMessage] = useState<StatusFeedback | null>(
+  const [accountMessage, setAccountMessage] = useState<StatusFeedback | null>(
     null,
   );
   const [profileLoading, setProfileLoading] = useState(true);
-  const [savingUsername, setSavingUsername] = useState(false);
-  const [editingUsername, setEditingUsername] = useState(false);
 
   const applySelfProfile = useCallback((next: SelfUserProfile) => {
     setProfile(next);
-    setUsername(next.username);
   }, []);
 
   const loadProfile = useCallback(async () => {
@@ -1234,7 +1244,7 @@ export function SettingsAccountPage() {
       applySelfProfile(res.data);
     } catch (err) {
       setProfile(null);
-      setUsernameMessage({
+      setAccountMessage({
         text: formatApiError(
           err,
           t("profileLoadError", { defaultValue: "Could not load account." }),
@@ -1250,58 +1260,6 @@ export function SettingsAccountPage() {
     void loadProfile();
   }, [loadProfile]);
 
-  async function saveUsername(e: React.FormEvent) {
-    e.preventDefault();
-    const normalized = normalizeUsername(username);
-    const current = normalizeUsername(
-      profile?.username ?? user?.username ?? "",
-    );
-    if (normalized === current) {
-      setUsernameMessage({
-        text: t("usernameUnchanged", {
-          defaultValue: "That is already your current username.",
-        }),
-        isError: false,
-      });
-      return;
-    }
-    const validationError = validateUsername(normalized);
-    if (validationError) {
-      setUsernameMessage({ text: validationError, isError: true });
-      return;
-    }
-
-    setSavingUsername(true);
-    setUsernameMessage(null);
-    try {
-      const res = await api<{
-        data: { profile: SelfUserProfile };
-      }>("/auth/me/username", {
-        method: "PATCH",
-        body: JSON.stringify({ username: normalized }),
-      });
-      applySelfProfile(res.data.profile);
-      await refresh();
-      setEditingUsername(false);
-      setUsernameMessage({
-        text: t("usernameSaved", { defaultValue: "Username updated." }),
-        isError: false,
-      });
-    } catch (err) {
-      setUsernameMessage({
-        text: formatApiError(
-          err,
-          t("usernameSaveError", {
-            defaultValue: "Could not update username.",
-          }),
-        ),
-        isError: true,
-      });
-    } finally {
-      setSavingUsername(false);
-    }
-  }
-
   if (!user) return null;
 
   const groupedPermissions = user.permissions.reduce<Record<string, string[]>>(
@@ -1312,9 +1270,9 @@ export function SettingsAccountPage() {
     },
     {},
   );
-  const activeUsername = profile?.username ?? user.username;
-  const activeDisplayName =
-    profile?.displayName ?? user.displayName ?? activeUsername;
+  const activeProfileHandle = profile?.profileHandle ?? user.profileHandle;
+  const activeDiscriminator = profile?.discriminator ?? user.discriminator;
+  const activeDisplayName = profile?.displayName ?? user.displayName;
 
   return (
     <SettingsPageShell>
@@ -1350,7 +1308,7 @@ export function SettingsAccountPage() {
           }}
         >
           <Link
-            to={userProfilePath(activeUsername)}
+            to={userProfilePath(activeProfileHandle || user.id)}
             style={{
               display: "inline-flex",
               alignItems: "center",
@@ -1361,7 +1319,6 @@ export function SettingsAccountPage() {
           >
             <UserAvatar
               displayName={activeDisplayName}
-              username={activeUsername}
               avatarUrl={profile?.avatarUrl}
               size="lg"
             />
@@ -1373,12 +1330,12 @@ export function SettingsAccountPage() {
                   color: "var(--color-text-muted)",
                 }}
               >
-                @{activeUsername}
+                #{activeDiscriminator} · /u/{activeProfileHandle}
               </span>
             </span>
           </Link>
           <div className={styles.settingsCompactRow}>
-            <ButtonLink to={userProfilePath(activeUsername)}>
+            <ButtonLink to={userProfilePath(activeProfileHandle || user.id)}>
               {t("viewProfile", { defaultValue: "View profile" })}
             </ButtonLink>
             <ButtonLink to="/settings/profile">
@@ -1391,76 +1348,21 @@ export function SettingsAccountPage() {
           <span>{user.email}</span>
         </SettingsRow>
         <SettingsRow
-          label={t("handle", { defaultValue: "Handle" })}
-          description={t("usernameCooldownShort", {
-            defaultValue: "Can be changed once every 30 days.",
+          label={t("profileUrl", { defaultValue: "Profile link" })}
+          description={t("profileUrlHelp", {
+            defaultValue:
+              "Updates automatically when you change your display name.",
           })}
         >
-          {!editingUsername && (
-            <Button
-              type="button"
-              disabled={profileLoading || !profile}
-              onClick={() => {
-                setUsername(activeUsername);
-                setUsernameMessage(null);
-                setEditingUsername(true);
-              }}
-            >
-              {t("changeUsername", { defaultValue: "Change username" })}
-            </Button>
-          )}
+          <span>/u/{activeProfileHandle}</span>
         </SettingsRow>
-        {editingUsername && (
-          <form onSubmit={(e) => void saveUsername(e)}>
-            <FormField
-              label={t("newUsername", { defaultValue: "New username" })}
-              htmlFor="new-username"
-              description={t("usernameCooldownHelp", {
-                defaultValue:
-                  "Usernames must be 3–30 lowercase letters, numbers, underscores, or hyphens, and can only be changed once every 30 days.",
-              })}
-              required
-            >
-              <Input
-                id="new-username"
-                value={username}
-                required
-                minLength={3}
-                maxLength={30}
-                disabled={profileLoading || !profile || savingUsername}
-                onChange={(e) => setUsername(e.target.value)}
-                autoComplete="username"
-              />
-            </FormField>
-            <div className={styles.settingsActionsRow}>
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={savingUsername || profileLoading || !profile}
-              >
-                {t("saveUsername", { defaultValue: "Save username" })}
-              </Button>
-              <Button
-                type="button"
-                disabled={savingUsername}
-                onClick={() => {
-                  setUsername(activeUsername);
-                  setUsernameMessage(null);
-                  setEditingUsername(false);
-                }}
-              >
-                {t("cancel", { defaultValue: "Cancel" })}
-              </Button>
-            </div>
-          </form>
-        )}
         {!profileLoading && !profile && (
           <div className={styles.settingsActionsRow}>
             <Button
               type="button"
               onClick={() => {
                 setProfileLoading(true);
-                setUsernameMessage(null);
+                setAccountMessage(null);
                 void loadProfile();
               }}
             >
@@ -1468,10 +1370,10 @@ export function SettingsAccountPage() {
             </Button>
           </div>
         )}
-        {usernameMessage && (
+        {accountMessage && (
           <SettingsFeedbackBanner
-            message={usernameMessage.text}
-            isError={usernameMessage.isError}
+            message={accountMessage.text}
+            isError={accountMessage.isError}
           />
         )}
       </FormSection>

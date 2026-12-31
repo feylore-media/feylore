@@ -20,10 +20,12 @@ type FormattingTab = (typeof FORMATTING_TABS)[number];
 export function MetadataFormattingPage() {
   const { t } = useTranslation("admin");
   const canRead = usePermission(PERMISSIONS.METADATA_FORMATTING_READ);
-  const [activeTab, setActiveTab] = useState<FormattingTab>("formattingLanguage");
-  const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(
-    null,
-  );
+  const [activeTab, setActiveTab] =
+    useState<FormattingTab>("formattingLanguage");
+  const [message, setMessage] = useState<{
+    type: "ok" | "err";
+    text: string;
+  } | null>(null);
 
   if (!canRead) {
     return <p>{t("formattingPermissionRequired")}</p>;

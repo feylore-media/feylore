@@ -240,13 +240,17 @@ export class ClubService {
       input.federationEnabled !== undefined &&
       !(await this.canAdmin(user, club))
     ) {
-      throw new ForbiddenError("Only the club owner can change federation readiness");
+      throw new ForbiddenError(
+        "Only the club owner can change federation readiness",
+      );
     }
 
     const revisionBump =
       input.federationEnabled !== undefined &&
       input.federationEnabled !== club.federationEnabled
-        ? { federationAuthzRevision: sql`${schema.clubs.federationAuthzRevision} + 1` }
+        ? {
+            federationAuthzRevision: sql`${schema.clubs.federationAuthzRevision} + 1`,
+          }
         : {};
 
     await this.db
@@ -359,8 +363,9 @@ export class ClubService {
     const rows = await this.db
       .select({
         userId: schema.users.id,
-        username: schema.users.username,
         displayName: schema.users.displayName,
+        discriminator: schema.users.discriminator,
+        profileHandle: schema.users.profileHandle,
         cosmetics: schema.userProfiles.cosmetics,
         role: schema.clubMembers.role,
         joinedAt: schema.clubMembers.joinedAt,
@@ -375,8 +380,9 @@ export class ClubService {
 
     return rows.map((row) => ({
       userId: row.userId,
-      username: row.username,
       displayName: row.displayName,
+      discriminator: row.discriminator,
+      profileHandle: row.profileHandle,
       cosmetics: normalizeProfileCosmetics(row.cosmetics),
       role: row.role,
       joinedAt: row.joinedAt.toISOString(),
@@ -434,21 +440,25 @@ export class ClubService {
   async createInvite(
     user: AuthUser,
     clubId: string,
-    input: { userId?: string; username?: string },
+    input: { userId?: string; profileHandle?: string },
   ) {
     const club = await this.getClub(clubId);
     if (!(await this.canModerate(user, club))) throw new ForbiddenError();
 
     let inviteeUserId = input.userId;
-    if (!inviteeUserId && input.username) {
+    if (!inviteeUserId && input.profileHandle) {
+      const normalized = input.profileHandle
+        .trim()
+        .replace(/^@+/, "")
+        .toLowerCase();
       const invitee = await this.db.query.users.findFirst({
-        where: eq(schema.users.username, input.username),
+        where: eq(schema.users.profileHandle, normalized),
       });
       if (!invitee) throw new NotFoundError("User not found");
       inviteeUserId = invitee.id;
     }
     if (!inviteeUserId) {
-      throw new ValidationError("userId or username is required");
+      throw new ValidationError("userId or profileHandle is required");
     }
 
     const existingMember = await this.getMembership(clubId, inviteeUserId);
@@ -493,8 +503,9 @@ export class ClubService {
     const rows = await this.db
       .select({
         invite: schema.clubInvites,
-        username: schema.users.username,
         displayName: schema.users.displayName,
+        discriminator: schema.users.discriminator,
+        profileHandle: schema.users.profileHandle,
         inviteeCosmetics: schema.userProfiles.cosmetics,
       })
       .from(schema.clubInvites)
@@ -517,8 +528,9 @@ export class ClubService {
       id: row.invite.id,
       clubId: row.invite.clubId,
       inviteeUserId: row.invite.inviteeUserId,
-      inviteeUsername: row.username,
       inviteeDisplayName: row.displayName,
+      inviteeDiscriminator: row.discriminator,
+      inviteeProfileHandle: row.profileHandle,
       inviteeCosmetics: normalizeProfileCosmetics(row.inviteeCosmetics),
       status: row.invite.status,
       expiresAt: row.invite.expiresAt.toISOString(),

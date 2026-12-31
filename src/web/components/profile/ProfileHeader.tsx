@@ -1,8 +1,5 @@
 import type { ReactNode } from "react";
-import {
-  formatProfileDisplayIdentity,
-  type ProfileCosmetics,
-} from "@shared/profile-platform";
+import type { ProfileCosmetics } from "@shared/profile-platform";
 import { UserAvatar } from "../users";
 import { ProfileName } from "./ProfileName";
 import styles from "./profile.module.css";
@@ -30,8 +27,8 @@ export interface ProfileHeaderLink {
 }
 
 export interface ProfileHeaderProps {
-  username: string;
   displayName?: string | null;
+  discriminator?: string | null;
   pronouns?: string | null;
   bio?: string | null;
   avatarUrl?: string;
@@ -54,8 +51,8 @@ export interface ProfileHeaderProps {
  * and the Settings → Profile `ProfilePreview`.
  */
 export function ProfileHeader({
-  username,
   displayName,
+  discriminator,
   pronouns,
   bio,
   avatarUrl,
@@ -71,13 +68,12 @@ export function ProfileHeader({
   footer,
 }: ProfileHeaderProps) {
   const showBanner = heroTreatment !== "minimal" && Boolean(bannerUrl);
-  const identity = formatProfileDisplayIdentity(
-    displayName ?? "",
-    username,
-    pronouns ?? null,
-  );
-  const profileDisplayName = (displayName ?? "").trim();
-  const profileHandle = `@${username}`;
+  const profileDisplayName = (displayName ?? "").trim() || "Member";
+  const identity = {
+    primary: profileDisplayName,
+    secondary: pronouns?.trim() || undefined,
+    discriminator: discriminator ? `#${discriminator}` : undefined,
+  };
   const Heading = headingTag;
 
   return (
@@ -94,8 +90,7 @@ export function ProfileHeader({
       <div className="profile-identity">
         <span className={showBanner ? styles.avatarOverlap : styles.avatarFlat}>
           <UserAvatar
-            displayName={displayName ?? username}
-            username={username}
+            displayName={profileDisplayName}
             avatarUrl={avatarUrl}
             size={avatarSize}
           />
@@ -104,23 +99,20 @@ export function ProfileHeader({
           <div className={styles.identityTopRow}>
             <div className={styles.identityText}>
               <Heading className={styles.profileName}>
-                {profileDisplayName ? (
-                  <ProfileName
-                    user={{
-                      username,
-                      displayName: profileDisplayName,
-                      cosmetics,
-                    }}
-                    size={headingTag === "h1" ? "lg" : "md"}
-                  />
-                ) : (
-                  profileHandle
-                )}
+                <ProfileName
+                  user={{
+                    displayName: profileDisplayName,
+                    cosmetics,
+                  }}
+                  size={headingTag === "h1" ? "lg" : "md"}
+                />
                 {identity.secondary && (
                   <span className={styles.pronouns}> {identity.secondary}</span>
                 )}
               </Heading>
-              <p className={styles.profileHandle}>{profileHandle}</p>
+              {identity.discriminator && (
+                <p className={styles.profileHandle}>{identity.discriminator}</p>
+              )}
             </div>
             {actions}
           </div>

@@ -8,8 +8,8 @@ import type {
 export interface PresenceStreamContextValue {
   selfSnapshot: PresenceSnapshot | null;
   availabilityMode: PresenceAvailabilityMode;
-  subscribe: (username: string) => () => void;
-  getSnapshot: (username: string) => PresenceSnapshot | null | undefined;
+  subscribe: (userId: string) => () => void;
+  getSnapshot: (userId: string) => PresenceSnapshot | null | undefined;
   updateStatus: (input: PresenceStatusUpdateInput) => Promise<void>;
   refreshSelf: () => Promise<void>;
 }

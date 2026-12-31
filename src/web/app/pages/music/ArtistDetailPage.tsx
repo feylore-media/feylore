@@ -66,7 +66,12 @@ function groupDiscography(albums: AlbumListItem[]): DiscographySection[] {
   for (const a of albums) {
     const sec = new Set((a.secondaryTypes ?? []).map((s) => s.toLowerCase()));
     const type = (a.releaseType ?? "album").toLowerCase();
-    if (a.isCompilation || sec.has("compilation") || sec.has("live") || sec.has("remix")) {
+    if (
+      a.isCompilation ||
+      sec.has("compilation") ||
+      sec.has("live") ||
+      sec.has("remix")
+    ) {
       liveAndComp.push(a);
     } else if (type === "ep") {
       eps.push(a);
@@ -221,7 +226,9 @@ export function ArtistDetailPage() {
                   {artist.artistType.toUpperCase()}
                 </span>
               )}
-              {artist.country && <span className={mx.pill}>{artist.country}</span>}
+              {artist.country && (
+                <span className={mx.pill}>{artist.country}</span>
+              )}
               {activeYears && <span className={mx.pill}>{activeYears}</span>}
             </div>
 
@@ -302,10 +309,15 @@ export function ArtistDetailPage() {
                           type="button"
                           iconOnly
                           size="sm"
-                          aria-label={isPlaying ? `Pause ${tr.title}` : `Play ${tr.title}`}
+                          aria-label={
+                            isPlaying ? `Pause ${tr.title}` : `Play ${tr.title}`
+                          }
                           onClick={() => void playTrack(tr, false)}
                         >
-                          <Icon icon={isPlaying ? UiPauseIcon : UiPlayIcon} size="sm" />
+                          <Icon
+                            icon={isPlaying ? UiPauseIcon : UiPlayIcon}
+                            size="sm"
+                          />
                         </Button>
                         <Button
                           type="button"
@@ -322,11 +334,18 @@ export function ArtistDetailPage() {
                       type="button"
                       iconOnly
                       size="sm"
-                      aria-label={isFav ? `Unfavorite ${tr.title}` : `Favorite ${tr.title}`}
+                      aria-label={
+                        isFav
+                          ? `Unfavorite ${tr.title}`
+                          : `Favorite ${tr.title}`
+                      }
                       aria-pressed={isFav}
                       onClick={() => void toggleTrackFav(tr)}
                     >
-                      <Icon icon={isFav ? UiHeartFilledIcon : UiHeartIcon} size="sm" />
+                      <Icon
+                        icon={isFav ? UiHeartFilledIcon : UiHeartIcon}
+                        size="sm"
+                      />
                     </Button>
                   </div>
                 </li>

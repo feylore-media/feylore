@@ -7,11 +7,15 @@ describe("hardcover auth", () => {
   });
 
   it("preserves existing Bearer prefix", () => {
-    expect(normalizeApiKey("Bearer hc_pat_abc123")).toBe("Bearer hc_pat_abc123");
+    expect(normalizeApiKey("Bearer hc_pat_abc123")).toBe(
+      "Bearer hc_pat_abc123",
+    );
   });
 
   it("preserves lowercase bearer prefix", () => {
-    expect(normalizeApiKey("bearer hc_pat_abc123")).toBe("bearer hc_pat_abc123");
+    expect(normalizeApiKey("bearer hc_pat_abc123")).toBe(
+      "bearer hc_pat_abc123",
+    );
   });
 
   it("trims surrounding whitespace", () => {

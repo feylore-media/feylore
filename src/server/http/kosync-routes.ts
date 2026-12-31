@@ -164,7 +164,10 @@ export function registerKosyncRoutes(
       const row = await db.query.representationProgress.findFirst({
         where: and(
           eq(schema.representationProgress.userId, auth.userId),
-          eq(schema.representationProgress.representationId, syncId.representationId),
+          eq(
+            schema.representationProgress.representationId,
+            syncId.representationId,
+          ),
         ),
       });
       if (!row) {
@@ -174,7 +177,8 @@ export function registerKosyncRoutes(
       const preservedXptr = loc.locations.fragments
         ?.map((f) => parseXPointerFragment(f))
         .find((v) => v != null);
-      const percentage = loc.locations.totalProgression ?? loc.locations.progression ?? 0;
+      const percentage =
+        loc.locations.totalProgression ?? loc.locations.progression ?? 0;
 
       return {
         document: request.params.document,

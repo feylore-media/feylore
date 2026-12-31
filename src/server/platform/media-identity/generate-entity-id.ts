@@ -1,5 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { MEDIA_ID_CHARSET, MEDIA_ID_LENGTH } from "../../../shared/media-identity.js";
+import {
+  MEDIA_ID_CHARSET,
+  MEDIA_ID_LENGTH,
+} from "../../../shared/media-identity.js";
 
 export function generateEntityId(): string {
   const bytes = randomBytes(MEDIA_ID_LENGTH);

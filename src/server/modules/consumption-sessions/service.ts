@@ -64,7 +64,10 @@ export function computeOverlapSafeDuration(
       duration: session.activeDurationSeconds,
     });
 
-    if (session.intervalPrecision === "exact_intervals" && intervals.length > 0) {
+    if (
+      session.intervalPrecision === "exact_intervals" &&
+      intervals.length > 0
+    ) {
       for (const iv of intervals) {
         if (iv.activeSeconds > 0) {
           const ivStart = iv.startedAt.getTime();
@@ -169,7 +172,8 @@ export class ConsumptionSessionService {
 
     const start = new Date(input.startedAt);
     const end = new Date(input.endedAt);
-    const cap = options?.maxActiveSeconds ?? DEFAULT_MAX_HEARTBEAT_ACTIVE_SECONDS;
+    const cap =
+      options?.maxActiveSeconds ?? DEFAULT_MAX_HEARTBEAT_ACTIVE_SECONDS;
     const safeActive = input.isSeekOrBuffer
       ? 0
       : Math.max(0, Math.min(cap, Math.floor(input.activeSeconds)));
@@ -311,12 +315,11 @@ export class ConsumptionSessionService {
       (sum, iv) => sum + iv.contentSeconds,
       0,
     );
-    const nextStart =
-      allIntervals[0]?.startedAt ?? session.startedAt;
+    const nextStart = allIntervals[0]?.startedAt ?? session.startedAt;
     const nextEnd =
       end.getTime() > (session.endedAt?.getTime() ?? 0)
         ? end
-        : session.endedAt ?? end;
+        : (session.endedAt ?? end);
     const nextStartProg = session.startingProgress ?? startProg;
     const nextEndProg = endProg ?? session.endingProgress;
 
@@ -333,14 +336,18 @@ export class ConsumptionSessionService {
         contentDurationConsumedSeconds: totalContent,
         intervalPrecision: "exact_intervals",
         endingLocatorJson: (input.endLocator ??
-          session.endingLocatorJson) as unknown as Record<string, unknown> | null,
+          session.endingLocatorJson) as unknown as Record<
+          string,
+          unknown
+        > | null,
         endingProgress: nextEndProg,
         progressDelta:
           nextStartProg != null && nextEndProg != null
             ? nextEndProg - nextStartProg
             : session.progressDelta,
         completedDuringSession:
-          session.completedDuringSession || Boolean(input.completedDuringSession),
+          session.completedDuringSession ||
+          Boolean(input.completedDuringSession),
         lastHeartbeatAt: now,
         lastHeartbeatIdempotencyKey:
           input.idempotencyKey ?? session.lastHeartbeatIdempotencyKey,
@@ -420,7 +427,11 @@ export class ConsumptionSessionService {
    * Captures immutable `originalValuesJson` on first edit and sets `provenance = 'corrected'`.
    * NEVER mutates current resume positions or historical completions.
    */
-  async editSession(userId: string, sessionId: string, input: EditSessionInput) {
+  async editSession(
+    userId: string,
+    sessionId: string,
+    input: EditSessionInput,
+  ) {
     const existing = await this.db.query.consumptionSessions.findFirst({
       where: and(
         eq(schema.consumptionSessions.id, sessionId),
@@ -471,7 +482,10 @@ export class ConsumptionSessionService {
         startedAt: nextStart,
         endedAt: nextEnd,
         elapsedSeconds: nextEnd
-          ? Math.max(0, Math.round((nextEnd.getTime() - nextStart.getTime()) / 1000))
+          ? Math.max(
+              0,
+              Math.round((nextEnd.getTime() - nextStart.getTime()) / 1000),
+            )
           : null,
         activeDurationSeconds:
           input.activeDurationSeconds !== undefined
@@ -481,8 +495,14 @@ export class ConsumptionSessionService {
           input.contentDurationConsumedSeconds !== undefined
             ? input.contentDurationConsumedSeconds
             : existing.contentDurationConsumedSeconds,
-        startingLocatorJson: nextStartLoc as unknown as Record<string, unknown> | null,
-        endingLocatorJson: nextEndLoc as unknown as Record<string, unknown> | null,
+        startingLocatorJson: nextStartLoc as unknown as Record<
+          string,
+          unknown
+        > | null,
+        endingLocatorJson: nextEndLoc as unknown as Record<
+          string,
+          unknown
+        > | null,
         startingProgress: startProg,
         endingProgress: endProg,
         progressDelta:
@@ -686,7 +706,10 @@ export class ConsumptionSessionService {
         startedAt: earliest,
         endedAt: latest,
         elapsedSeconds: latest
-          ? Math.max(0, Math.round((latest.getTime() - earliest.getTime()) / 1000))
+          ? Math.max(
+              0,
+              Math.round((latest.getTime() - earliest.getTime()) / 1000),
+            )
           : null,
         activeDurationSeconds: totalActive,
         contentDurationConsumedSeconds: totalContent,
@@ -710,18 +733,16 @@ export class ConsumptionSessionService {
       );
 
     // Remove superseded session stats facts
-    await this.db
-      .delete(schema.userStatFacts)
-      .where(
-        and(
-          eq(schema.userStatFacts.userId, userId),
-          eq(schema.userStatFacts.source, "consumption_session"),
-          inArray(
-            schema.userStatFacts.sourceKey,
-            others.map((o) => o.id),
-          ),
+    await this.db.delete(schema.userStatFacts).where(
+      and(
+        eq(schema.userStatFacts.userId, userId),
+        eq(schema.userStatFacts.source, "consumption_session"),
+        inArray(
+          schema.userStatFacts.sourceKey,
+          others.map((o) => o.id),
         ),
-      );
+      ),
+    );
 
     return updatedPrimary!;
   }
@@ -797,7 +818,9 @@ export class ConsumptionSessionService {
         elapsedSeconds: existing.endedAt
           ? Math.max(
               0,
-              Math.round((existing.endedAt.getTime() - splitAt.getTime()) / 1000),
+              Math.round(
+                (existing.endedAt.getTime() - splitAt.getTime()) / 1000,
+              ),
             )
           : null,
         activeDurationSeconds: secondActive,
@@ -919,10 +942,14 @@ export class ConsumptionSessionService {
       conditions.push(isNull(schema.consumptionSessions.dismissedAt));
     }
     if (filters?.mediaType) {
-      conditions.push(eq(schema.consumptionSessions.mediaType, filters.mediaType));
+      conditions.push(
+        eq(schema.consumptionSessions.mediaType, filters.mediaType),
+      );
     }
     if (filters?.workType) {
-      conditions.push(eq(schema.consumptionSessions.workType, filters.workType));
+      conditions.push(
+        eq(schema.consumptionSessions.workType, filters.workType),
+      );
     }
     if (filters?.workId) {
       conditions.push(eq(schema.consumptionSessions.workId, filters.workId));

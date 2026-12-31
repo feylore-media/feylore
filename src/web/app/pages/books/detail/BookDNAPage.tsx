@@ -23,9 +23,7 @@ export function BookDNAPage() {
   const hasCustom = customDimensions.length > 0;
 
   if (!hasGenres && !hasRelationships && !hasCustom) {
-    return (
-      <p className={styles.journalCounts}>{t("dnaEmpty")}</p>
-    );
+    return <p className={styles.journalCounts}>{t("dnaEmpty")}</p>;
   }
 
   return (

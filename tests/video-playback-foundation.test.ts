@@ -252,9 +252,7 @@ describe("Video playback compatibility negotiation", () => {
       profile: {
         ...baseProfile,
         container: "mkv",
-        videoStreams: [
-          { ...baseProfile.videoStreams[0]!, codec: "hevc" },
-        ],
+        videoStreams: [{ ...baseProfile.videoStreams[0]!, codec: "hevc" }],
       },
       capabilities: CHROME_CLIENT,
       quality: "original",

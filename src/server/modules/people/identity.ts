@@ -8,7 +8,7 @@ import {
 } from "../../platform/media-identity/index.js";
 
 export async function isPeopleSlugTaken(
-  db: Pick<Database,'query'>,
+  db: Pick<Database, "query">,
   slug: string,
 ): Promise<boolean> {
   const row = await db.query.people.findFirst({
@@ -19,7 +19,7 @@ export async function isPeopleSlugTaken(
 }
 
 export async function isPeopleIdTaken(
-  db: Pick<Database,'query'>,
+  db: Pick<Database, "query">,
   id: string,
 ): Promise<boolean> {
   const row = await db.query.people.findFirst({
@@ -29,12 +29,14 @@ export async function isPeopleIdTaken(
   return row != null;
 }
 
-export async function generateUniquePeopleId(db: Pick<Database,'query'>): Promise<string> {
+export async function generateUniquePeopleId(
+  db: Pick<Database, "query">,
+): Promise<string> {
   return generateUniqueEntityId((id) => isPeopleIdTaken(db, id));
 }
 
 export async function allocatePeopleCanonicalSlug(
-  db: Pick<Database,'query'>,
+  db: Pick<Database, "query">,
   name: string,
 ): Promise<string | null> {
   return allocateCanonicalSlugFromTitle(name, (slug) =>

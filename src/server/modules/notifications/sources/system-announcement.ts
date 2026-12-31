@@ -29,7 +29,10 @@ export class SystemAnnouncementSource implements NotificationSource {
       {
         recipient: targetEveryone
           ? { kind: "all" }
-          : { kind: "permission", permission: PERMISSIONS.SYSTEM_SETTINGS_READ },
+          : {
+              kind: "permission",
+              permission: PERMISSIONS.SYSTEM_SETTINGS_READ,
+            },
         type: NOTIFICATION_TYPES.SYSTEM_ANNOUNCEMENT,
         title,
         body:

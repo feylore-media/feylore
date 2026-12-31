@@ -56,7 +56,6 @@ describe("Fonts registry", () => {
       where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
     });
     await ensureTestUser(db2, "fontreg@test.local", {
-      username: "fontreg",
       displayName: "Font Registry Admin",
       roleId: adminRole?.id,
     });

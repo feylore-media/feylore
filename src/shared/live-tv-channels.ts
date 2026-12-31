@@ -6,7 +6,12 @@ import type { PlaybackManifest } from "./playback.js";
 export const LIVE_TV_VISIBILITIES = ["instance", "personal"] as const;
 export type LiveTvVisibility = (typeof LIVE_TV_VISIBILITIES)[number];
 
-export const LIVE_TV_AUTH_TYPES = ["none", "basic", "bearer", "header"] as const;
+export const LIVE_TV_AUTH_TYPES = [
+  "none",
+  "basic",
+  "bearer",
+  "header",
+] as const;
 export type LiveTvAuthType = (typeof LIVE_TV_AUTH_TYPES)[number];
 
 export const LIVE_TV_MEDIA_KINDS = ["video", "audio"] as const;
@@ -292,11 +297,19 @@ export const setChannelManualOverrideSchema = z.object({
 });
 
 export const createChannelAnnouncementSchema = z.object({
-  kind: z.enum(["pinned", "scheduled", "repeating", "ticker"]).default("pinned"),
+  kind: z
+    .enum(["pinned", "scheduled", "repeating", "ticker"])
+    .default("pinned"),
   message: z.string().trim().min(1).max(500),
   startsAt: z.string().datetime().nullable().optional(),
   endsAt: z.string().datetime().nullable().optional(),
-  repeatIntervalMinutes: z.number().int().min(1).max(1440).nullable().optional(),
+  repeatIntervalMinutes: z
+    .number()
+    .int()
+    .min(1)
+    .max(1440)
+    .nullable()
+    .optional(),
 });
 
 export const postChannelChatMessageSchema = z.object({
@@ -337,12 +350,14 @@ export interface FeyloreChannelTuneInResponse {
   serverNowMs: number;
   revisionNumber: number;
   viewerCount: number;
-  nowPlaying: (FeyloreChannelSlotPublic & {
-    itemStartedAtMs: number;
-    offsetSeconds: number;
-    remainingSeconds: number;
-    playbackManifest: PlaybackManifest | null;
-  }) | null;
+  nowPlaying:
+    | (FeyloreChannelSlotPublic & {
+        itemStartedAtMs: number;
+        offsetSeconds: number;
+        remainingSeconds: number;
+        playbackManifest: PlaybackManifest | null;
+      })
+    | null;
   whatsNext: FeyloreChannelSlotPublic | null;
   upcoming: FeyloreChannelSlotPublic[];
   activeAnnouncements: Array<{
@@ -402,8 +417,9 @@ export interface FeyloreChannelStudioDetail extends FeyloreChannelPublic {
   scheduleConflicts: string[];
   members: Array<{
     userId: string;
-    username: string;
     displayName: string;
+    discriminator?: string | null;
+    profileHandle?: string | null;
     role: "viewer" | "moderator";
     mutedUntil: string | null;
   }>;
@@ -422,8 +438,9 @@ export interface FeyloreChannelChatMessagePublic {
   id: string;
   channelId: string;
   userId: string;
-  username: string;
   displayName: string;
+  discriminator?: string | null;
+  profileHandle?: string | null;
   body: string;
   createdAt: string;
 }

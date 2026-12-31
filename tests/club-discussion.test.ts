@@ -43,10 +43,9 @@ describe("Club discussion API", () => {
     app = built.app;
     pool = built.pool;
 
-    async function setupUser(email: string, username: string) {
+    async function setupUser(email: string, displayName: string) {
       const userId = await ensureTestUser(db, email, {
-        username,
-        displayName: username,
+        displayName,
       });
       await db.insert(schema.userPreferences).values({ userId });
       const role = await db.query.roles.findFirst({

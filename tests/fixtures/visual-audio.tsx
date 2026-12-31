@@ -74,7 +74,8 @@ window.fetch = async (input, _init) => {
 
 const user = {
   id: "visual-audio-user",
-  username: "listener",
+  discriminator: "2032",
+  profileHandle: "listener",
   displayName: "Listener",
   email: "listener@example.invalid",
   permissions: ["music.read"],

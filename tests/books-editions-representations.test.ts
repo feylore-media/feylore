@@ -52,7 +52,9 @@ describe("Books Editions, Custom Metadata, Representation Lifecycle, Series & Pa
     await db.insert(schema.users).values({
       id,
       email,
-      username,
+      displayNameNormalized: "test user",
+      discriminator: "7003",
+      profileHandle: username,
       displayName: username,
       passwordHash: await hash("password123"),
     });

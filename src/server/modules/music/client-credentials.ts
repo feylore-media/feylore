@@ -10,7 +10,7 @@ export interface ClientAppCredentialPublic {
   id: string;
   clientType: string;
   label: string;
-  username: string;
+  clientLogin: string;
   lastUsedAt: string | null;
   revokedAt: string | null;
   createdAt: string;
@@ -43,7 +43,7 @@ export class ClientAppCredentialsService {
       id: r.id,
       clientType: r.clientType,
       label: r.label,
-      username: r.username,
+      clientLogin: r.clientLogin,
       lastUsedAt: r.lastUsedAt?.toISOString() ?? null,
       revokedAt: r.revokedAt?.toISOString() ?? null,
       createdAt: r.createdAt.toISOString(),
@@ -52,13 +52,16 @@ export class ClientAppCredentialsService {
 
   async createForUser(
     userId: string,
-    username: string,
-    input: { label: string; clientType?: string },
+    clientLoginInput: string | undefined,
+    input: { label: string; clientType?: string; clientLogin?: string },
   ): Promise<CreatedClientAppCredential> {
     const appPassword = randomBytes(18).toString("base64url");
     const encryptedSecret = encryptConfig(this.encryptionSecret, {
       secret: appPassword,
     });
+    const rawLogin = (input.clientLogin ?? clientLoginInput ?? "").trim();
+    const clientLogin =
+      rawLogin.length > 0 ? rawLogin : `fl_${randomBytes(4).toString("hex")}`;
     const [row] = await this.db
       .insert(schema.clientAppCredentials)
       .values({
@@ -66,7 +69,7 @@ export class ClientAppCredentialsService {
         userId,
         clientType: input.clientType ?? "opensubsonic",
         label: input.label,
-        username,
+        clientLogin,
         encryptedSecret,
       })
       .returning();
@@ -75,7 +78,7 @@ export class ClientAppCredentialsService {
       id: row!.id,
       clientType: row!.clientType,
       label: row!.label,
-      username: row!.username,
+      clientLogin: row!.clientLogin,
       lastUsedAt: null,
       revokedAt: null,
       createdAt: row!.createdAt.toISOString(),
@@ -118,7 +121,7 @@ export class ClientAppCredentialsService {
       .where(
         and(
           eq(schema.clientAppCredentials.clientType, "opensubsonic"),
-          eq(schema.clientAppCredentials.username, username),
+          eq(schema.clientAppCredentials.clientLogin, username),
           isNull(schema.clientAppCredentials.revokedAt),
         ),
       );
@@ -145,7 +148,8 @@ export class ClientAppCredentialsService {
         this.encryptionSecret,
         row.encryptedSecret,
       );
-      const secret = typeof decrypted.secret === "string" ? decrypted.secret : "";
+      const secret =
+        typeof decrypted.secret === "string" ? decrypted.secret : "";
       if (!secret) continue;
 
       let matched = false;
@@ -197,7 +201,7 @@ export class ClientAppCredentialsService {
       .where(
         and(
           eq(schema.clientAppCredentials.clientType, clientType),
-          eq(schema.clientAppCredentials.username, cleanUser),
+          eq(schema.clientAppCredentials.clientLogin, cleanUser),
           isNull(schema.clientAppCredentials.revokedAt),
         ),
       );
@@ -207,7 +211,8 @@ export class ClientAppCredentialsService {
         this.encryptionSecret,
         row.encryptedSecret,
       );
-      const secret = typeof decrypted.secret === "string" ? decrypted.secret : "";
+      const secret =
+        typeof decrypted.secret === "string" ? decrypted.secret : "";
       if (!secret) continue;
       const a = Buffer.from(secret, "utf8");
       const b = Buffer.from(password, "utf8");

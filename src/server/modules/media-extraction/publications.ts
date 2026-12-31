@@ -5,7 +5,10 @@ import { DOMParser } from "@xmldom/xmldom";
 import { normalizeRelativePath } from "../../security/paths.js";
 import { titleFromPath } from "../../../shared/subject.js";
 import { parseComicNumber } from "../../../shared/comic-number.js";
-import { parseOpf, type EpubOpfBibliographic } from "../metadata/extractors/epub-opf.js";
+import {
+  parseOpf,
+  type EpubOpfBibliographic,
+} from "../metadata/extractors/epub-opf.js";
 import {
   ArchiveSafetyError,
   inspectArchive,
@@ -17,15 +20,7 @@ import {
 } from "./archive.js";
 
 export type PublicationFormat =
-  | "epub"
-  | "pdf"
-  | "cbz"
-  | "cbr"
-  | "cb7"
-  | "mobi"
-  | "azw"
-  | "azw3"
-  | "fb2";
+  "epub" | "pdf" | "cbz" | "cbr" | "cb7" | "mobi" | "azw" | "azw3" | "fb2";
 
 export { PublicationCapabilityUnavailableError } from "./errors.js";
 
@@ -193,7 +188,8 @@ export async function extractEpubMetadata(
   if (/<!DOCTYPE|<!ENTITY/i.test(opfXml)) {
     throw new ArchiveSafetyError("Unsafe OPF XML");
   }
-  const opfDir = path.posix.dirname(opfPath) === "." ? "" : path.posix.dirname(opfPath);
+  const opfDir =
+    path.posix.dirname(opfPath) === "." ? "" : path.posix.dirname(opfPath);
   const parsed = parseOpf(opfXml, opfDir);
   const bibliographic: EpubOpfBibliographic = {
     title: parsed.title,
@@ -208,10 +204,15 @@ export async function extractEpubMetadata(
     cover: parsed.cover,
   };
 
-  let coverBytes: { buffer: Buffer; mediaType: string; href: string } | undefined;
+  let coverBytes:
+    { buffer: Buffer; mediaType: string; href: string } | undefined;
   if (options.extractCover !== false && parsed.cover) {
     const coverEntry = entries.find((e) => e.name === parsed.cover!.href);
-    if (coverEntry && coverEntry.size > 0 && coverEntry.size <= MAX_COVER_BYTES) {
+    if (
+      coverEntry &&
+      coverEntry.size > 0 &&
+      coverEntry.size <= MAX_COVER_BYTES
+    ) {
       try {
         const buffer = await readArchiveEntryBuffer(
           file,
@@ -341,13 +342,26 @@ export function parseComicInfo(xml: string, filename: string) {
     return value && /^\d+$/.test(value) ? Number(value) : undefined;
   };
   const ratingText = text("CommunityRating");
-  const communityRating = ratingText && /^\d+(?:\.\d+)?$/.test(ratingText)
-    ? Number(ratingText)
-    : undefined;
+  const communityRating =
+    ratingText && /^\d+(?:\.\d+)?$/.test(ratingText)
+      ? Number(ratingText)
+      : undefined;
   const countValue = text("PageCount");
-  const pageCount = countValue && /^\d+$/.test(countValue) ? Number(countValue) : undefined;
-  const creatorRoles = ["Writer", "Penciller", "Inker", "Colorist", "Letterer", "CoverArtist", "Editor", "Translator"] as const;
-  const creatorCredits = creatorRoles.flatMap((role) => list(role).map((name) => ({ name, role: role.toLocaleLowerCase("en") })));
+  const pageCount =
+    countValue && /^\d+$/.test(countValue) ? Number(countValue) : undefined;
+  const creatorRoles = [
+    "Writer",
+    "Penciller",
+    "Inker",
+    "Colorist",
+    "Letterer",
+    "CoverArtist",
+    "Editor",
+    "Translator",
+  ] as const;
+  const creatorCredits = creatorRoles.flatMap((role) =>
+    list(role).map((name) => ({ name, role: role.toLocaleLowerCase("en") })),
+  );
   const pages = Array.from(doc.documentElement!.getElementsByTagName("Page"))
     .map((page) => {
       const pageNumber = page.getAttribute("Image");
@@ -356,7 +370,10 @@ export function parseComicInfo(xml: string, filename: string) {
         return value && /^\d+$/.test(value) ? Number(value) : undefined;
       };
       return {
-        image: pageNumber && /^\d+$/.test(pageNumber) ? Number(pageNumber) : undefined,
+        image:
+          pageNumber && /^\d+$/.test(pageNumber)
+            ? Number(pageNumber)
+            : undefined,
         imageSize: numericAttribute("ImageSize"),
         imageWidth: numericAttribute("ImageWidth"),
         imageHeight: numericAttribute("ImageHeight"),
@@ -364,7 +381,15 @@ export function parseComicInfo(xml: string, filename: string) {
         bookmark: page.getAttribute("Bookmark") ?? undefined,
       };
     })
-    .filter((page) => page.image !== undefined || page.type || page.bookmark || page.imageSize !== undefined || page.imageWidth !== undefined || page.imageHeight !== undefined);
+    .filter(
+      (page) =>
+        page.image !== undefined ||
+        page.type ||
+        page.bookmark ||
+        page.imageSize !== undefined ||
+        page.imageWidth !== undefined ||
+        page.imageHeight !== undefined,
+    );
   return {
     title: text("Title") ?? titleFromPath(filename),
     authors: creatorCredits.map((credit) => credit.name),
@@ -467,7 +492,8 @@ export async function extractComicMetadata(
   const firstImage = [...entries]
     .filter((e) => /\.(png|jpe?g|webp|avif)$/i.test(e.name))
     .sort((a, b) => a.name.localeCompare(b.name))[0];
-  let coverBytes: { buffer: Buffer; mediaType: string; href: string } | undefined;
+  let coverBytes:
+    { buffer: Buffer; mediaType: string; href: string } | undefined;
   if (firstImage && firstImage.size > 0 && firstImage.size <= MAX_COVER_BYTES) {
     try {
       const ext = path.extname(firstImage.name).slice(1).toLowerCase();
@@ -478,7 +504,8 @@ export async function extractComicMetadata(
           MAX_COVER_BYTES,
           signal,
         ),
-        mediaType: ext === "jpg" || ext === "jpeg" ? "image/jpeg" : `image/${ext}`,
+        mediaType:
+          ext === "jpg" || ext === "jpeg" ? "image/jpeg" : `image/${ext}`,
         href: firstImage.name,
       };
     } catch {

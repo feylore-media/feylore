@@ -168,9 +168,7 @@ export function audiobooksUnsupportedFilters(
   return unsupported;
 }
 
-export function albumsViewFilter(
-  filters: AlbumsQueryFilters,
-): ShelfExpression {
+export function albumsViewFilter(filters: AlbumsQueryFilters): ShelfExpression {
   const rules: ShelfExpression[] = [];
   if (filters.artist) rules.push(rule("creator", "contains", filters.artist));
   if (filters.genre) rules.push(rule("genre", "contains", filters.genre));
@@ -251,9 +249,7 @@ export function comicsViewSort(): ShelfSortLevel[] {
   return [{ field: "title", order: "asc" }];
 }
 
-export function comicsUnsupportedFilters(filters: {
-  q?: string;
-}): string[] {
+export function comicsUnsupportedFilters(filters: { q?: string }): string[] {
   const unsupported: string[] = [];
   if (filters.q?.trim()) unsupported.push("Search query");
   return unsupported;

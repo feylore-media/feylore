@@ -82,14 +82,18 @@ describe("Stats API", () => {
     await db.insert(schema.users).values({
       id: ownerId,
       email: OWNER_EMAIL,
-      username: OWNER_USERNAME,
+      displayNameNormalized: "test user",
+      discriminator: "2091",
+      profileHandle: OWNER_USERNAME,
       displayName: "Stats Owner",
       passwordHash: await hash("password123"),
     });
     await db.insert(schema.users).values({
       id: viewerId,
       email: VIEWER_EMAIL,
-      username: VIEWER_USERNAME,
+      displayNameNormalized: "test user",
+      discriminator: "2092",
+      profileHandle: VIEWER_USERNAME,
       displayName: "Stats Viewer",
       passwordHash: await hash("password123"),
     });

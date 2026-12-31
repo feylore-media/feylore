@@ -77,7 +77,9 @@ export async function placeManagedFile(input: {
 }): Promise<PlacementResult> {
   input.destAdapter.assertWritable();
   if (input.destAdapter.kind !== "managed") {
-    throw new StorageReadOnlyError("Managed placement requires managed storage");
+    throw new StorageReadOnlyError(
+      "Managed placement requires managed storage",
+    );
   }
 
   const safeTarget = normalizeRelativePath(input.targetRelativePath);
@@ -127,7 +129,12 @@ export async function placeManagedFile(input: {
     };
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
-    if (code !== "EXDEV" && code !== "EPERM" && code !== "ENOTSUP" && code !== "EEXIST") {
+    if (
+      code !== "EXDEV" &&
+      code !== "EPERM" &&
+      code !== "ENOTSUP" &&
+      code !== "EEXIST"
+    ) {
       throw err;
     }
   }
@@ -187,7 +194,9 @@ export async function cleanupStaleTempFiles(
   const now = Date.now();
   for (const dirName of [".feylore-tmp", ".feylore-uploads"]) {
     const dir = path.join(managedRootPath, dirName);
-    const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+    const entries = await fs
+      .readdir(dir, { withFileTypes: true })
+      .catch(() => []);
     for (const entry of entries) {
       const full = path.join(dir, entry.name);
       const stat = await fs.lstat(full).catch(() => null);

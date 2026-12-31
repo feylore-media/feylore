@@ -54,7 +54,11 @@ describe("parseStoredPostBody", () => {
 });
 
 describe("compareConsumptionToProgress", () => {
-  const chapterEight: ConsumptionTarget = { kind: "chapter", start: 8, count: 1 };
+  const chapterEight: ConsumptionTarget = {
+    kind: "chapter",
+    start: 8,
+    count: 1,
+  };
 
   it("returns before when viewer chapter is behind anchor", () => {
     const progress: ProgressLocator = {
@@ -62,9 +66,9 @@ describe("compareConsumptionToProgress", () => {
       type: "epub-cfi",
       title: "Chapter 7",
     };
-    expect(
-      compareConsumptionToProgress(chapterEight, { progress }),
-    ).toBe("before");
+    expect(compareConsumptionToProgress(chapterEight, { progress })).toBe(
+      "before",
+    );
   });
 
   it("returns at_or_after when viewer chapter reaches anchor", () => {
@@ -73,9 +77,9 @@ describe("compareConsumptionToProgress", () => {
       type: "epub-cfi",
       title: "Chapter 8",
     };
-    expect(
-      compareConsumptionToProgress(chapterEight, { progress }),
-    ).toBe("at_or_after");
+    expect(compareConsumptionToProgress(chapterEight, { progress })).toBe(
+      "at_or_after",
+    );
   });
 
   it("returns unknown when progress is unreliable", () => {
@@ -84,9 +88,9 @@ describe("compareConsumptionToProgress", () => {
       type: "epub-cfi",
       progression: 0.42,
     };
-    expect(
-      compareConsumptionToProgress(chapterEight, { progress }),
-    ).toBe("unknown");
+    expect(compareConsumptionToProgress(chapterEight, { progress })).toBe(
+      "unknown",
+    );
   });
 
   it("compares TV episode progress when available", () => {

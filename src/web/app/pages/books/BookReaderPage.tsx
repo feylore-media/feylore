@@ -78,7 +78,10 @@ function ReaderContent({
     );
   }
 
-  const isPdf = state.capabilities?.supportsBookmarks && state.capabilities?.isReflowable === false && state.currentLocator?.type === "pdf-page";
+  const isPdf =
+    state.capabilities?.supportsBookmarks &&
+    state.capabilities?.isReflowable === false &&
+    state.currentLocator?.type === "pdf-page";
 
   return (
     <div
@@ -163,8 +166,7 @@ export function BookReaderPage() {
   useEffect(() => {
     if (!import.meta.env.PROD || typeof performance === "undefined") return;
     const navEntry = performance.getEntriesByType("navigation")[0] as
-      | PerformanceNavigationTiming
-      | undefined;
+      PerformanceNavigationTiming | undefined;
     if (!navEntry?.name) return;
     try {
       const initialPath = new URL(navEntry.name).pathname;
@@ -186,8 +188,7 @@ export function BookReaderPage() {
   if (!book || !slug) return <p role="status">{t("readerLoading")}</p>;
 
   const readableReps = book.representations.filter(
-    (r) =>
-      ["epub", "pdf"].includes(r.format.toLowerCase()) && !r.unavailableAt,
+    (r) => ["epub", "pdf"].includes(r.format.toLowerCase()) && !r.unavailableAt,
   );
 
   if (readableReps.length === 0) {

@@ -92,9 +92,10 @@ export class ClubContentProjection {
           ? occMap.get(topic.scheduleOccurrenceId)
           : undefined;
         const consumption = occurrence?.consumption as
-          | ConsumptionTarget
-          | undefined;
-        const read = topic.clubReadId ? readMap.get(topic.clubReadId) : undefined;
+          ConsumptionTarget | undefined;
+        const read = topic.clubReadId
+          ? readMap.get(topic.clubReadId)
+          : undefined;
         const locator = read?.workSubjectId
           ? (batched.get(`${read.workSubjectType}:${read.workSubjectId}`)
               ?.locator ?? null)
@@ -156,7 +157,9 @@ export class ClubContentProjection {
 
     return new Map(
       quotes.map((quote) => {
-        const read = quote.clubReadId ? readMap.get(quote.clubReadId) : undefined;
+        const read = quote.clubReadId
+          ? readMap.get(quote.clubReadId)
+          : undefined;
         const locator = quote.locatorJson as {
           totalProgression?: number;
         } | null;

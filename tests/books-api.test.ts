@@ -52,7 +52,9 @@ describe("Books API", () => {
         .values({
           id: userId,
           email: "books-api@test.local",
-          username: "booksapi",
+          displayNameNormalized: "test user",
+          discriminator: "4000",
+          profileHandle: "booksapi",
           displayName: "Books API User",
           passwordHash: await hash("password123"),
         });

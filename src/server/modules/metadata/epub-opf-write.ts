@@ -39,7 +39,11 @@ function setOrCreateTextElement(
   }
 }
 
-function setCreators(metadata: XmlElement, doc: XmlDocument, authors: string[]): void {
+function setCreators(
+  metadata: XmlElement,
+  doc: XmlDocument,
+  authors: string[],
+): void {
   const existing = metadata.getElementsByTagName("dc:creator");
   for (let i = existing.length - 1; i >= 0; i--) {
     metadata.removeChild(existing[i]!);
@@ -53,7 +57,11 @@ function setCreators(metadata: XmlElement, doc: XmlDocument, authors: string[]):
   }
 }
 
-function setSubjects(metadata: XmlElement, doc: XmlDocument, subjects: string[]): void {
+function setSubjects(
+  metadata: XmlElement,
+  doc: XmlDocument,
+  subjects: string[],
+): void {
   const existing = metadata.getElementsByTagName("dc:subject");
   for (let i = existing.length - 1; i >= 0; i--) {
     metadata.removeChild(existing[i]!);
@@ -83,7 +91,11 @@ function setIdentifiers(
     const scheme =
       el.getAttribute("opf:scheme") ?? el.getAttribute("scheme") ?? "";
     const value = normalizeIsbn(textContent(el));
-    if (scheme.toLowerCase().includes("isbn") || value.length === 10 || value.length === 13) {
+    if (
+      scheme.toLowerCase().includes("isbn") ||
+      value.length === 10 ||
+      value.length === 13
+    ) {
       metadata.removeChild(el);
       continue;
     }
@@ -110,7 +122,11 @@ function setIdentifiers(
   }
 }
 
-function applySubtitle(metadata: XmlElement, doc: XmlDocument, subtitle?: string): void {
+function applySubtitle(
+  metadata: XmlElement,
+  doc: XmlDocument,
+  subtitle?: string,
+): void {
   const metaEls = metadata.getElementsByTagName("meta");
   for (let i = metaEls.length - 1; i >= 0; i--) {
     const meta = metaEls[i]!;
@@ -160,9 +176,19 @@ export function applyBibliographicToOpf(
   applySubtitle(metadata, doc, bibliographic.subtitle);
   setCreators(metadata, doc, bibliographic.authors);
   setSubjects(metadata, doc, bibliographic.subjects);
-  setOrCreateTextElement(metadata, doc, "dc:description", bibliographic.description);
+  setOrCreateTextElement(
+    metadata,
+    doc,
+    "dc:description",
+    bibliographic.description,
+  );
   setOrCreateTextElement(metadata, doc, "dc:language", bibliographic.language);
-  setOrCreateTextElement(metadata, doc, "dc:publisher", bibliographic.publisher);
+  setOrCreateTextElement(
+    metadata,
+    doc,
+    "dc:publisher",
+    bibliographic.publisher,
+  );
   setOrCreateTextElement(metadata, doc, "dc:date", bibliographic.date);
   setIdentifiers(metadata, doc, bibliographic.identifiers);
 
@@ -194,7 +220,10 @@ export function canonicalFieldsToBibliographic(
   }
 
   return {
-    title: typeof fields.title === "string" && fields.title ? fields.title : "Untitled",
+    title:
+      typeof fields.title === "string" && fields.title
+        ? fields.title
+        : "Untitled",
     subtitle: typeof fields.subtitle === "string" ? fields.subtitle : undefined,
     description:
       typeof fields.description === "string" ? fields.description : undefined,
@@ -205,7 +234,8 @@ export function canonicalFieldsToBibliographic(
       ? fields.genres.filter((g): g is string => typeof g === "string")
       : [],
     language: typeof fields.language === "string" ? fields.language : undefined,
-    publisher: typeof fields.publisher === "string" ? fields.publisher : undefined,
+    publisher:
+      typeof fields.publisher === "string" ? fields.publisher : undefined,
     date:
       typeof fields.publicationDate === "string"
         ? fields.publicationDate

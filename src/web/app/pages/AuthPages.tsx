@@ -49,7 +49,6 @@ export function SetupPage() {
           method: "POST",
           body: JSON.stringify({
             email: fd.get("email"),
-            username: fd.get("username"),
             displayName: fd.get("displayName"),
             password,
           }),
@@ -78,12 +77,6 @@ export function SetupPage() {
           id="email"
           name="email"
           type="email"
-          required
-        />
-        <TextField
-          label={t("username")}
-          id="username"
-          name="username"
           required
         />
         <TextField

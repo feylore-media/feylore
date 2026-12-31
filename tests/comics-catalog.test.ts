@@ -505,15 +505,13 @@ describe("Comics catalog membership boundary", () => {
         sortOrder: 1,
       },
     );
-    await db
-      .insert(schema.workConsumptionRecords)
-      .values({
-        id: randomUUID(),
-        userId: ownerId,
-        workType: "comic",
-        workId: collection.id,
-        status: "completed",
-      });
+    await db.insert(schema.workConsumptionRecords).values({
+      id: randomUUID(),
+      userId: ownerId,
+      workType: "comic",
+      workId: collection.id,
+      status: "completed",
+    });
     const derivedEntries = await comics.listCollectionEntriesForUser(
       ownerId,
       collection.id,

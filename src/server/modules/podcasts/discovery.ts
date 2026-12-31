@@ -108,7 +108,8 @@ export async function searchPodcastIndex(
   limit = 20,
   credentials?: { apiKey?: string; apiSecret?: string },
 ): Promise<PodcastDiscoveryResult[]> {
-  const apiKey = credentials?.apiKey ?? process.env.PODCASTINDEX_API_KEY?.trim();
+  const apiKey =
+    credentials?.apiKey ?? process.env.PODCASTINDEX_API_KEY?.trim();
   const apiSecret =
     credentials?.apiSecret ?? process.env.PODCASTINDEX_API_SECRET?.trim();
   if (!apiKey || !apiSecret) return [];

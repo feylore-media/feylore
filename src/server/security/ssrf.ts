@@ -8,7 +8,8 @@ import { Readable } from "node:stream";
 export class SsrfValidationError extends Error {
   constructor(
     message: string,
-    readonly code: "invalid_url" | "scheme" | "hostname" | "ip" | "dns" | "max_bytes",
+    readonly code:
+      "invalid_url" | "scheme" | "hostname" | "ip" | "dns" | "max_bytes",
   ) {
     super(message);
     this.name = "SsrfValidationError";
@@ -108,10 +109,13 @@ export async function resolveSafeUrl(
   }
 
   const allowedScheme =
-    url.protocol === "https:" || (options.allowHttp && url.protocol === "http:");
+    url.protocol === "https:" ||
+    (options.allowHttp && url.protocol === "http:");
   if (!allowedScheme) {
     throw new SsrfValidationError(
-      options.allowHttp ? "Unsupported URL scheme" : "Only HTTPS URLs are allowed",
+      options.allowHttp
+        ? "Unsupported URL scheme"
+        : "Only HTTPS URLs are allowed",
       "scheme",
     );
   }
@@ -146,7 +150,10 @@ export async function resolveSafeUrl(
 
   const resolved = await lookup(hostname, { all: true });
   if (resolved.length === 0) {
-    throw new SsrfValidationError("DNS resolution returned no addresses", "dns");
+    throw new SsrfValidationError(
+      "DNS resolution returned no addresses",
+      "dns",
+    );
   }
   for (const entry of resolved) {
     if (isPrivateIp(entry.address)) {

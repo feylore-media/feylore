@@ -61,7 +61,8 @@ export function decryptIptvAuth(
         : "none";
     return {
       authType,
-      username: typeof parsed.username === "string" ? parsed.username : undefined,
+      username:
+        typeof parsed.username === "string" ? parsed.username : undefined,
       secret: typeof parsed.secret === "string" ? parsed.secret : undefined,
       headerName:
         typeof parsed.headerName === "string" ? parsed.headerName : undefined,
@@ -108,7 +109,10 @@ export function redactIptvText(input: string): string {
     .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/-]+=*/gi, "$1 [REDACTED]");
 }
 
-function isSensitiveAuthHeader(key: string, customHeaderName?: string): boolean {
+function isSensitiveAuthHeader(
+  key: string,
+  customHeaderName?: string,
+): boolean {
   const lower = key.toLowerCase();
   if (
     lower === "authorization" ||
@@ -198,7 +202,9 @@ export async function openValidatedLiveResource(
       options.signal?.removeEventListener("abort", onAbort);
       throw new ValidationError(
         redactIptvText(
-          err instanceof Error ? err.message : "Remote stream connection failed",
+          err instanceof Error
+            ? err.message
+            : "Remote stream connection failed",
         ),
       );
     }
@@ -290,7 +296,9 @@ export function signHlsResourceToken(
     pid: payload.pid,
     scope: payload.scope,
     u: payload.u,
-    exp: Math.floor(Date.now() / 1000) + (payload.ttlSeconds ?? HLS_TOKEN_TTL_SECONDS),
+    exp:
+      Math.floor(Date.now() / 1000) +
+      (payload.ttlSeconds ?? HLS_TOKEN_TTL_SECONDS),
   };
   const body = Buffer.from(JSON.stringify(full), "utf8").toString("base64url");
   const sig = createHmac("sha256", `${secret}:livetv-hls-v1`)
@@ -430,7 +438,11 @@ export function detectRasterImageContentType(
 ): string | null {
   if (buf.length < 12) return null;
   // Explicitly reject SVG or XML/HTML payloads regardless of headers
-  const headText = buf.subarray(0, 256).toString("utf8").trimStart().toLowerCase();
+  const headText = buf
+    .subarray(0, 256)
+    .toString("utf8")
+    .trimStart()
+    .toLowerCase();
   if (
     headText.startsWith("<svg") ||
     headText.startsWith("<?xml") ||

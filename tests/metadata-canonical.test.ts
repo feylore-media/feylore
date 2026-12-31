@@ -1,7 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  canonicalValuesEqual,
-} from "../src/server/modules/metadata/canonical.js";
+import { canonicalValuesEqual } from "../src/server/modules/metadata/canonical.js";
 
 describe("metadata canonical service helpers", () => {
   it("treats equal scalar values as unchanged", () => {

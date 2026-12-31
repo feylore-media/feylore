@@ -27,8 +27,7 @@ export function Icon({
   "aria-label": ariaLabel,
   "aria-hidden": ariaHidden,
 }: IconProps) {
-  const isIdentity =
-    treatment === "identity" || treatment === "identityActive";
+  const isIdentity = treatment === "identity" || treatment === "identityActive";
   const sizeValue = typeof size === "number" ? size : SIZE_MAP[size];
   const classes = [
     styles.icon,

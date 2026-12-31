@@ -92,7 +92,9 @@ describe("Live TV & Feylore Channels behavioral integration guarantees", () => {
     await db.insert(schema.users).values({
       id: curatorId,
       email: "curator-ch@test.local",
-      username: "curator_ch",
+      displayNameNormalized: "test user",
+      discriminator: "2048",
+      profileHandle: "curator_ch",
       displayName: "Channel Curator",
       passwordHash: pwHash,
     });
@@ -105,7 +107,9 @@ describe("Live TV & Feylore Channels behavioral integration guarantees", () => {
     await db.insert(schema.users).values({
       id: memberId,
       email: "viewer-ch@test.local",
-      username: "viewer_ch",
+      displayNameNormalized: "test user",
+      discriminator: "2049",
+      profileHandle: "viewer_ch",
       displayName: "Channel Viewer",
       passwordHash: pwHash,
     });
@@ -300,7 +304,9 @@ https://cdn.example.com/seg_ssrf_redirect.ts`;
       const playlist = created.json().data;
       expect(playlist.visibility).toBe("personal");
       expect(playlist.hasCredentials).toBe(true);
-      expect(JSON.stringify(playlist)).not.toContain("super-private-iptv-token");
+      expect(JSON.stringify(playlist)).not.toContain(
+        "super-private-iptv-token",
+      );
 
       const syncRes = await app.inject({
         method: "POST",
@@ -332,12 +338,16 @@ https://cdn.example.com/seg_ssrf_redirect.ts`;
       });
       expect(curatorGuide.statusCode).toBe(200);
       expect(curatorGuide.json().data.channels).toHaveLength(2);
-      const videoCh = curatorGuide.json().data.channels.find(
-        (c: { mediaKind: string }) => c.mediaKind === "video",
-      );
-      const radioCh = curatorGuide.json().data.channels.find(
-        (c: { mediaKind: string }) => c.mediaKind === "audio",
-      );
+      const videoCh = curatorGuide
+        .json()
+        .data.channels.find(
+          (c: { mediaKind: string }) => c.mediaKind === "video",
+        );
+      const radioCh = curatorGuide
+        .json()
+        .data.channels.find(
+          (c: { mediaKind: string }) => c.mediaKind === "audio",
+        );
       expect(videoCh.nowPlaying.title).toBe("Orbital Mechanics Live");
       expect(videoCh.logoUrl).toBe(
         `/api/v1/tv/live/channels/${videoCh.id}/logo`,
@@ -592,8 +602,11 @@ https://cdn.example.com/seg_ssrf_redirect.ts`;
       headers: memberHeaders,
     });
     expect(searchRes.statusCode).toBe(200);
-    const channelHits = (searchRes.json().data as Array<{ type: string; snippet?: string }>).filter(
-      (item) => item.type === "feylore_channel" || item.type === "live_tv_channel",
+    const channelHits = (
+      searchRes.json().data as Array<{ type: string; snippet?: string }>
+    ).filter(
+      (item) =>
+        item.type === "feylore_channel" || item.type === "live_tv_channel",
     );
     expect(JSON.stringify(channelHits)).not.toContain("Vault Restricted Cut");
 

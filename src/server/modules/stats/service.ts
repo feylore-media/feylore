@@ -85,13 +85,13 @@ export class StatsService {
   }
 
   async getForUser(
-    username: string,
+    userId: string,
     viewerId: string | null,
     from: string | null,
     to: string | null,
     mediaType?: string,
   ): Promise<StatsResponse> {
-    const user = await this.profiles.findByUsername(username);
+    const user = await this.profiles.findById(userId);
     if (!user) throw new NotFoundError("Profile not found");
 
     const canView = await this.profiles.canViewProfileAsync(user, viewerId);
@@ -113,8 +113,10 @@ export class StatsService {
       if (!canSeeStats) {
         return {
           profile: {
-            username: user.username,
+            id: user.id,
             displayName: user.displayName,
+            discriminator: user.discriminator,
+            profileHandle: user.profileHandle,
           },
           range,
           ...aggregateFacts([], range),
@@ -159,8 +161,10 @@ export class StatsService {
 
       return {
         profile: {
-          username: user.username,
+          id: user.id,
           displayName: user.displayName,
+          discriminator: user.discriminator,
+          profileHandle: user.profileHandle,
         },
         range,
         ...aggregated,
@@ -178,8 +182,10 @@ export class StatsService {
 
     return {
       profile: {
-        username: user.username,
+        id: user.id,
         displayName: user.displayName,
+        discriminator: user.discriminator,
+        profileHandle: user.profileHandle,
       },
       range,
       ...aggregateFacts(rows, range),

@@ -245,22 +245,22 @@ export function PodcastDiscoverPage() {
             {providers && (
               <span className={mx.itemCardSub}>
                 Directory: Apple Podcasts
-                {providers.podcastIndexConfigured
-                  ? " + Podcast Index"
-                  : ""}
+                {providers.podcastIndexConfigured ? " + Podcast Index" : ""}
                 {" · Local catalog"}
               </span>
             )}
           </div>
           <div className={mx.trackActions}>
-            {canAddMedia ? <Button
-              type="button"
-              size="sm"
-              variant="subtle"
-              onClick={() => setFeedDialogOpen(true)}
-            >
-              + Add RSS / Private Feed
-            </Button> : null}
+            {canAddMedia ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="subtle"
+                onClick={() => setFeedDialogOpen(true)}
+              >
+                + Add RSS / Private Feed
+              </Button>
+            ) : null}
             <Button
               type="button"
               size="sm"
@@ -413,7 +413,8 @@ export function PodcastDiscoverPage() {
           <DialogHeader>
             <DialogTitle>Add RSS or Private Feed</DialogTitle>
             <DialogDescription>
-              Subscribe to any public RSS/Atom feed or authenticated private patron feed.
+              Subscribe to any public RSS/Atom feed or authenticated private
+              patron feed.
             </DialogDescription>
           </DialogHeader>
           <form
@@ -469,7 +470,13 @@ export function PodcastDiscoverPage() {
             >
               Private feed (isolated strictly to your account)
             </Checkbox>
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "flex-end",
+                gap: "var(--space-2)",
+              }}
+            >
               <Button
                 type="button"
                 variant="subtle"
@@ -491,7 +498,8 @@ export function PodcastDiscoverPage() {
           <DialogHeader>
             <DialogTitle>OPML 2.0 Subscriptions Portability</DialogTitle>
             <DialogDescription>
-              Import subscriptions from another podcast app or export your subscribed feeds.
+              Import subscriptions from another podcast app or export your
+              subscribed feeds.
             </DialogDescription>
           </DialogHeader>
           <div
@@ -501,39 +509,43 @@ export function PodcastDiscoverPage() {
               gap: "var(--space-4)",
             }}
           >
-            {canAddMedia ? <form
-              onSubmit={submitOpmlImport}
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: "var(--space-2)",
-              }}
-            >
-              <h3 className={mx.sectionTitle}>Import OPML 2.0</h3>
-              <TextArea
-                rows={4}
-                placeholder="Paste OPML XML markup here…"
-                aria-label="OPML XML content"
-                value={opmlContent}
-                onChange={(e) => setOpmlContent(e.target.value)}
-              />
-              <Checkbox
-                isSelected={opmlImportPrivate}
-                onChange={(checked) => setOpmlImportPrivate(checked)}
+            {canAddMedia ? (
+              <form
+                onSubmit={submitOpmlImport}
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "var(--space-2)",
+                }}
               >
-                Import these feeds as private (isolated to your account)
-              </Checkbox>
-              <div>
-                <Button
-                  type="submit"
-                  variant="primary"
-                  size="sm"
-                  disabled={opmlBusy || !opmlContent.trim()}
+                <h3 className={mx.sectionTitle}>Import OPML 2.0</h3>
+                <TextArea
+                  rows={4}
+                  placeholder="Paste OPML XML markup here…"
+                  aria-label="OPML XML content"
+                  value={opmlContent}
+                  onChange={(e) => setOpmlContent(e.target.value)}
+                />
+                <Checkbox
+                  isSelected={opmlImportPrivate}
+                  onChange={(checked) => setOpmlImportPrivate(checked)}
                 >
-                  {opmlBusy ? "Importing…" : "Import OPML"}
-                </Button>
-              </div>
-            </form> : <p>{"Adding podcast feeds requires Add Media access."}</p>}
+                  Import these feeds as private (isolated to your account)
+                </Checkbox>
+                <div>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="sm"
+                    disabled={opmlBusy || !opmlContent.trim()}
+                  >
+                    {opmlBusy ? "Importing…" : "Import OPML"}
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <p>{"Adding podcast feeds requires Add Media access."}</p>
+            )}
 
             <div
               style={{
@@ -575,12 +587,7 @@ export function PodcastDiscoverPage() {
 }
 
 type EpisodeFilter =
-  | "all"
-  | "unplayed"
-  | "in_progress"
-  | "saved"
-  | "downloaded"
-  | "archived";
+  "all" | "unplayed" | "in_progress" | "saved" | "downloaded" | "archived";
 
 export function PodcastShowPage({ slug }: { slug: string }) {
   const { user } = useAuth();
@@ -606,7 +613,7 @@ export function PodcastShowPage({ slug }: { slug: string }) {
     autoDownloadMode: "off",
     keepLatestCount: 3,
     deleteAfterPlayed: false,
-    notifyReleases:false,
+    notifyReleases: false,
     autoQueue: false,
     playbackSpeedOverride: null,
     customSortOrder: null,
@@ -675,7 +682,10 @@ export function PodcastShowPage({ slug }: { slug: string }) {
   const seasonGroups = useMemo(() => {
     const hasSeasons = episodes.some((e) => e.seasonNumber != null);
     if (!hasSeasons) return [{ label: null as string | null, items: episodes }];
-    const groups: Array<{ label: string | null; items: PodcastEpisodeListItem[] }> = [];
+    const groups: Array<{
+      label: string | null;
+      items: PodcastEpisodeListItem[];
+    }> = [];
     for (const ep of episodes) {
       const label =
         ep.seasonNumber != null ? `Season ${ep.seasonNumber}` : "Episodes";
@@ -870,7 +880,9 @@ export function PodcastShowPage({ slug }: { slug: string }) {
               {show.showType === "serial" ? "Serial" : "Episodic"}
             </span>
             {show.isPrivate && (
-              <span className={`${mx.pill} ${mx.pillAccent}`}>Private Feed</span>
+              <span className={`${mx.pill} ${mx.pillAccent}`}>
+                Private Feed
+              </span>
             )}
             {show.local && <span className={mx.pill}>Local / Archived</span>}
             {show.explicit && <span className={mx.pill}>Explicit</span>}
@@ -1087,11 +1099,21 @@ export function PodcastShowPage({ slug }: { slug: string }) {
         ) : episodes.length === 0 ? (
           <p className={mx.itemCardSub}>No episodes match this filter.</p>
         ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: "var(--space-3)",
+            }}
+          >
             {seasonGroups.map((group, gIdx) => (
               <div
                 key={`${group.label ?? "all"}-${gIdx}`}
-                style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "var(--space-2)",
+                }}
               >
                 {group.label && (
                   <div className={px.seasonHeader}>
@@ -1128,7 +1150,9 @@ export function PodcastShowPage({ slug }: { slug: string }) {
                       >
                         <div className={px.epThumb}>
                           <AlbumCover
-                            coverFileId={ep.coverFileId ?? show.coverFileId ?? null}
+                            coverFileId={
+                              ep.coverFileId ?? show.coverFileId ?? null
+                            }
                             title={ep.title}
                           />
                         </div>
@@ -1161,7 +1185,9 @@ export function PodcastShowPage({ slug }: { slug: string }) {
                             {ep.hasTranscript && <span>· Transcript</span>}
                             {ep.mediaStorageKind &&
                               ep.mediaStorageKind !== "remote" && (
-                                <span>· {ep.mediaStorageKind.toUpperCase()}</span>
+                                <span>
+                                  · {ep.mediaStorageKind.toUpperCase()}
+                                </span>
                               )}
                           </span>
                           {pct > 0 && pct < 100 && (
@@ -1256,7 +1282,8 @@ export function PodcastShowPage({ slug }: { slug: string }) {
           <DialogHeader>
             <DialogTitle>{show.title} — Settings &amp; Feed Health</DialogTitle>
             <DialogDescription>
-              Configure per-show playback speed, server cache retention, and inspect RSS sync health.
+              Configure per-show playback speed, server cache retention, and
+              inspect RSS sync health.
             </DialogDescription>
           </DialogHeader>
           <div
@@ -1368,9 +1395,7 @@ export function PodcastShowPage({ slug }: { slug: string }) {
                       setPrefs({
                         ...prefs,
                         customSortOrder: (e.target.value || null) as
-                          | "newest"
-                          | "oldest"
-                          | null,
+                          "newest" | "oldest" | null,
                       })
                     }
                   >
@@ -1396,16 +1421,30 @@ export function PodcastShowPage({ slug }: { slug: string }) {
                 Prune temporary server cache after played (protects saved,
                 queued, and local files)
               </Checkbox>
-              <Checkbox isSelected={prefs.notifyReleases ?? false} onChange={(notifyReleases)=>setPrefs({...prefs,notifyReleases})}>Notify me about new episodes</Checkbox>
+              <Checkbox
+                isSelected={prefs.notifyReleases ?? false}
+                onChange={(notifyReleases) =>
+                  setPrefs({ ...prefs, notifyReleases })
+                }
+              >
+                Notify me about new episodes
+              </Checkbox>
               <Checkbox
                 isSelected={prefs.autoQueue}
-                onChange={(checked) => setPrefs({ ...prefs, autoQueue: checked })}
+                onChange={(checked) =>
+                  setPrefs({ ...prefs, autoQueue: checked })
+                }
               >
                 Auto-add new episodes to Up Next
               </Checkbox>
 
               <div className={mx.trackActions}>
-                <Button type="submit" variant="primary" size="sm" disabled={busy}>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  disabled={busy}
+                >
                   Save Preferences
                 </Button>
                 <Button

@@ -3,13 +3,14 @@ import { useTranslation } from "react-i18next";
 import type { ProfileCosmetics } from "@shared/profile-platform";
 import type { ShelfEditorPublic } from "@shared/shelves";
 import { api } from "../../app/api";
-import { UserHandle, UserIdentity } from "../users";
+import { UserIdentity } from "../users";
 import styles from "./shelf-editor.module.css";
 
 interface UserSearchResult {
   id: string;
-  username: string;
   displayName: string;
+  discriminator?: string | null;
+  profileHandle?: string | null;
   cosmetics?: ProfileCosmetics | null;
 }
 
@@ -50,8 +51,9 @@ export function ShelfEditorsControl({
       ...editors,
       {
         userId: user.id,
-        username: user.username,
         displayName: user.displayName,
+        discriminator: user.discriminator ?? null,
+        profileHandle: user.profileHandle ?? null,
         cosmetics: user.cosmetics ?? null,
       },
     ]);
@@ -76,8 +78,10 @@ export function ShelfEditorsControl({
               <span className={styles.editorName}>
                 <UserIdentity
                   user={{
-                    username: e.username,
+                    id: e.userId,
                     displayName: e.displayName,
+                    discriminator: e.discriminator ?? null,
+                    profileHandle: e.profileHandle ?? null,
                     cosmetics: e.cosmetics ?? null,
                   }}
                   variant="compact"
@@ -126,7 +130,8 @@ export function ShelfEditorsControl({
                   >
                     {/* Selection affordance, not navigation: no nested link. */}
                     <span>
-                      {u.displayName} <UserHandle username={u.username} />
+                      {u.displayName}
+                      {u.discriminator ? ` #${u.discriminator}` : ""}
                     </span>
                   </button>
                 </li>

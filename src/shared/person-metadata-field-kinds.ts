@@ -1,10 +1,7 @@
 import type { CanonicalFieldId } from "./metadata-fields.js";
 
 export type PersonMetadataFieldKind =
-  | "text"
-  | "textarea"
-  | "commaList"
-  | "cover";
+  "text" | "textarea" | "commaList" | "cover";
 
 export interface PersonCanonicalFieldSpec {
   id: CanonicalFieldId;

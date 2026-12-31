@@ -23,7 +23,6 @@ import { PresenceStreamContext } from "./presence-stream-context";
 export function PresenceStreamProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const userId = user?.id ?? null;
-  const selfUsername = user?.username?.toLowerCase() ?? null;
 
   const [snapshots, setSnapshots] = useState<
     Record<string, PresenceSnapshot | null>
@@ -49,13 +48,13 @@ export function PresenceStreamProvider({ children }: { children: ReactNode }) {
       if (snap?.availabilityMode) {
         setAvailabilityMode(snap.availabilityMode);
       }
-      if (snap && selfUsername) {
-        setSnapshots((prev) => ({ ...prev, [selfUsername]: snap }));
+      if (snap && userId) {
+        setSnapshots((prev) => ({ ...prev, [userId]: snap }));
       }
     } catch {
       // Presence is best-effort
     }
-  }, [userId, selfUsername]);
+  }, [userId]);
 
   const syncSubscriptions = useCallback(() => {
     const connectionId = connectionIdRef.current;
@@ -78,9 +77,9 @@ export function PresenceStreamProvider({ children }: { children: ReactNode }) {
               ev.type === "presence.updated" ||
               ev.type === "presence.snapshot"
             ) {
-              next[ev.username.toLowerCase()] = ev.snapshot;
+              next[ev.userId] = ev.snapshot;
             } else if (ev.type === "presence.removed") {
-              next[ev.username.toLowerCase()] = null;
+              next[ev.userId] = null;
             }
           }
           return next;
@@ -130,9 +129,9 @@ export function PresenceStreamProvider({ children }: { children: ReactNode }) {
           parsed.type === "presence.snapshot" ||
           parsed.type === "presence.updated"
         ) {
-          const key = parsed.username.toLowerCase();
+          const key = parsed.userId;
           setSnapshots((prev) => ({ ...prev, [key]: parsed.snapshot }));
-          if (selfUsername && key === selfUsername) {
+          if (userId && key === userId) {
             setSelfSnapshot(parsed.snapshot);
           }
         }
@@ -149,14 +148,13 @@ export function PresenceStreamProvider({ children }: { children: ReactNode }) {
           (evt as MessageEvent).data,
         ) as PresenceRealtimeEvent;
         if (parsed.type === "presence.removed") {
-          if (parsed.username === "*") {
+          if (parsed.userId === "*") {
             setSnapshots({});
             setSelfSnapshot(null);
             es.close();
             return;
           }
-          const key = parsed.username.toLowerCase();
-          setSnapshots((prev) => ({ ...prev, [key]: null }));
+          setSnapshots((prev) => ({ ...prev, [parsed.userId]: null }));
         }
       } catch {
         // ignore
@@ -171,15 +169,15 @@ export function PresenceStreamProvider({ children }: { children: ReactNode }) {
       connectionIdRef.current = null;
       es.close();
     };
-  }, [userId, selfUsername, refreshSelf, syncSubscriptions]);
+  }, [userId, refreshSelf, syncSubscriptions]);
 
   const subscribe = useCallback(
-    (rawUsername: string) => {
-      const username = rawUsername.trim().toLowerCase();
-      if (!username) return () => {};
+    (rawUserId: string) => {
+      const targetUserId = rawUserId.trim();
+      if (!targetUserId) return () => {};
       const counts = watchCountsRef.current;
-      const prevCount = counts.get(username) ?? 0;
-      counts.set(username, prevCount + 1);
+      const prevCount = counts.get(targetUserId) ?? 0;
+      counts.set(targetUserId, prevCount + 1);
       if (prevCount === 0 && connectionIdRef.current) {
         if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
         syncTimerRef.current = setTimeout(() => {
@@ -187,9 +185,9 @@ export function PresenceStreamProvider({ children }: { children: ReactNode }) {
         }, 25);
       }
       return () => {
-        const current = counts.get(username) ?? 0;
+        const current = counts.get(targetUserId) ?? 0;
         if (current <= 1) {
-          counts.delete(username);
+          counts.delete(targetUserId);
           if (connectionIdRef.current) {
             if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
             syncTimerRef.current = setTimeout(() => {
@@ -197,7 +195,7 @@ export function PresenceStreamProvider({ children }: { children: ReactNode }) {
             }, 50);
           }
         } else {
-          counts.set(username, current - 1);
+          counts.set(targetUserId, current - 1);
         }
       };
     },
@@ -205,8 +203,8 @@ export function PresenceStreamProvider({ children }: { children: ReactNode }) {
   );
 
   const getSnapshot = useCallback(
-    (username: string): PresenceSnapshot | null | undefined =>
-      snapshots[username.trim().toLowerCase()],
+    (targetUserId: string): PresenceSnapshot | null | undefined =>
+      snapshots[targetUserId.trim()],
     [snapshots],
   );
 
@@ -223,14 +221,14 @@ export function PresenceStreamProvider({ children }: { children: ReactNode }) {
       });
       setAvailabilityMode(res.data.status.availabilityMode);
       setSelfSnapshot(res.data.snapshot);
-      if (selfUsername && res.data.snapshot) {
+      if (userId && res.data.snapshot) {
         setSnapshots((prev) => ({
           ...prev,
-          [selfUsername]: res.data.snapshot,
+          [userId]: res.data.snapshot,
         }));
       }
     },
-    [selfUsername],
+    [userId],
   );
 
   const value = useMemo(

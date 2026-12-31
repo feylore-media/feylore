@@ -36,7 +36,10 @@ function unescapeXml(value: string): string {
  * exact ordering without exposing raw host filesystem paths.
  */
 export function exportPlaylistM3u(playlist: PlaylistDetail): string {
-  const lines = ["#EXTM3U", `#PLAYLIST:${playlist.name.replace(/[\r\n]+/g, " ")}`];
+  const lines = [
+    "#EXTM3U",
+    `#PLAYLIST:${playlist.name.replace(/[\r\n]+/g, " ")}`,
+  ];
   for (const track of playlist.tracks) {
     const duration = track.durationSeconds ?? -1;
     const artist = track.artists.join(", ") || "Unknown Artist";
@@ -73,7 +76,9 @@ export function exportPlaylistXspf(playlist: PlaylistDetail): string {
         parts.push(`      <album>${escapeXml(track.albumTitle)}</album>`);
       }
       if (track.durationSeconds && track.durationSeconds > 0) {
-        parts.push(`      <duration>${track.durationSeconds * 1000}</duration>`);
+        parts.push(
+          `      <duration>${track.durationSeconds * 1000}</duration>`,
+        );
       }
       if (track.musicbrainzRecordingId) {
         parts.push(
@@ -107,8 +112,12 @@ export function exportPlaylistXspf(playlist: PlaylistDetail): string {
  */
 export function parseM3uPlaylist(content: string): ParsedPlaylistEntry[] {
   const entries: ParsedPlaylistEntry[] = [];
-  let pendingExtinf: { duration?: number; artist?: string; title: string; rawTitle: string } | null =
-    null;
+  let pendingExtinf: {
+    duration?: number;
+    artist?: string;
+    title: string;
+    rawTitle: string;
+  } | null = null;
   let pendingMbid: string | undefined;
   let pendingIsrc: string | undefined;
 
@@ -196,7 +205,9 @@ export function parseXspfPlaylist(content: string): ParsedPlaylistEntry[] {
   for (const block of trackBlocks) {
     if (entries.length >= MAX_PLAYLIST_IMPORT_ENTRIES) break;
     const tag = (name: string): string | undefined => {
-      const m = block.match(new RegExp(`<${name}\\b[^>]*>([\\s\\S]*?)<\\/${name}>`, "i"));
+      const m = block.match(
+        new RegExp(`<${name}\\b[^>]*>([\\s\\S]*?)<\\/${name}>`, "i"),
+      );
       return m?.[1] ? unescapeXml(m[1].trim()) : undefined;
     };
     const title = tag("title");

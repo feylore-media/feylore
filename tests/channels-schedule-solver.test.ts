@@ -18,7 +18,8 @@ import { parseGuideDocument } from "../src/server/modules/tv/live-tv/xmltv.js";
 
 describe("M3U8, XMLTV & IPTV stream security unit guarantees", () => {
   it("parses M3U header url-tvg, channel numbers, radio classification, and catchup attributes", () => {
-    const doc = parseM3uDocument(`#EXTM3U url-tvg="https://epg.example.com/guide.xml"
+    const doc =
+      parseM3uDocument(`#EXTM3U url-tvg="https://epg.example.com/guide.xml"
 #EXTINF:-1 tvg-id="ch1" tvg-chno="101" tvg-name="Cinema One" tvg-logo="https://cdn.example.com/c1.png" catchup="shift" catchup-days="3" group-title="Movies",Cinema One HD
 https://streams.example.com/live/ch1.m3u8
 #EXTINF:-1 tvg-id="rad1" tvg-chno="801" radio="true" group-title="Public Radio",Jazz FM
@@ -156,7 +157,9 @@ seg_001.ts`;
     ).toBeNull();
     expect(
       detectRasterImageContentType(
-        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]),
+        Buffer.from([
+          0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0,
+        ]),
         "image/png",
       ),
     ).toBe("image/png");
@@ -251,8 +254,7 @@ describe("Feylore Channels deterministic virtual-clock schedule solver", () => {
 
     expect(narrow).toHaveLength(1);
     const matchingInWide = wide.find(
-      (s) =>
-        s.startsAtMs <= threeYearsLater && s.endsAtMs > threeYearsLater,
+      (s) => s.startsAtMs <= threeYearsLater && s.endsAtMs > threeYearsLater,
     );
     expect(matchingInWide).toBeDefined();
     expect(narrow[0]).toEqual(matchingInWide);

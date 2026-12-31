@@ -110,8 +110,10 @@ export function ClubMembersPage({ clubId }: { clubId: string }) {
         {detail ? (
           <UserIdentity
             user={{
-              username: detail.member.username,
+              id: detail.member.userId,
               displayName: detail.member.displayName,
+              discriminator: detail.member.discriminator ?? null,
+              profileHandle: detail.member.profileHandle ?? null,
               avatarUrl: detail.member.avatarUrl,
               cosmetics: detail.member.cosmetics ?? null,
             }}
@@ -182,8 +184,10 @@ export function ClubMembersPage({ clubId }: { clubId: string }) {
               <li key={member.userId}>
                 <UserIdentity
                   user={{
-                    username: member.username,
+                    id: member.userId,
                     displayName: member.displayName,
+                    discriminator: member.discriminator ?? null,
+                    profileHandle: member.profileHandle ?? null,
                     avatarUrl: member.avatarUrl,
                     cosmetics: member.cosmetics ?? null,
                   }}
@@ -195,7 +199,9 @@ export function ClubMembersPage({ clubId }: { clubId: string }) {
                     className={styles.presenceLink}
                     onClick={() => open(member.userId)}
                   >
-                    {t("presenceViewDetail", { defaultValue: "View club activity" })}
+                    {t("presenceViewDetail", {
+                      defaultValue: "View club activity",
+                    })}
                   </button>
                   {data.activeRead && <Progress member={member} />}
                   <small>

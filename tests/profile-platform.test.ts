@@ -169,19 +169,23 @@ describe("profile platform API", () => {
     await db.insert(schema.users).values({
       id: userAId,
       email: "plat-a@test.local",
-      username: "plat_alice",
+      displayNameNormalized: "test user",
+      discriminator: "2079",
+      profileHandle: "plat_alice",
       displayName: "Plat Alice",
       passwordHash: await hash("password123"),
-      profileVisibility: PROFILE_VISIBILITY.PUBLIC,
+      profileVisibility: PROFILE_VISIBILITY.APP,
     });
     await db.insert(schema.userPreferences).values({ userId: userAId });
     await db.insert(schema.users).values({
       id: userBId,
       email: "plat-b@test.local",
-      username: "plat_bob",
+      displayNameNormalized: "test user",
+      discriminator: "2080",
+      profileHandle: "plat_bob",
       displayName: "Plat Bob",
       passwordHash: await hash("password123"),
-      profileVisibility: PROFILE_VISIBILITY.PUBLIC,
+      profileVisibility: PROFILE_VISIBILITY.APP,
     });
     await db.insert(schema.userPreferences).values({ userId: userBId });
 

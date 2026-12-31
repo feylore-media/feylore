@@ -192,9 +192,7 @@ export function AdminFontsPage() {
             />
           </div>
           <div className={styles.settingsField}>
-            <label htmlFor="defaultAppFont">
-              {t("applicationFont")}
-            </label>
+            <label htmlFor="defaultAppFont">{t("applicationFont")}</label>
             <select
               id="defaultAppFont"
               value={policy.defaultApplicationFontFamilyId ?? ""}

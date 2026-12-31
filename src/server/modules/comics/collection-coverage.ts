@@ -6,8 +6,10 @@ export function deriveComicCollectionCoverage(input: {
   constituentFinished: boolean;
   collectionFinished: boolean;
 }): Pick<ComicCollectionEntry, "readingCoverage" | "coverageSource"> {
-  if (input.constituentFinished) return { readingCoverage: "read", coverageSource: "constituent" };
-  if (!input.resolved) return { readingCoverage: "unresolved", coverageSource: "none" };
+  if (input.constituentFinished)
+    return { readingCoverage: "read", coverageSource: "constituent" };
+  if (!input.resolved)
+    return { readingCoverage: "unresolved", coverageSource: "none" };
   if (input.collectionFinished) {
     return input.coverageType === "full"
       ? { readingCoverage: "read", coverageSource: "collected-edition" }

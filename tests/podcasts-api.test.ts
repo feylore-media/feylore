@@ -72,7 +72,9 @@ describe("Podcasts API", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "podcasts@test.local",
-      username: "podcastuser",
+      displayNameNormalized: "test user",
+      discriminator: "2072",
+      profileHandle: "podcastuser",
       displayName: "Podcast User",
       passwordHash: await hash("password123"),
     });

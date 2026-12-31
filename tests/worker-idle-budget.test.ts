@@ -52,7 +52,8 @@ describe("worker idle DB resource budget (ADR-05)", () => {
       "SELECT xact_commit::text FROM pg_stat_database WHERE datname = current_database()",
     );
 
-    const delta = Number(after.rows[0]!.xact_commit) - Number(before.rows[0]!.xact_commit);
+    const delta =
+      Number(after.rows[0]!.xact_commit) - Number(before.rows[0]!.xact_commit);
     // Baseline was 108-132 tx/s (~540-660 tx per 5s). Target >=95% reduction (< 27 tx per 5s).
     expect(delta).toBeLessThan(25);
   });

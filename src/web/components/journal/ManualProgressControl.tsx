@@ -259,7 +259,13 @@ export function ManualProgressControl({
           flexWrap: "wrap",
         }}
       >
-        <div style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
+        <div
+          style={{
+            display: "flex",
+            gap: "var(--space-2)",
+            alignItems: "center",
+          }}
+        >
           <Tag role={status === "completed" ? "accent" : "neutral"}>
             {status === "completed"
               ? "Completed"
@@ -267,10 +273,10 @@ export function ManualProgressControl({
                 ? "In progress"
                 : "Not started"}
           </Tag>
-          {repeatCount > 1 ? (
-            <Tag role="neutral">{repeatCount}x</Tag>
+          {repeatCount > 1 ? <Tag role="neutral">{repeatCount}x</Tag> : null}
+          {!representationId ? (
+            <Tag role="neutral">Physical / Fileless</Tag>
           ) : null}
-          {!representationId ? <Tag role="neutral">Physical / Fileless</Tag> : null}
         </div>
       </div>
 
@@ -282,7 +288,8 @@ export function ManualProgressControl({
         step={1}
         onChange={(v) => {
           setPercent(v);
-          if (totalPages) setPageInput(String(Math.round((v / 100) * totalPages)));
+          if (totalPages)
+            setPageInput(String(Math.round((v / 100) * totalPages)));
           if (durationSeconds)
             setTimestampMinutes(
               String(Math.round(((v / 100) * durationSeconds) / 60)),
@@ -374,7 +381,13 @@ export function ManualProgressControl({
         )}
       </div>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          gap: "var(--space-2)",
+        }}
+      >
         <Button
           variant="primary"
           disabled={busy}

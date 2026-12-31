@@ -402,7 +402,10 @@ it("rechecks user protection when an edit races the provider response", async ()
     async () =>
       (await subject(item.workId))?.state === "pending" &&
       !(await subject(item.workId)).needs_apply &&
-      Boolean((await subject(item.workId))?.outcomes?.length || (await subject(item.workId))?.reason === "optional_metadata"),
+      Boolean(
+        (await subject(item.workId))?.outcomes?.length ||
+        (await subject(item.workId))?.reason === "optional_metadata",
+      ),
   );
   let release!: () => void;
   const held = new Promise<void>((resolve) => {

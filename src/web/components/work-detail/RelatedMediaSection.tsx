@@ -67,7 +67,10 @@ const RELATIONSHIP_LABELS: Record<RelationshipType, string> = {
   related_to: "Related",
 };
 
-function apiPrefixForEntity(type: RelationshipEntityType, slug: string): string {
+function apiPrefixForEntity(
+  type: RelationshipEntityType,
+  slug: string,
+): string {
   const encoded = encodeURIComponent(slug);
   switch (type) {
     case "book":

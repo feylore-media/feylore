@@ -46,7 +46,9 @@ describe("Wave 2 Video Domain Models & Personal State", () => {
       await ctx.db.insert(schema.users).values({
         id,
         email,
-        username,
+        displayNameNormalized: "test user",
+        discriminator: "7028",
+        profileHandle: username,
         displayName: username,
         passwordHash: await hash("Password123!"),
         locale: "en",

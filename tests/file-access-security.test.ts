@@ -46,7 +46,9 @@ describe("File, Artwork & Custom-Field Access Control Security", () => {
     await db.insert(schema.users).values({
       id,
       email,
-      username,
+      displayNameNormalized: "test user",
+      discriminator: "7015",
+      profileHandle: username,
       displayName: username,
       passwordHash: await hash("password123"),
     });

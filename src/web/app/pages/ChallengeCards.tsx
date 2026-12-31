@@ -21,9 +21,7 @@ export function ChallengeMiniVisual({
 }) {
   const { t } = useTranslation("challenges");
   if (!summary) {
-    return (
-      <p className={styles.cardMeta}>{challengeSummary(challenge, t)}</p>
-    );
+    return <p className={styles.cardMeta}>{challengeSummary(challenge, t)}</p>;
   }
   if (summary.format === "simple") {
     return (
@@ -97,8 +95,7 @@ export function ChallengeMiniVisual({
               kind: entry.kind,
               label: entry.key,
               state: entry.state,
-            })
-          )
+            }))
         ).map((node) => (
           <span
             key={node.key}
@@ -141,8 +138,7 @@ export function ChallengeCard({ challenge }: { challenge: ChallengeRecord }) {
         </span>
         <span>
           {challenge.participantCount ?? 0} · {challenge.joinPolicy}
-          {participation?.state === "completed" &&
-          participation.completedAt
+          {participation?.state === "completed" && participation.completedAt
             ? ` · ✓ ${displayDate(participation.completedAt)}`
             : ""}
         </span>

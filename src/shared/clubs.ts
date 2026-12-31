@@ -101,8 +101,9 @@ export interface ClubListItem extends ClubPublic {
 
 export interface ClubMember {
   userId: string;
-  username: string;
   displayName: string;
+  discriminator?: string | null;
+  profileHandle?: string | null;
   role: ClubMemberRole;
   joinedAt: string;
   cosmetics?: ProfileCosmetics | null;
@@ -112,8 +113,9 @@ export interface ClubInvitePublic {
   id: string;
   clubId: string;
   inviteeUserId: string;
-  inviteeUsername: string;
   inviteeDisplayName: string;
+  inviteeDiscriminator?: string | null;
+  inviteeProfileHandle?: string | null;
   status: ClubInviteStatus;
   expiresAt: string;
   createdAt: string;
@@ -260,8 +262,9 @@ export interface ClubScheduleView {
 export interface ClubMention {
   id?: string;
   userId: string;
-  username: string;
   displayName: string;
+  discriminator?: string | null;
+  profileHandle?: string | null;
   rawHandle?: string;
   startOffset?: number;
   endOffset?: number;
@@ -283,8 +286,9 @@ export interface ClubTopic {
   id: string;
   clubId: string;
   authorUserId: string;
-  authorUsername: string;
   authorDisplayName: string;
+  authorDiscriminator?: string | null;
+  authorProfileHandle?: string | null;
   authorCosmetics?: ProfileCosmetics | null;
   kind: ClubTopicKind;
   title: string;
@@ -309,8 +313,9 @@ export interface ClubPost {
   id: string;
   topicId: string;
   authorUserId: string;
-  authorUsername: string;
   authorDisplayName: string;
+  authorDiscriminator?: string | null;
+  authorProfileHandle?: string | null;
   authorCosmetics?: ProfileCosmetics | null;
   body: string;
   bodyFormat: ClubPostBodyFormat;
@@ -341,8 +346,9 @@ export interface ClubFeedItem {
   id: string;
   type: ClubFeedItemType;
   actorUserId: string;
-  actorUsername: string;
   actorDisplayName: string;
+  actorDiscriminator?: string | null;
+  actorProfileHandle?: string | null;
   actorCosmetics?: ProfileCosmetics | null;
   summary: string;
   topicId?: string;
@@ -399,8 +405,9 @@ export interface ClubQuotePublic {
   id: string;
   clubId: string;
   authorUserId: string;
-  authorUsername: string;
   authorDisplayName: string;
+  authorDiscriminator?: string | null;
+  authorProfileHandle?: string | null;
   authorCosmetics?: ProfileCosmetics | null;
   workSubjectType: WorkSubjectType;
   workSubjectId: string;
@@ -479,10 +486,10 @@ export type ClubReadDefaults = z.infer<typeof clubReadDefaultsSchema>;
 export const createClubInviteSchema = z
   .object({
     userId: z.string().uuid().optional(),
-    username: z.string().min(2).optional(),
+    profileHandle: z.string().min(1).optional(),
   })
-  .refine((data) => data.userId || data.username, {
-    message: "userId or username is required",
+  .refine((data) => data.userId || data.profileHandle, {
+    message: "userId or profileHandle is required",
   });
 
 export const updateClubMemberRoleSchema = z.object({
@@ -716,5 +723,3 @@ export function applyScheduleTemplate(
     .replaceAll("{{consumptionLabel}}", vars.consumptionLabel)
     .replaceAll("{{title}}", vars.title);
 }
-
-export { extractMentionUsernames } from "./username.js";

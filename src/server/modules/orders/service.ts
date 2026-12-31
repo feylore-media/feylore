@@ -1054,8 +1054,9 @@ export class OrderService {
     const rows = await this.db
       .select({
         userId: schema.mediaOrderGrants.userId,
-        username: schema.users.username,
         displayName: schema.users.displayName,
+        discriminator: schema.users.discriminator,
+        profileHandle: schema.users.profileHandle,
       })
       .from(schema.mediaOrderGrants)
       .innerJoin(

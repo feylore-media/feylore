@@ -85,7 +85,11 @@ export function parseTvPath(relativePath: string): ParsedTvPath | null {
       episodeNumber = episodeNumber ?? fromPart.episodeNumber;
     }
 
-    if (!showTitle && !parseSeasonEpisodeToken(part) && !seasonNumberFromFolder(part)) {
+    if (
+      !showTitle &&
+      !parseSeasonEpisodeToken(part) &&
+      !seasonNumberFromFolder(part)
+    ) {
       showTitle = part.replace(/[-_.]+/g, " ").trim();
     }
   }
@@ -100,9 +104,7 @@ export function parseTvPath(relativePath: string): ParsedTvPath | null {
 
   if (!showTitle) {
     if (parts.length >= 2) {
-      showTitle = parts[parts.length - 2]!
-        .replace(/[-_.]+/g, " ")
-        .trim();
+      showTitle = parts[parts.length - 2]!.replace(/[-_.]+/g, " ").trim();
     } else {
       showTitle = basename.replace(/\bS\d{1,2}E\d{1,3}\b/gi, "").trim();
     }

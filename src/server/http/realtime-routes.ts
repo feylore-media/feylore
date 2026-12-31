@@ -131,9 +131,9 @@ export function registerRealtimeRoutes(app: FastifyInstance, ctx: AppContext) {
 
     const presenceSnapshots = [];
     if (body.watchUsers && body.watchUsers.length > 0) {
-      for (const target of body.watchUsers) {
-        const resolved = await ctx.presence.resolveSnapshotByUsername(
-          target,
+      for (const targetUserId of body.watchUsers) {
+        const resolved = await ctx.presence.resolveSnapshotByUserId(
+          targetUserId,
           user.id,
         );
         if (resolved) presenceSnapshots.push(resolved.event);

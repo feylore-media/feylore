@@ -1,4 +1,5 @@
-const NUMBERED_COMIC_RE = /^(?:(annual|special)\s*)?#?\s*(\d+)(?:\.(\d+))?\s*([a-z]+)?$/i;
+const NUMBERED_COMIC_RE =
+  /^(?:(annual|special)\s*)?#?\s*(\d+)(?:\.(\d+))?\s*([a-z]+)?$/i;
 
 export interface ComicNumber {
   display: string;
@@ -23,17 +24,26 @@ export function parseComicNumber(input: string): ComicNumber {
     return {
       display,
       kind: "named",
-      sortKey: `3|${display.normalize("NFKC").toLocaleLowerCase("en").replace(/[^a-z0-9]+/g, " ").trim()}`,
+      sortKey: `3|${display
+        .normalize("NFKC")
+        .toLocaleLowerCase("en")
+        .replace(/[^a-z0-9]+/g, " ")
+        .trim()}`,
     };
   }
 
   const [, qualifier, wholeText, fractionText, suffixText] = match;
   const whole = Number(wholeText);
-  const fraction = fractionText === undefined ? undefined : Number(fractionText);
+  const fraction =
+    fractionText === undefined ? undefined : Number(fractionText);
   const suffix = suffixText?.toLocaleLowerCase("en");
-  const kind = qualifier?.toLocaleLowerCase("en") as "annual" | "special" | undefined;
+  const kind = qualifier?.toLocaleLowerCase("en") as
+    "annual" | "special" | undefined;
   const variantRank = fractionText !== undefined ? 1 : suffix ? 2 : 0;
-  const fractionKey = fractionText === undefined ? "" : pad(fractionText.replace(/0+$/, "") || "0", 12);
+  const fractionKey =
+    fractionText === undefined
+      ? ""
+      : pad(fractionText.replace(/0+$/, "") || "0", 12);
 
   return {
     display,

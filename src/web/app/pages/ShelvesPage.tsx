@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
-import { ACTIVE_SHELF_SCOPE_IDS, type ShelfScopeId } from "@shared/shelf-scopes";
+import {
+  ACTIVE_SHELF_SCOPE_IDS,
+  type ShelfScopeId,
+} from "@shared/shelf-scopes";
 import { SHELF_VISIBILITY_MODES, type ShelfVisibility } from "@shared/shelves";
 import { Button, SearchField, Select } from "../../components/primitives";
 import { EmptyState, LoadingState } from "../../components/states";

@@ -444,7 +444,8 @@ window.fetch = async (input) => {
         data: {
           user: {
             id: "visual-user",
-            username: "reader",
+            discriminator: "2033",
+            profileHandle: "reader",
             displayName: "Reader",
             email: "reader@example.invalid",
             permissions: writeAccess ? ["books.write"] : [],

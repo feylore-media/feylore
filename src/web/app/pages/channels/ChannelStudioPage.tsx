@@ -237,10 +237,7 @@ export function ChannelStudioPage() {
     });
   }
 
-  function updateBlock(
-    idx: number,
-    patch: Partial<UpsertChannelBlockInput>,
-  ) {
+  function updateBlock(idx: number, patch: Partial<UpsertChannelBlockInput>) {
     setBlocks((prev) =>
       prev.map((b, i) => (i === idx ? { ...b, ...patch } : b)),
     );
@@ -515,7 +512,11 @@ export function ChannelStudioPage() {
         </div>
       </div>
 
-      <div className={styles.subTabs} role="tablist" aria-label="Studio sections">
+      <div
+        className={styles.subTabs}
+        role="tablist"
+        aria-label="Studio sections"
+      >
         {(
           [
             ["programming", "Programming & Schedule"],
@@ -561,7 +562,13 @@ export function ChannelStudioPage() {
       )}
 
       {activeTab === "programming" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: "var(--space-3)",
+          }}
+        >
           {(studio.accessibilityWarnings.length > 0 ||
             studio.scheduleConflicts.length > 0) && (
             <div className={styles.warningBox}>
@@ -703,341 +710,367 @@ export function ChannelStudioPage() {
 
                     {isExpanded && (
                       <>
-                    <div className={styles.formGrid}>
-                      <div className={styles.fieldGroup}>
-                        <label className={styles.fieldLabel}>Block Name</label>
-                        <Input
-                          aria-label={`Block ${idx + 1} name`}
-                          value={block.name}
-                          onChange={(e) =>
-                            updateBlock(idx, { name: e.target.value })
-                          }
-                        />
-                      </div>
-
-                      <div className={styles.fieldGroup}>
-                        <label className={styles.fieldLabel}>Block Kind</label>
-                        <Select
-                          aria-label={`Block ${idx + 1} kind`}
-                          value={block.blockKind}
-                          onChange={(e) =>
-                            updateBlock(idx, {
-                              blockKind: e.target.value as FeyloreBlockKind,
-                            })
-                          }
-                        >
-                          <option value="rotation">24/7 Base Rotation</option>
-                          <option value="recurring_slot">
-                            Recurring Weekly Slot
-                          </option>
-                          <option value="time_of_day">
-                            Time-of-Day Window
-                          </option>
-                          <option value="fixed_event">
-                            Fixed Date/Time Event
-                          </option>
-                          <option value="filler">
-                            Short Filler / Intermission
-                          </option>
-                        </Select>
-                      </div>
-
-                      <div className={styles.fieldGroup}>
-                        <label className={styles.fieldLabel}>
-                          Playback Order
-                        </label>
-                        <Select
-                          aria-label={`Block ${idx + 1} order`}
-                          value={block.playbackOrder}
-                          onChange={(e) =>
-                            updateBlock(idx, {
-                              playbackOrder: e.target
-                                .value as FeylorePlaybackOrder,
-                            })
-                          }
-                        >
-                          <option value="sequential">Sequential</option>
-                          <option value="seeded_shuffle">
-                            Deterministic Seeded Shuffle
-                          </option>
-                          <option value="weighted">Weighted Rotation</option>
-                        </Select>
-                      </div>
-
-                      <div className={styles.fieldGroup}>
-                        <label className={styles.fieldLabel}>
-                          Content Source
-                        </label>
-                        <Select
-                          aria-label={`Block ${idx + 1} source`}
-                          value={block.sourceKind}
-                          onChange={(e) =>
-                            updateBlock(idx, {
-                              sourceKind: e.target
-                                .value as FeyloreBlockSourceKind,
-                              sourceId: null,
-                            })
-                          }
-                        >
-                          <option value="manual_items">
-                            Manual Media Lineup
-                          </option>
-                          <option value="shelf">Dynamic Shelf</option>
-                          <option value="order">Media Order</option>
-                          <option value="playlist">Music Playlist</option>
-                          <option value="show">TV Show (All Episodes)</option>
-                          <option value="album">Music Album</option>
-                        </Select>
-                      </div>
-                    </div>
-
-                    {block.sourceKind !== "manual_items" ? (
-                      <div className={styles.fieldGroup}>
-                        <label className={styles.fieldLabel}>
-                          Select {block.sourceKind.toUpperCase()}
-                        </label>
-                        <Select
-                          aria-label={`Block ${idx + 1} source target`}
-                          value={block.sourceId ?? ""}
-                          onChange={(e) =>
-                            updateBlock(idx, {
-                              sourceId: e.target.value || null,
-                            })
-                          }
-                        >
-                          <option value="">Choose a source…</option>
-                          {block.sourceKind === "shelf" &&
-                            sources?.shelves.map((s) => (
-                              <option key={s.id} value={s.id}>
-                                {s.name}
-                              </option>
-                            ))}
-                          {block.sourceKind === "order" &&
-                            sources?.orders.map((o) => (
-                              <option key={o.id} value={o.id}>
-                                {o.name}
-                              </option>
-                            ))}
-                          {block.sourceKind === "playlist" &&
-                            sources?.playlists.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.name}
-                              </option>
-                            ))}
-                          {block.sourceKind === "show" &&
-                            sources?.shows.map((sh) => (
-                              <option key={sh.id} value={sh.id}>
-                                {sh.title}
-                              </option>
-                            ))}
-                          {block.sourceKind === "album" &&
-                            sources?.albums.map((al) => (
-                              <option key={al.id} value={al.id}>
-                                {al.title}
-                              </option>
-                            ))}
-                        </Select>
-                      </div>
-                    ) : (
-                      <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
-                        <div className={styles.toolbarRow}>
-                          <Input
-                            aria-label={`Filter media for block ${idx + 1}`}
-                            placeholder="Filter library items…"
-                            value={pickerFilterByBlock[idx] ?? ""}
-                            onChange={(e) =>
-                              setPickerFilterByBlock((p) => ({
-                                ...p,
-                                [idx]: e.target.value,
-                              }))
-                            }
-                            style={{ width: 170 }}
-                          />
-                          <Select
-                            aria-label="Item type"
-                            value={pickType}
-                            onChange={(e) => {
-                              const nextType = e.target
-                                .value as FeyloreChannelWorkType;
-                              setPickerTypeByBlock((p) => ({
-                                ...p,
-                                [idx]: nextType,
-                              }));
-                              setPickerIdByBlock((p) => ({ ...p, [idx]: "" }));
-                            }}
-                            style={{ width: "auto" }}
-                          >
-                            <option value="movie">Movie</option>
-                            <option value="tv_episode">TV Episode</option>
-                            <option value="track">Music Track</option>
-                            <option value="live_tv_channel">
-                              Live TV Relay
-                            </option>
-                          </Select>
-
-                          <Select
-                            aria-label="Select media item"
-                            value={pickerIdByBlock[idx] ?? ""}
-                            onChange={(e) =>
-                              setPickerIdByBlock((p) => ({
-                                ...p,
-                                [idx]: e.target.value,
-                              }))
-                            }
-                            style={{ flex: 1, minWidth: 180 }}
-                          >
-                            <option value="">Choose media item…</option>
-                            {candidateOptions.map((opt) => (
-                              <option key={opt.id} value={opt.id}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </Select>
-
-                          <Button
-                            type="button"
-                            size="sm"
-                            onClick={() => addManualItemToBlock(idx)}
-                          >
-                            Add Item
-                          </Button>
-                        </div>
-
-                        {block.manualItems.length > 0 && (
-                          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                            {block.manualItems.map((it, itemIdx) => (
-                              <div
-                                key={`${it.workType}-${it.workId}-${itemIdx}`}
-                                style={{
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "space-between",
-                                  gap: "var(--space-2)",
-                                  fontSize: "0.8rem",
-                                  padding: "4px 8px",
-                                  borderRadius: "var(--radius-sm)",
-                                  background: "var(--color-surface)",
-                                }}
-                              >
-                                <span>{resolveManualItemLabel(it)}</span>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  onClick={() =>
-                                    updateBlock(idx, {
-                                      manualItems: block.manualItems.filter(
-                                        (_, k) => k !== itemIdx,
-                                      ),
-                                    })
-                                  }
-                                >
-                                  ✕
-                                </Button>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {(block.blockKind === "recurring_slot" ||
-                      block.blockKind === "time_of_day") && (
-                      <div className={styles.formGrid}>
-                        <div className={styles.fieldGroup}>
-                          <label className={styles.fieldLabel}>
-                            Start Time (HH:MM in {timezone})
-                          </label>
-                          <Input
-                            placeholder="20:00"
-                            value={block.scheduleRule.startTimeLocal ?? ""}
-                            onChange={(e) =>
-                              updateBlock(idx, {
-                                scheduleRule: {
-                                  ...block.scheduleRule,
-                                  startTimeLocal: e.target.value,
-                                },
-                              })
-                            }
-                          />
-                        </div>
-                        {block.blockKind === "time_of_day" ? (
+                        <div className={styles.formGrid}>
                           <div className={styles.fieldGroup}>
                             <label className={styles.fieldLabel}>
-                              End Time (HH:MM)
+                              Block Name
                             </label>
                             <Input
-                              placeholder="23:00"
-                              value={block.scheduleRule.endTimeLocal ?? ""}
+                              aria-label={`Block ${idx + 1} name`}
+                              value={block.name}
                               onChange={(e) =>
-                                updateBlock(idx, {
-                                  scheduleRule: {
-                                    ...block.scheduleRule,
-                                    endTimeLocal: e.target.value,
-                                  },
-                                })
+                                updateBlock(idx, { name: e.target.value })
                               }
                             />
+                          </div>
+
+                          <div className={styles.fieldGroup}>
+                            <label className={styles.fieldLabel}>
+                              Block Kind
+                            </label>
+                            <Select
+                              aria-label={`Block ${idx + 1} kind`}
+                              value={block.blockKind}
+                              onChange={(e) =>
+                                updateBlock(idx, {
+                                  blockKind: e.target.value as FeyloreBlockKind,
+                                })
+                              }
+                            >
+                              <option value="rotation">
+                                24/7 Base Rotation
+                              </option>
+                              <option value="recurring_slot">
+                                Recurring Weekly Slot
+                              </option>
+                              <option value="time_of_day">
+                                Time-of-Day Window
+                              </option>
+                              <option value="fixed_event">
+                                Fixed Date/Time Event
+                              </option>
+                              <option value="filler">
+                                Short Filler / Intermission
+                              </option>
+                            </Select>
+                          </div>
+
+                          <div className={styles.fieldGroup}>
+                            <label className={styles.fieldLabel}>
+                              Playback Order
+                            </label>
+                            <Select
+                              aria-label={`Block ${idx + 1} order`}
+                              value={block.playbackOrder}
+                              onChange={(e) =>
+                                updateBlock(idx, {
+                                  playbackOrder: e.target
+                                    .value as FeylorePlaybackOrder,
+                                })
+                              }
+                            >
+                              <option value="sequential">Sequential</option>
+                              <option value="seeded_shuffle">
+                                Deterministic Seeded Shuffle
+                              </option>
+                              <option value="weighted">
+                                Weighted Rotation
+                              </option>
+                            </Select>
+                          </div>
+
+                          <div className={styles.fieldGroup}>
+                            <label className={styles.fieldLabel}>
+                              Content Source
+                            </label>
+                            <Select
+                              aria-label={`Block ${idx + 1} source`}
+                              value={block.sourceKind}
+                              onChange={(e) =>
+                                updateBlock(idx, {
+                                  sourceKind: e.target
+                                    .value as FeyloreBlockSourceKind,
+                                  sourceId: null,
+                                })
+                              }
+                            >
+                              <option value="manual_items">
+                                Manual Media Lineup
+                              </option>
+                              <option value="shelf">Dynamic Shelf</option>
+                              <option value="order">Media Order</option>
+                              <option value="playlist">Music Playlist</option>
+                              <option value="show">
+                                TV Show (All Episodes)
+                              </option>
+                              <option value="album">Music Album</option>
+                            </Select>
+                          </div>
+                        </div>
+
+                        {block.sourceKind !== "manual_items" ? (
+                          <div className={styles.fieldGroup}>
+                            <label className={styles.fieldLabel}>
+                              Select {block.sourceKind.toUpperCase()}
+                            </label>
+                            <Select
+                              aria-label={`Block ${idx + 1} source target`}
+                              value={block.sourceId ?? ""}
+                              onChange={(e) =>
+                                updateBlock(idx, {
+                                  sourceId: e.target.value || null,
+                                })
+                              }
+                            >
+                              <option value="">Choose a source…</option>
+                              {block.sourceKind === "shelf" &&
+                                sources?.shelves.map((s) => (
+                                  <option key={s.id} value={s.id}>
+                                    {s.name}
+                                  </option>
+                                ))}
+                              {block.sourceKind === "order" &&
+                                sources?.orders.map((o) => (
+                                  <option key={o.id} value={o.id}>
+                                    {o.name}
+                                  </option>
+                                ))}
+                              {block.sourceKind === "playlist" &&
+                                sources?.playlists.map((p) => (
+                                  <option key={p.id} value={p.id}>
+                                    {p.name}
+                                  </option>
+                                ))}
+                              {block.sourceKind === "show" &&
+                                sources?.shows.map((sh) => (
+                                  <option key={sh.id} value={sh.id}>
+                                    {sh.title}
+                                  </option>
+                                ))}
+                              {block.sourceKind === "album" &&
+                                sources?.albums.map((al) => (
+                                  <option key={al.id} value={al.id}>
+                                    {al.title}
+                                  </option>
+                                ))}
+                            </Select>
                           </div>
                         ) : (
-                          <div className={styles.fieldGroup}>
-                            <label className={styles.fieldLabel}>
-                              Duration (Minutes)
-                            </label>
-                            <Input
-                              type="number"
-                              min={5}
-                              max={1440}
-                              value={String(
-                                block.scheduleRule.durationMinutes ?? 120,
-                              )}
-                              onChange={(e) =>
-                                updateBlock(idx, {
-                                  scheduleRule: {
-                                    ...block.scheduleRule,
-                                    durationMinutes:
-                                      Number.parseInt(e.target.value, 10) ||
-                                      120,
-                                  },
-                                })
-                              }
-                            />
+                          <div
+                            style={{
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: "var(--space-2)",
+                            }}
+                          >
+                            <div className={styles.toolbarRow}>
+                              <Input
+                                aria-label={`Filter media for block ${idx + 1}`}
+                                placeholder="Filter library items…"
+                                value={pickerFilterByBlock[idx] ?? ""}
+                                onChange={(e) =>
+                                  setPickerFilterByBlock((p) => ({
+                                    ...p,
+                                    [idx]: e.target.value,
+                                  }))
+                                }
+                                style={{ width: 170 }}
+                              />
+                              <Select
+                                aria-label="Item type"
+                                value={pickType}
+                                onChange={(e) => {
+                                  const nextType = e.target
+                                    .value as FeyloreChannelWorkType;
+                                  setPickerTypeByBlock((p) => ({
+                                    ...p,
+                                    [idx]: nextType,
+                                  }));
+                                  setPickerIdByBlock((p) => ({
+                                    ...p,
+                                    [idx]: "",
+                                  }));
+                                }}
+                                style={{ width: "auto" }}
+                              >
+                                <option value="movie">Movie</option>
+                                <option value="tv_episode">TV Episode</option>
+                                <option value="track">Music Track</option>
+                                <option value="live_tv_channel">
+                                  Live TV Relay
+                                </option>
+                              </Select>
+
+                              <Select
+                                aria-label="Select media item"
+                                value={pickerIdByBlock[idx] ?? ""}
+                                onChange={(e) =>
+                                  setPickerIdByBlock((p) => ({
+                                    ...p,
+                                    [idx]: e.target.value,
+                                  }))
+                                }
+                                style={{ flex: 1, minWidth: 180 }}
+                              >
+                                <option value="">Choose media item…</option>
+                                {candidateOptions.map((opt) => (
+                                  <option key={opt.id} value={opt.id}>
+                                    {opt.label}
+                                  </option>
+                                ))}
+                              </Select>
+
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => addManualItemToBlock(idx)}
+                              >
+                                Add Item
+                              </Button>
+                            </div>
+
+                            {block.manualItems.length > 0 && (
+                              <div
+                                style={{
+                                  display: "flex",
+                                  flexDirection: "column",
+                                  gap: 4,
+                                }}
+                              >
+                                {block.manualItems.map((it, itemIdx) => (
+                                  <div
+                                    key={`${it.workType}-${it.workId}-${itemIdx}`}
+                                    style={{
+                                      display: "flex",
+                                      alignItems: "center",
+                                      justifyContent: "space-between",
+                                      gap: "var(--space-2)",
+                                      fontSize: "0.8rem",
+                                      padding: "4px 8px",
+                                      borderRadius: "var(--radius-sm)",
+                                      background: "var(--color-surface)",
+                                    }}
+                                  >
+                                    <span>{resolveManualItemLabel(it)}</span>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      onClick={() =>
+                                        updateBlock(idx, {
+                                          manualItems: block.manualItems.filter(
+                                            (_, k) => k !== itemIdx,
+                                          ),
+                                        })
+                                      }
+                                    >
+                                      ✕
+                                    </Button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
                           </div>
                         )}
-                        <div className={styles.fieldGroup}>
-                          <label className={styles.fieldLabel}>
-                            Days of Week
-                          </label>
-                          <div className={styles.toolbarRow}>
-                            {WEEKDAYS.map((dayLabel, dIdx) => {
-                              const days = block.scheduleRule.daysOfWeek ?? [];
-                              const selected = days.includes(dIdx);
-                              return (
-                                <button
-                                  key={dayLabel}
-                                  type="button"
-                                  className={`${styles.pill} ${
-                                    selected ? styles.pillActive : ""
-                                  }`}
-                                  onClick={() => {
-                                    const nextDays = selected
-                                      ? days.filter((d) => d !== dIdx)
-                                      : [...days, dIdx].sort();
+
+                        {(block.blockKind === "recurring_slot" ||
+                          block.blockKind === "time_of_day") && (
+                          <div className={styles.formGrid}>
+                            <div className={styles.fieldGroup}>
+                              <label className={styles.fieldLabel}>
+                                Start Time (HH:MM in {timezone})
+                              </label>
+                              <Input
+                                placeholder="20:00"
+                                value={block.scheduleRule.startTimeLocal ?? ""}
+                                onChange={(e) =>
+                                  updateBlock(idx, {
+                                    scheduleRule: {
+                                      ...block.scheduleRule,
+                                      startTimeLocal: e.target.value,
+                                    },
+                                  })
+                                }
+                              />
+                            </div>
+                            {block.blockKind === "time_of_day" ? (
+                              <div className={styles.fieldGroup}>
+                                <label className={styles.fieldLabel}>
+                                  End Time (HH:MM)
+                                </label>
+                                <Input
+                                  placeholder="23:00"
+                                  value={block.scheduleRule.endTimeLocal ?? ""}
+                                  onChange={(e) =>
                                     updateBlock(idx, {
                                       scheduleRule: {
                                         ...block.scheduleRule,
-                                        daysOfWeek: nextDays,
+                                        endTimeLocal: e.target.value,
                                       },
-                                    });
-                                  }}
-                                >
-                                  {dayLabel}
-                                </button>
-                              );
-                            })}
+                                    })
+                                  }
+                                />
+                              </div>
+                            ) : (
+                              <div className={styles.fieldGroup}>
+                                <label className={styles.fieldLabel}>
+                                  Duration (Minutes)
+                                </label>
+                                <Input
+                                  type="number"
+                                  min={5}
+                                  max={1440}
+                                  value={String(
+                                    block.scheduleRule.durationMinutes ?? 120,
+                                  )}
+                                  onChange={(e) =>
+                                    updateBlock(idx, {
+                                      scheduleRule: {
+                                        ...block.scheduleRule,
+                                        durationMinutes:
+                                          Number.parseInt(e.target.value, 10) ||
+                                          120,
+                                      },
+                                    })
+                                  }
+                                />
+                              </div>
+                            )}
+                            <div className={styles.fieldGroup}>
+                              <label className={styles.fieldLabel}>
+                                Days of Week
+                              </label>
+                              <div className={styles.toolbarRow}>
+                                {WEEKDAYS.map((dayLabel, dIdx) => {
+                                  const days =
+                                    block.scheduleRule.daysOfWeek ?? [];
+                                  const selected = days.includes(dIdx);
+                                  return (
+                                    <button
+                                      key={dayLabel}
+                                      type="button"
+                                      className={`${styles.pill} ${
+                                        selected ? styles.pillActive : ""
+                                      }`}
+                                      onClick={() => {
+                                        const nextDays = selected
+                                          ? days.filter((d) => d !== dIdx)
+                                          : [...days, dIdx].sort();
+                                        updateBlock(idx, {
+                                          scheduleRule: {
+                                            ...block.scheduleRule,
+                                            daysOfWeek: nextDays,
+                                          },
+                                        });
+                                      }}
+                                    >
+                                      {dayLabel}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
                           </div>
-                        </div>
-                      </div>
-                    )}
+                        )}
                       </>
                     )}
                   </div>
@@ -1413,11 +1446,7 @@ export function ChannelStudioPage() {
                 onChange={(e) =>
                   setBackgroundPreset(
                     e.target.value as
-                      | "default"
-                      | "slate"
-                      | "midnight"
-                      | "warm"
-                      | "studio",
+                      "default" | "slate" | "midnight" | "warm" | "studio",
                   )
                 }
               >
@@ -1577,10 +1606,7 @@ export function ChannelStudioPage() {
               onChange={(e) =>
                 setAnnKind(
                   e.target.value as
-                    | "pinned"
-                    | "scheduled"
-                    | "repeating"
-                    | "ticker",
+                    "pinned" | "scheduled" | "repeating" | "ticker",
                 )
               }
               style={{ width: "auto" }}

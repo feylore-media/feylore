@@ -1,15 +1,18 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { MentionCandidate, MentionContextType } from "@shared/mentions";
+import {
+  formatMentionToken,
+  type MentionCandidate,
+  type MentionContextType,
+} from "@shared/mentions";
 import { api } from "../../app/api";
 import { TextArea } from "../primitives";
 import { UserAvatar } from "../users";
 import styles from "./mentions.module.css";
 
-export interface MentionTextAreaProps
-  extends Omit<
-    React.TextareaHTMLAttributes<HTMLTextAreaElement>,
-    "value" | "onChange"
-  > {
+export interface MentionTextAreaProps extends Omit<
+  React.TextareaHTMLAttributes<HTMLTextAreaElement>,
+  "value" | "onChange"
+> {
   value: string;
   onChange: (nextValue: string) => void;
   contextType: MentionContextType;
@@ -22,12 +25,9 @@ interface ActiveTrigger {
   query: string;
 }
 
-function detectTrigger(
-  text: string,
-  caret: number,
-): ActiveTrigger | null {
+function detectTrigger(text: string, caret: number): ActiveTrigger | null {
   const before = text.slice(0, caret);
-  const match = before.match(/(?:^|[\s([{"'])@([a-z0-9._-]{0,32})$/i);
+  const match = before.match(/(?:^|[\s([{"'])@([^\s@{}]{0,48})$/i);
   if (!match) return null;
   const query = match[1] ?? "";
   const atIndex = before.lastIndexOf("@");
@@ -81,7 +81,7 @@ export function MentionTextArea({
 
   function applyCandidate(candidate: MentionCandidate) {
     if (!trigger) return;
-    const insertion = `@${candidate.username} `;
+    const insertion = `${formatMentionToken(candidate.userId)} `;
     const nextValue =
       value.slice(0, trigger.start) + insertion + value.slice(trigger.end);
     onChange(nextValue);
@@ -144,11 +144,7 @@ export function MentionTextArea({
         {...rest}
       />
       {trigger && candidates.length > 0 && (
-        <div
-          id={listboxId}
-          role="listbox"
-          className={styles.candidateList}
-        >
+        <div id={listboxId} role="listbox" className={styles.candidateList}>
           {candidates.map((candidate, index) => (
             <button
               key={candidate.userId}
@@ -166,15 +162,16 @@ export function MentionTextArea({
               }}
             >
               <UserAvatar
-                username={candidate.username}
                 displayName={candidate.displayName}
+                avatarUrl={candidate.avatarUrl}
               />
               <span className={styles.candidateMeta}>
                 <span className={styles.candidateDisplay}>
                   {candidate.displayName}
                 </span>
                 <span className={styles.candidateHandle}>
-                  @{candidate.username}
+                  #{candidate.discriminator}
+                  {candidate.pronouns ? ` · ${candidate.pronouns}` : ""}
                 </span>
               </span>
             </button>

@@ -70,9 +70,7 @@ export function useNotificationsList(): NotificationsListState {
   const markRead = useCallback((id: string) => {
     const now = new Date().toISOString();
     setItems((prev) =>
-      prev.map((n) =>
-        n.id === id ? { ...n, readAt: now, seenAt: now } : n,
-      ),
+      prev.map((n) => (n.id === id ? { ...n, readAt: now, seenAt: now } : n)),
     );
     void markNotificationRead(id).catch(() => {
       // Optimistic; a reload on next visit reconciles the real state.

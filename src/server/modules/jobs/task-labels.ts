@@ -74,7 +74,10 @@ export async function resolveTaskLabels(
 
   if (storageLocationIds.size > 0) {
     const rows = await db
-      .select({ id: schema.storageLocations.id, name: schema.storageLocations.name })
+      .select({
+        id: schema.storageLocations.id,
+        name: schema.storageLocations.name,
+      })
       .from(schema.storageLocations)
       .where(inArray(schema.storageLocations.id, [...storageLocationIds]));
     for (const row of rows) {
@@ -149,7 +152,10 @@ export async function resolveTaskLabels(
           task.type === JOB_TYPES.DOWNLOAD_PREPARE &&
           task.taskKey === row.downloadId
         ) {
-          labels.set(keyFor(task.type, task.taskKey), basename(row.relativePath));
+          labels.set(
+            keyFor(task.type, task.taskKey),
+            basename(row.relativePath),
+          );
         }
       }
     }
@@ -170,7 +176,10 @@ export async function resolveTaskLabels(
             task.type === JOB_TYPES.MEDIA_PROCESS) &&
           task.taskKey === row.id
         ) {
-          labels.set(keyFor(task.type, task.taskKey), basename(row.relativePath));
+          labels.set(
+            keyFor(task.type, task.taskKey),
+            basename(row.relativePath),
+          );
         }
       }
     }
@@ -187,7 +196,10 @@ export async function resolveTaskLabels(
       .from(schema.representations)
       .leftJoin(
         schema.representationFiles,
-        eq(schema.representations.id, schema.representationFiles.representationId),
+        eq(
+          schema.representations.id,
+          schema.representationFiles.representationId,
+        ),
       )
       .leftJoin(
         schema.files,

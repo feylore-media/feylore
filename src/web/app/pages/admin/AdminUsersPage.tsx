@@ -22,7 +22,6 @@ interface RoleOption {
 
 const emptyCreateForm = {
   email: "",
-  username: "",
   displayName: "",
   password: "",
   roleNames: [ROLE_NAMES.MEMBER] as string[],
@@ -138,7 +137,6 @@ export function AdminUsersPage() {
         method: "POST",
         body: JSON.stringify({
           email: createForm.email,
-          username: createForm.username,
           displayName: createForm.displayName,
           password: createForm.password || undefined,
           roleNames: createForm.roleNames,
@@ -257,17 +255,6 @@ export function AdminUsersPage() {
               value={createForm.email}
               onChange={(e) =>
                 setCreateForm((f) => ({ ...f, email: e.target.value }))
-              }
-            />
-          </div>
-          <div className={pageStyles.settingsField}>
-            <label htmlFor="create-username">{t("fieldUsername")}</label>
-            <input
-              id="create-username"
-              required
-              value={createForm.username}
-              onChange={(e) =>
-                setCreateForm((f) => ({ ...f, username: e.target.value }))
               }
             />
           </div>
@@ -408,7 +395,10 @@ export function AdminUsersPage() {
                       </td>
                       <td>
                         <span className={adminStyles.userCellPrimary}>
-                          @{u.username}
+                          {u.displayName}
+                        </span>{" "}
+                        <span className={adminStyles.cellMuted}>
+                          #{u.discriminator}
                         </span>
                       </td>
                       <td>

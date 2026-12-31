@@ -14,8 +14,9 @@ import {
 export interface AdminUserSummary {
   id: string;
   email: string;
-  username: string;
   displayName: string;
+  discriminator: string;
+  profileHandle: string;
   disabledAt: string | null;
   roleNames: string[];
   lastLoginAt: string | null;
@@ -71,7 +72,6 @@ export function UserDetailPanel({
   const [detail, setDetail] = useState<UserDetail | null>(null);
   const [editForm, setEditForm] = useState({
     email: user.email,
-    username: user.username,
     displayName: user.displayName,
     password: "",
   });
@@ -82,7 +82,6 @@ export function UserDetailPanel({
   const [pending, setPending] = useState(false);
   const original = {
     email: user.email,
-    username: user.username,
     displayName: user.displayName,
     password: "",
   };
@@ -100,7 +99,6 @@ export function UserDetailPanel({
     setDetail(null);
     setEditForm({
       email: user.email,
-      username: user.username,
       displayName: user.displayName,
       password: "",
     });
@@ -137,7 +135,6 @@ export function UserDetailPanel({
         method: "PATCH",
         body: JSON.stringify({
           email: editForm.email,
-          username: editForm.username,
           displayName: editForm.displayName,
           password: editForm.password || undefined,
           token: detail?.token,
@@ -183,7 +180,11 @@ export function UserDetailPanel({
     const disabled = !user.disabledAt;
     if (
       disabled &&
-      !window.confirm(t("waveD.disableConfirm", { username: user.username }))
+      !window.confirm(
+        t("waveD.disableConfirm", {
+          username: `${user.displayName}#${user.discriminator}`,
+        }),
+      )
     ) {
       return;
     }
@@ -209,7 +210,7 @@ export function UserDetailPanel({
       !canWrite ||
       pending ||
       !detail ||
-      deleteConfirm !== user.username ||
+      deleteConfirm !== user.email ||
       !impact ||
       impact.deletionBlocked
     )
@@ -266,20 +267,6 @@ export function UserDetailPanel({
                 value={editForm.email}
                 onChange={(e) =>
                   setEditForm((f) => ({ ...f, email: e.target.value }))
-                }
-              />
-            </div>
-            <div className={pageStyles.settingsField}>
-              <label htmlFor={`edit-username-${user.id}`}>
-                {t("fieldUsername")}
-              </label>
-              <input
-                id={`edit-username-${user.id}`}
-                required
-                disabled={!canWrite}
-                value={editForm.username}
-                onChange={(e) =>
-                  setEditForm((f) => ({ ...f, username: e.target.value }))
                 }
               />
             </div>
@@ -426,13 +413,13 @@ export function UserDetailPanel({
                 id={`delete-confirm-${user.id}`}
                 value={deleteConfirm}
                 onChange={(e) => setDeleteConfirm(e.target.value)}
-                placeholder={user.username}
+                placeholder={user.email}
               />
             </div>
             <Button
               type="button"
               disabled={
-                deleteConfirm !== user.username ||
+                deleteConfirm !== user.email ||
                 !impact ||
                 impact.deletionBlocked
               }

@@ -50,7 +50,9 @@ describe("Books metadata editor API", () => {
         .values({
           id: userId,
           email: "books-editor@test.local",
-          username: "bookseditor",
+          displayNameNormalized: "test user",
+          discriminator: "4002",
+          profileHandle: "bookseditor",
           displayName: "Books Editor User",
           passwordHash: await hash("password123"),
         });

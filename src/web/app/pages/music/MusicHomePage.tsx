@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
-import type { AlbumListItem, PlaylistPublic, TrackListItem } from "@shared/music";
+import type {
+  AlbumListItem,
+  PlaylistPublic,
+  TrackListItem,
+} from "@shared/music";
 import type { PlaybackManifest } from "@shared/playback";
 import { useAuth } from "../../auth-context";
 import { api } from "../../api";
@@ -57,12 +61,16 @@ export function MusicHomePage() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      fetchAlbums({ view: "recent", groupByReleaseGroup: true, limit: 12 }).catch(
-        () => [],
-      ),
-      fetchAlbums({ favorite: true, groupByReleaseGroup: true, limit: 12 }).catch(
-        () => [],
-      ),
+      fetchAlbums({
+        view: "recent",
+        groupByReleaseGroup: true,
+        limit: 12,
+      }).catch(() => []),
+      fetchAlbums({
+        favorite: true,
+        groupByReleaseGroup: true,
+        limit: 12,
+      }).catch(() => []),
       api<{ data: TrackListItem[] }>("/music/tracks?favorite=true&limit=6")
         .then((r) => r.data ?? [])
         .catch(() => []),
@@ -199,7 +207,9 @@ export function MusicHomePage() {
                 onClick={() => void startRadio("discovery", "Discovery Mix")}
               >
                 <Icon icon={UiPlayIcon} size="sm" />
-                <span>{radioBusy === "discovery" ? "Loading…" : "Play Mix"}</span>
+                <span>
+                  {radioBusy === "discovery" ? "Loading…" : "Play Mix"}
+                </span>
               </Button>
             </div>
           </div>
@@ -268,13 +278,19 @@ export function MusicHomePage() {
                     {ev.trackTitle ?? ev.albumTitle ?? "Listening session"}
                   </span>
                   <span className={mx.itemCardSub}>
-                    {ev.albumTitle && ev.trackTitle ? `${ev.albumTitle} · ` : ""}
+                    {ev.albumTitle && ev.trackTitle
+                      ? `${ev.albumTitle} · `
+                      : ""}
                     {ev.source !== "web" ? `${ev.source} · ` : ""}
                     {new Date(ev.playedAt).toLocaleDateString()}
                   </span>
                 </div>
                 {ev.albumSlug && (
-                  <ButtonLink to={albumPath(ev.albumSlug)} size="sm" variant="subtle">
+                  <ButtonLink
+                    to={albumPath(ev.albumSlug)}
+                    size="sm"
+                    variant="subtle"
+                  >
                     Album
                   </ButtonLink>
                 )}
@@ -330,10 +346,15 @@ export function MusicHomePage() {
                       type="button"
                       iconOnly
                       size="sm"
-                      aria-label={isPlaying ? `Pause ${tr.title}` : `Play ${tr.title}`}
+                      aria-label={
+                        isPlaying ? `Pause ${tr.title}` : `Play ${tr.title}`
+                      }
                       onClick={() => void playTrack(tr)}
                     >
-                      <Icon icon={isPlaying ? UiPauseIcon : UiPlayIcon} size="sm" />
+                      <Icon
+                        icon={isPlaying ? UiPauseIcon : UiPlayIcon}
+                        size="sm"
+                      />
                     </Button>
                   )}
                 </li>

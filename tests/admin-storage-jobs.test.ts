@@ -74,7 +74,9 @@ describe("Admin storage and jobs APIs", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: userEmail,
-      username,
+      displayNameNormalized: "test user",
+      discriminator: "7000",
+      profileHandle: username,
       displayName: "Storage Admin",
       passwordHash: await hash("password123"),
     });

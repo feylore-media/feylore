@@ -42,13 +42,18 @@ export function StatsRedirect() {
   const { user, loading } = useAuth();
   if (loading) return <LoadingState />;
   if (!user) return <Navigate to="/login" replace />;
-  return <Navigate to={`/users/${user.username}/stats`} replace />;
+  return (
+    <Navigate
+      to={`/u/${encodeURIComponent(user.profileHandle || user.id)}/stats`}
+      replace
+    />
+  );
 }
 
 export function StatsPage() {
   const { t } = useTranslation("stats");
-  const { username, domain } = useParams<{
-    username: string;
+  const { handle, domain } = useParams<{
+    handle: string;
     domain?: string;
   }>();
   const [searchParams] = useSearchParams();
@@ -65,7 +70,7 @@ export function StatsPage() {
   const toParam = searchParams.get("to");
 
   const load = useCallback(async () => {
-    if (!username || !domainValid) return;
+    if (!handle || !domainValid) return;
     setLoading(true);
     setError(null);
     try {
@@ -74,7 +79,7 @@ export function StatsPage() {
       if (toParam) query.set("to", toParam);
       const qs = query.toString();
       const res = await api<{ data: StatsResponse }>(
-        `/profiles/${username}/stats${mediaType ? `/${mediaType}` : ""}${qs ? `?${qs}` : ""}`,
+        `/u/${encodeURIComponent(handle)}/stats${mediaType ? `/${mediaType}` : ""}${qs ? `?${qs}` : ""}`,
       );
       setData(res.data);
     } catch (e) {
@@ -83,7 +88,7 @@ export function StatsPage() {
     } finally {
       setLoading(false);
     }
-  }, [username, domainValid, mediaType, fromParam, toParam, t]);
+  }, [handle, domainValid, mediaType, fromParam, toParam, t]);
 
   useEffect(() => {
     void load();
@@ -97,13 +102,13 @@ export function StatsPage() {
       if (to) next.set("to", to);
       const qs = next.toString();
       navigate(
-        `/users/${username}/stats${mediaType ? `/${mediaType}` : ""}${qs ? `?${qs}` : ""}`,
+        `/u/${encodeURIComponent(handle ?? "")}/stats${mediaType ? `/${mediaType}` : ""}${qs ? `?${qs}` : ""}`,
       );
     },
-    [navigate, username, mediaType],
+    [navigate, handle, mediaType],
   );
 
-  if (!username) return null;
+  if (!handle) return null;
 
   if (!domainValid) {
     return (
@@ -174,7 +179,7 @@ export function StatsPage() {
 
       <nav aria-label={t("tabsLabel")} className={styles.tabs}>
         <Link
-          to={`/users/${username}/stats${tabQuery}`}
+          to={`/u/${encodeURIComponent(handle)}/stats${tabQuery}`}
           aria-current={!mediaType ? "page" : undefined}
         >
           {t("tabOverview")}
@@ -182,7 +187,7 @@ export function StatsPage() {
         {STATS_MEDIA_TYPES.map((mt) => (
           <Link
             key={mt}
-            to={`/users/${username}/stats/${mt}${tabQuery}`}
+            to={`/u/${encodeURIComponent(handle)}/stats/${mt}${tabQuery}`}
             aria-current={mediaType === mt ? "page" : undefined}
           >
             {STATS_DOMAIN_META[mt].plural}
@@ -212,9 +217,14 @@ export function StatsPage() {
                     })}
                   </p>
                   {mediaType === "comics" ? (
-                    <p className={styles.headlineMeta}>{t("uniquePublications", {
-                      count: data.headline.domainCounts.find((domain) => domain.mediaType === "comics")?.uniqueCount ?? 0,
-                    })}</p>
+                    <p className={styles.headlineMeta}>
+                      {t("uniquePublications", {
+                        count:
+                          data.headline.domainCounts.find(
+                            (domain) => domain.mediaType === "comics",
+                          )?.uniqueCount ?? 0,
+                      })}
+                    </p>
                   ) : null}
                 </>
               ) : (

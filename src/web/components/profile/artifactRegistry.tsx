@@ -9,8 +9,10 @@ import { ProfileCover, ProfilePortrait } from "./ProfileArtwork";
 import styles from "./profile.module.css";
 
 export interface ArtifactOwner {
-  username: string;
+  id: string;
   displayName: string;
+  discriminator?: string | null;
+  profileHandle?: string | null;
 }
 
 export interface ArtifactRendererProps {
@@ -404,10 +406,12 @@ function ActivityRenderer({ data, owner }: ArtifactRendererProps) {
           <li key={id} className={styles.activityStatement}>
             <UserIdentity
               user={{
-                username: owner.username,
+                id: owner.id,
                 displayName: owner.displayName,
+                discriminator: owner.discriminator ?? null,
+                profileHandle: owner.profileHandle ?? null,
               }}
-              variant="handle"
+              variant="compact"
             />{" "}
             <span>{activityVerb(type)}</span>{" "}
             {subjectTitle ? (

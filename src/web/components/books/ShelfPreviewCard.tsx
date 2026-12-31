@@ -28,13 +28,12 @@ export function ShelfPreviewCard({
         {slots.map((id, i) => (
           <div key={i} className={styles.shelfPreviewCoverSlot}>
             {id ? (
-              <BookCover
-                coverFileId={id}
-                title={shelf.name}
-                size="small"
-              />
+              <BookCover coverFileId={id} title={shelf.name} size="small" />
             ) : (
-              <div className={styles.coverPlaceholder} style={{ height: "100%" }}>
+              <div
+                className={styles.coverPlaceholder}
+                style={{ height: "100%" }}
+              >
                 {" "}
               </div>
             )}

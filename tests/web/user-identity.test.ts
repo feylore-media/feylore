@@ -4,18 +4,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { NotFoundError } from "../../src/shared/errors.js";
 import {
-  normalizeUsername,
-  usernameSchema,
-  validateUsername,
-} from "../../src/shared/username.js";
-import {
   PROFILE_CARD_BIO_MAX,
-  formatUserHandle,
+  formatDisplayTag,
+  formatRemoteIdentity,
   identityDisplayName,
   isNavigableUserIdentity,
-  legacyUserProfilePath,
-  parseUsernameInput,
-  stripHandlePrefix,
   truncateProfileCardBio,
   userProfilePath,
 } from "../../src/shared/user-identity.js";
@@ -23,57 +16,41 @@ import { buildProfileCardView } from "../../src/server/modules/profiles/view.js"
 import { UserIdentity } from "../../src/web/components/users/UserIdentity.js";
 
 describe("global user identity presentation rules", () => {
-  it("renders handles with @ and never doubles the prefix", () => {
-    expect(formatUserHandle("sally")).toBe("@sally");
-    expect(formatUserHandle("@sally")).toBe("@sally");
-    expect(formatUserHandle("@@sally")).toBe("@sally");
-    expect(formatUserHandle("@Sally")).toBe("@sally");
-    expect(formatUserHandle("  sally  ")).toBe("@sally");
+  it("formats display tags with 4-digit discriminator", () => {
+    expect(formatDisplayTag("Sally", "4821")).toBe("Sally#4821");
+    expect(formatDisplayTag("  Sally  ", "0007")).toBe("Sally#0007");
+    expect(formatDisplayTag("Sally", null)).toBe("Sally");
   });
 
-  it("parses @-prefixed input into stored identity syntax", () => {
-    expect(parseUsernameInput("@Sally")).toBe("sally");
-    expect(parseUsernameInput("sally")).toBe("sally");
-    expect(parseUsernameInput("@sally")).not.toContain("@");
+  it("formats federated remote identities as Display Name @ domain", () => {
+    expect(formatRemoteIdentity("Sally", "BOOKS.EXAMPLE")).toBe(
+      "Sally @ books.example",
+    );
   });
 
-  it("links known identities to the canonical /users/:username path", () => {
-    expect(userProfilePath("sally")).toBe("/users/sally");
-    expect(userProfilePath("@Sally")).toBe("/users/sally");
-    expect(userProfilePath("sally")).not.toContain("/u/");
-  });
-
-  it("keeps /u/:username as a compatibility-only alias", () => {
-    expect(legacyUserProfilePath("sally")).toBe("/u/sally");
-    expect(legacyUserProfilePath("sally")).not.toBe(userProfilePath("sally"));
-  });
-
-  it("never persists @ as part of the username", () => {
-    expect(normalizeUsername("@Sally")).toBe("sally");
-    expect(stripHandlePrefix("@sally")).toBe("sally");
-    expect(usernameSchema.parse("@Allie")).toBe("allie");
-    // Normalized form is valid; the raw @ form is presentation only.
-    expect(validateUsername("sally")).toBeNull();
-    expect(usernameSchema.parse("sally")).not.toContain("@");
+  it("links known identities to the canonical /u/:handle path", () => {
+    expect(userProfilePath("sally")).toBe("/u/sally");
+    expect(userProfilePath("sally-4821")).toBe("/u/sally-4821");
   });
 
   it("treats missing/empty identities as non-navigable", () => {
     expect(isNavigableUserIdentity(null)).toBe(false);
     expect(isNavigableUserIdentity(undefined)).toBe(false);
-    expect(isNavigableUserIdentity({ username: "" })).toBe(false);
-    expect(isNavigableUserIdentity({ username: "  " })).toBe(false);
-    expect(isNavigableUserIdentity({ username: "@" })).toBe(false);
-    expect(isNavigableUserIdentity({ username: "sally" })).toBe(true);
+    expect(isNavigableUserIdentity({ id: "", displayName: "Sally" })).toBe(
+      false,
+    );
+    expect(isNavigableUserIdentity({ id: "u1", displayName: "  " })).toBe(
+      false,
+    );
+    expect(isNavigableUserIdentity({ id: "u1", displayName: "Sally" })).toBe(
+      true,
+    );
   });
 
-  it("lets display names accompany but never substitute the handle", () => {
-    expect(
-      identityDisplayName({ username: "sally", displayName: "Sally" }),
-    ).toBe("Sally");
-    expect(identityDisplayName({ username: "sally", displayName: "  " })).toBe(
-      "@sally",
+  it("normalizes display names", () => {
+    expect(identityDisplayName({ id: "u1", displayName: "  Sally  " })).toBe(
+      "Sally",
     );
-    expect(identityDisplayName({ username: "sally" })).toBe("@sally");
   });
 
   it("truncates hover-card bios to identity-sized previews", () => {
@@ -98,18 +75,21 @@ function cardDeps(args: {
     args.user === undefined
       ? {
           id: "user-1",
-          username: "sally",
           displayName: "Sally",
+          discriminator: "4821",
+          profileHandle: "sally",
           avatarFileId: "avatar-1",
           bio: "Short bio",
         }
       : args.user;
   return {
     profiles: {
-      findByUsername: async () => user,
+      findById: async () => user,
       canViewProfileAsync: async () => args.canView !== false,
-      avatarUrl: (fileId: string | null | undefined) =>
-        fileId ? `/api/v1/files/${fileId}/content` : undefined,
+      avatarUrl: (fileId: string | null | undefined, userId?: string) =>
+        fileId
+          ? `/api/v1/users/${userId ?? "user-1"}/avatar?v=${fileId}`
+          : undefined,
     },
     platform: {
       getProfileRow: async () => ({ pronouns: args.pronouns ?? null }),
@@ -126,18 +106,22 @@ function cardDeps(args: {
 describe("profile card endpoint contract", () => {
   it("returns identity-only card data for viewers who can access the profile", async () => {
     const deps = cardDeps({});
-    const card = await buildProfileCardView(deps as never, "sally", "viewer-1");
+    const card = await buildProfileCardView(
+      deps as never,
+      "user-1",
+      "viewer-1",
+    );
     expect(card).toMatchObject({
       userId: "user-1",
-      username: "sally",
       displayName: "Sally",
-      avatarUrl: "/api/v1/files/avatar-1/content",
+      discriminator: "4821",
+      profileHandle: "sally",
+      avatarUrl: "/api/v1/users/user-1/avatar?v=avatar-1",
       pronouns: null,
       bio: "Short bio",
       followerCount: 3,
       viewerIsFollowing: false,
     });
-    // Identity only: no activity, ratings, reviews, or full-profile payload.
     expect(card).not.toHaveProperty("artifacts");
     expect(card).not.toHaveProperty("activity");
     expect(card).not.toHaveProperty("counts");
@@ -147,20 +131,29 @@ describe("profile card endpoint contract", () => {
     const deps = cardDeps({
       user: {
         id: "user-1",
-        username: "sally",
         displayName: "Sally",
+        discriminator: "4821",
+        profileHandle: "sally",
         avatarFileId: null,
         bio: "y".repeat(PROFILE_CARD_BIO_MAX + 100),
       },
     });
-    const card = await buildProfileCardView(deps as never, "sally", "viewer-1");
+    const card = await buildProfileCardView(
+      deps as never,
+      "user-1",
+      "viewer-1",
+    );
     expect(card.bio).not.toBeNull();
     expect(card.bio!.length).toBeLessThanOrEqual(PROFILE_CARD_BIO_MAX);
   });
 
   it("reflects pronouns and follow state", async () => {
     const deps = cardDeps({ pronouns: "she/her", isFollowing: true });
-    const card = await buildProfileCardView(deps as never, "sally", "viewer-1");
+    const card = await buildProfileCardView(
+      deps as never,
+      "user-1",
+      "viewer-1",
+    );
     expect(card.pronouns).toBe("she/her");
     expect(card.viewerIsFollowing).toBe(true);
   });
@@ -168,14 +161,14 @@ describe("profile card endpoint contract", () => {
   it("withholds card metadata from viewers who cannot access the profile", async () => {
     const deps = cardDeps({ canView: false });
     await expect(
-      buildProfileCardView(deps as never, "sally", "viewer-1"),
+      buildProfileCardView(deps as never, "user-1", "viewer-1"),
     ).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it("returns not-found for missing users without leaking existence details", async () => {
     const deps = cardDeps({ user: null });
     await expect(
-      buildProfileCardView(deps as never, "ghost", "viewer-1"),
+      buildProfileCardView(deps as never, "missing-id", "viewer-1"),
     ).rejects.toBeInstanceOf(NotFoundError);
   });
 });
@@ -183,7 +176,8 @@ describe("profile card endpoint contract", () => {
 describe("UserIdentity canonical rendering", () => {
   function render(
     user: unknown,
-    variant: "handle" | "compact" | "full" = "compact",
+    variant: "compact" | "standard" | "rich" = "compact",
+    extra?: { showDiscriminator?: boolean },
   ) {
     return renderToStaticMarkup(
       createElement(
@@ -193,39 +187,55 @@ describe("UserIdentity canonical rendering", () => {
           user: user as never,
           variant,
           withHoverCard: false,
+          showDiscriminator: extra?.showDiscriminator,
         }),
       ),
     );
   }
 
-  it("links every variant to the canonical profile path", () => {
-    for (const variant of ["handle", "compact", "full"] as const) {
-      const html = render({ username: "sally", displayName: "Sally" }, variant);
-      expect(html).toContain('href="/users/sally"');
-      expect(html).not.toContain("/u/sally");
-      expect(html).toContain("@sally");
+  it("links every variant to the canonical /u/:handle path", () => {
+    for (const variant of ["compact", "standard", "rich"] as const) {
+      const html = render(
+        {
+          id: "u1",
+          displayName: "Sally",
+          discriminator: "4821",
+          profileHandle: "sally",
+        },
+        variant,
+      );
+      expect(html).toContain('href="/u/sally"');
+      expect(html).not.toContain("/users/");
+      expect(html).toContain("Sally");
     }
   });
 
-  it("renders handle-only variant without the display name", () => {
-    const html = render({ username: "sally", displayName: "Sally" }, "handle");
-    expect(html).toContain("@sally");
-    expect(html).not.toContain(">Sally<");
+  it("renders remote federated identities without local profile links", () => {
+    const html = render({
+      id: "remote-1",
+      displayName: "Sally",
+      remoteInstance: "books.example",
+    });
+    expect(html).not.toContain("href=");
+    expect(html).toContain("Sally");
+    expect(html).toContain("@ books.example");
   });
 
   it("renders deleted/missing users as non-navigable text", () => {
-    for (const user of [null, undefined, { username: "" }]) {
+    for (const user of [null, undefined, { id: "", displayName: "" }]) {
       const html = render(user);
       expect(html).not.toContain("href=");
-      expect(html).not.toContain("@sally");
+      expect(html).toContain("Deleted user");
     }
   });
 
-  it("applies display-name cosmetics even when the name mirrors the handle", () => {
+  it("applies display-name cosmetics cleanly", () => {
     const html = render(
       {
-        username: "sally",
-        displayName: "sally",
+        id: "u1",
+        displayName: "Sally",
+        discriminator: "4821",
+        profileHandle: "sally",
         cosmetics: {
           usernameStyle: "gradient",
           usernameColor: "rose",
@@ -238,21 +248,5 @@ describe("UserIdentity canonical rendering", () => {
     expect(html).toContain(
       "--profile-name-accent:var(--color-icon-identity-secondary)",
     );
-  });
-
-  it("applies cosmetics when the display name is only a casing variant of the handle", () => {
-    const html = render(
-      {
-        username: "sally",
-        displayName: "Sally",
-        cosmetics: {
-          usernameStyle: "bold",
-          usernameColor: "#3366ff",
-          usernameAccentColor: null,
-        },
-      },
-      "compact",
-    );
-    expect(html).toContain("--profile-name-color:#3366ff");
   });
 });

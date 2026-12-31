@@ -84,17 +84,14 @@ export function registerUserRatingRoutes(
     return { data };
   });
 
-  app.delete(
-    "/api/v1/rating-templates/:templateId",
-    async (request, reply) => {
-      const user = requireAuth(request);
-      const { templateId } = z
-        .object({ templateId: z.string().uuid() })
-        .parse(request.params);
-      await ctx.userRatings.deleteUserTemplate(user.id, templateId);
-      return reply.status(204).send();
-    },
-  );
+  app.delete("/api/v1/rating-templates/:templateId", async (request, reply) => {
+    const user = requireAuth(request);
+    const { templateId } = z
+      .object({ templateId: z.string().uuid() })
+      .parse(request.params);
+    await ctx.userRatings.deleteUserTemplate(user.id, templateId);
+    return reply.status(204).send();
+  });
 
   // --- Unified Simple + Advanced Subject Ratings & Cross-User Aggregates ---
 

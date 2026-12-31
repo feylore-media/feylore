@@ -69,7 +69,9 @@ describe("Audiobooks import", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "ab-import@test.local",
-      username: "abimport",
+      displayNameNormalized: "test user",
+      discriminator: "2010",
+      profileHandle: "abimport",
       displayName: "AB Import User",
       passwordHash: await hash("password123"),
     });
@@ -143,7 +145,9 @@ describe("Audiobooks import", () => {
       payload: { fileIds: [mp3FileId], targetLibraryId: intake.libraryId },
     });
     expect(res.statusCode).toBe(200);
-    expect(res.json().data.items?.length ?? res.json().data.registered).toBeGreaterThan(0);
+    expect(
+      res.json().data.items?.length ?? res.json().data.registered,
+    ).toBeGreaterThan(0);
   });
 
   it("rejects empty fileIds", async () => {

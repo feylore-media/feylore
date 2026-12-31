@@ -148,12 +148,17 @@ export function usePersonMetadataEditor(slug: string | undefined) {
       });
     }
 
-    for (const [fieldId, { value, sourceKey }] of Object.entries(pendingFields)) {
+    for (const [fieldId, { value, sourceKey }] of Object.entries(
+      pendingFields,
+    )) {
       await api(`/people/${slug}/metadata`, {
         method: "PATCH",
         body: JSON.stringify({
           field: fieldId,
-          value: parsePersonFieldValueForSave(fieldId as CanonicalFieldId, value),
+          value: parsePersonFieldValueForSave(
+            fieldId as CanonicalFieldId,
+            value,
+          ),
           sourceKey,
         }),
       });
@@ -165,7 +170,8 @@ export function usePersonMetadataEditor(slug: string | undefined) {
   }, [slug, editedFields, pendingFields, load]);
 
   const hasUnsavedChanges =
-    Object.keys(editedFields).length > 0 || Object.keys(pendingFields).length > 0;
+    Object.keys(editedFields).length > 0 ||
+    Object.keys(pendingFields).length > 0;
 
   return {
     data,

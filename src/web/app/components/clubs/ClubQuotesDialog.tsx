@@ -78,8 +78,10 @@ export function ClubQuotesDialog({
                     <p className={styles.clubQuoteMeta}>
                       <UserIdentity
                         user={{
-                          username: quote.authorUsername,
+                          id: quote.authorUserId,
                           displayName: quote.authorDisplayName,
+                          discriminator: quote.authorDiscriminator ?? null,
+                          profileHandle: quote.authorProfileHandle ?? null,
                           cosmetics: quote.authorCosmetics ?? null,
                         }}
                         variant="compact"
@@ -125,9 +127,9 @@ function ClubQuoteComposeDialog({
   onShared: () => void;
 }) {
   const { t } = useTranslation("clubs");
-  const [annotations, setAnnotations] = useState<ClubQuoteShareableAnnotation[]>(
-    [],
-  );
+  const [annotations, setAnnotations] = useState<
+    ClubQuoteShareableAnnotation[]
+  >([]);
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -194,11 +196,15 @@ function ClubQuoteComposeDialog({
             </Button>
           </form>
 
-          <h3 className={styles.clubDialogSectionTitle}>{t("quoteFromMyJournal")}</h3>
+          <h3 className={styles.clubDialogSectionTitle}>
+            {t("quoteFromMyJournal")}
+          </h3>
           {loading ? (
             <LoadingState />
           ) : annotations.length === 0 ? (
-            <p className={pageStyles.lead}>{t("quoteNoShareableAnnotations")}</p>
+            <p className={pageStyles.lead}>
+              {t("quoteNoShareableAnnotations")}
+            </p>
           ) : (
             <ul className={styles.clubQuoteList}>
               {annotations.map((annotation) => (

@@ -248,7 +248,13 @@ export function PodcastHistoryPage() {
                         ? `Pause ${entry.episodeTitle}`
                         : `Play ${entry.episodeTitle}`
                     }
-                    title={isPlaying ? "Pause" : entry.completed ? "Replay" : "Resume"}
+                    title={
+                      isPlaying
+                        ? "Pause"
+                        : entry.completed
+                          ? "Replay"
+                          : "Resume"
+                    }
                     onClick={() => void playEntry(entry, false)}
                   >
                     <Icon

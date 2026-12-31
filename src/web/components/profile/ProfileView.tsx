@@ -7,7 +7,6 @@ import {
   type ProfileCosmetics,
   type ViewerProfileView,
 } from "@shared/profile-platform";
-import { formatUserHandle } from "@shared/user-identity";
 import { UserAvatar, UserIdentity } from "../users";
 import { ARTIFACT_REGISTRY } from "./artifactRegistry";
 import { AchievementIcon } from "../achievements/AchievementIcon";
@@ -26,12 +25,14 @@ function safeAccent(value: string | null): string | null {
 }
 
 type FollowPerson = {
-  username: string;
+  userId: string;
   displayName: string;
+  discriminator?: string | null;
+  profileHandle?: string | null;
   avatarUrl?: string;
 };
 
-export function ProfileView({ username }: { username: string }) {
+export function ProfileView({ handle }: { handle: string }) {
   const { t } = useTranslation("profile");
   const [profile, setProfile] = useState<ViewerProfileView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +52,7 @@ export function ProfileView({ username }: { username: string }) {
     setError(null);
     setProfile(null);
     void api<{ data: ViewerProfileView }>(
-      `/profiles/${encodeURIComponent(username)}/full`,
+      `/u/${encodeURIComponent(handle)}/full`,
     )
       .then((res) => {
         if (live) setProfile(res.data);
@@ -71,7 +72,7 @@ export function ProfileView({ username }: { username: string }) {
     return () => {
       live = false;
     };
-  }, [username, t]);
+  }, [handle, t]);
 
   const normalizedArtifacts = profile
     ? profile.artifacts
@@ -87,8 +88,10 @@ export function ProfileView({ username }: { username: string }) {
             data: artifact.data,
             config: artifact.config,
             owner: {
-              username: profile.username,
+              id: profile.id,
               displayName: profile.displayName,
+              discriminator: profile.discriminator,
+              profileHandle: profile.profileHandle,
             },
           });
           if (!body) return null;
@@ -140,7 +143,7 @@ export function ProfileView({ username }: { username: string }) {
       const method = profile.isFollowing ? "DELETE" : "POST";
       const res = await api<{
         data: { isFollowing: boolean; followers: number; following: number };
-      }>(`/profiles/${encodeURIComponent(profile.username)}/follow`, {
+      }>(`/users/${encodeURIComponent(profile.id)}/follow`, {
         method,
       });
       setProfile({
@@ -164,7 +167,7 @@ export function ProfileView({ username }: { username: string }) {
     setFollowList([]);
     try {
       const res = await api<{ data: FollowPerson[] }>(
-        `/profiles/${encodeURIComponent(profile.username)}/${kind}?limit=50`,
+        `/users/${encodeURIComponent(profile.id)}/${kind}?limit=50`,
       );
       setFollowList(res.data);
     } catch {
@@ -172,7 +175,7 @@ export function ProfileView({ username }: { username: string }) {
     }
   }
 
-  if (loading) return <ProfileSkeleton handle={username} />;
+  if (loading) return <ProfileSkeleton handle={handle} />;
 
   if (error || !profile) {
     // Privacy-preserving: private and missing profiles share one message.
@@ -206,8 +209,8 @@ export function ProfileView({ username }: { username: string }) {
       )}
 
       <ProfileHeader
-        username={profile.username}
         displayName={profile.displayName}
+        discriminator={profile.discriminator}
         pronouns={profile.pronouns}
         bio={profile.bio}
         avatarUrl={profile.avatarUrl}
@@ -247,7 +250,7 @@ export function ProfileView({ username }: { username: string }) {
             </div>
           )
         }
-        presence={<PresenceLine username={profile.username} />}
+        presence={<PresenceLine userId={profile.id} />}
         footer={
           <p className={styles.followCounts}>
             <button
@@ -313,7 +316,7 @@ export function ProfileView({ username }: { username: string }) {
         <RecentAchievementsSection achievements={profile.recentAchievements} />
       )}
 
-      <ChallengeProfileSection username={profile.username} />
+      <ChallengeProfileSection userId={profile.id} />
 
       {(showStatsTab || showGuestbookTab || showGoalsTab) && (
         <nav
@@ -361,7 +364,7 @@ export function ProfileView({ username }: { username: string }) {
 
       {activeTab === "guestbook" && (
         <GuestbookSection
-          username={profile.username}
+          userId={profile.id}
           enabled={profile.guestbookEnabled}
           isOwner={profile.isOwner}
         />
@@ -397,7 +400,7 @@ export function ProfileView({ username }: { username: string }) {
 
       {activeTab === null && showGuestbookTab && (
         <GuestbookSection
-          username={profile.username}
+          userId={profile.id}
           enabled={profile.guestbookEnabled}
           isOwner={profile.isOwner}
         />
@@ -470,7 +473,7 @@ function ProfileSkeleton({ handle }: { handle: string }) {
       <p className={styles.skeletonStatus}>
         {t("loadingProfile", {
           defaultValue: "Loading {{handle}}…",
-          handle: formatUserHandle(handle),
+          handle,
         })}
       </p>
       <div className={styles.skeletonBanner} aria-hidden />
@@ -597,11 +600,13 @@ function FollowDialog({
         ) : (
           <ul className={styles.dialogList}>
             {people.map((person) => (
-              <li key={person.username}>
+              <li key={person.userId}>
                 <UserIdentity
                   user={{
-                    username: person.username,
+                    id: person.userId,
                     displayName: person.displayName,
+                    discriminator: person.discriminator ?? null,
+                    profileHandle: person.profileHandle ?? null,
                     avatarUrl: person.avatarUrl,
                   }}
                   variant="full"
@@ -623,8 +628,10 @@ function FollowDialog({
 type GuestbookEntry = {
   id: string;
   body: string;
-  authorUsername: string;
+  authorUserId: string;
   authorDisplayName: string;
+  authorDiscriminator?: string | null;
+  authorProfileHandle?: string | null;
   authorAvatarUrl?: string;
   authorCosmetics?: ProfileCosmetics | null;
   isOwn: boolean;
@@ -632,11 +639,11 @@ type GuestbookEntry = {
 };
 
 function GuestbookSection({
-  username,
+  userId,
   enabled,
   isOwner,
 }: {
-  username: string;
+  userId: string;
   enabled: boolean;
   isOwner: boolean;
 }) {
@@ -651,7 +658,7 @@ function GuestbookSection({
     if (!enabled && !isOwner) return;
     let live = true;
     void api<{ data: GuestbookEntry[] }>(
-      `/profiles/${encodeURIComponent(username)}/guestbook?limit=20`,
+      `/users/${encodeURIComponent(userId)}/guestbook?limit=20`,
     )
       .then((res) => {
         if (!live) return;
@@ -664,7 +671,7 @@ function GuestbookSection({
     return () => {
       live = false;
     };
-  }, [username, enabled, isOwner]);
+  }, [userId, enabled, isOwner]);
 
   if (!enabled && !isOwner) return null;
 
@@ -675,13 +682,13 @@ function GuestbookSection({
     setBusy(true);
     setMessage(null);
     try {
-      await api(`/profiles/${encodeURIComponent(username)}/guestbook`, {
+      await api(`/users/${encodeURIComponent(userId)}/guestbook`, {
         method: "POST",
         body: JSON.stringify({ body: trimmed }),
       });
       setBody("");
       const res = await api<{ data: GuestbookEntry[] }>(
-        `/profiles/${encodeURIComponent(username)}/guestbook?limit=20`,
+        `/users/${encodeURIComponent(userId)}/guestbook?limit=20`,
       );
       setEntries(res.data);
       setTotal(res.data.length);
@@ -754,7 +761,6 @@ function GuestbookSection({
             <li key={entry.id} className={styles.guestbookEntry}>
               <UserAvatar
                 displayName={entry.authorDisplayName}
-                username={entry.authorUsername}
                 avatarUrl={entry.authorAvatarUrl}
                 size="sm"
               />
@@ -762,8 +768,10 @@ function GuestbookSection({
                 <p className={styles.guestbookAuthor}>
                   <UserIdentity
                     user={{
-                      username: entry.authorUsername,
+                      id: entry.authorUserId,
                       displayName: entry.authorDisplayName,
+                      discriminator: entry.authorDiscriminator ?? null,
+                      profileHandle: entry.authorProfileHandle ?? null,
                       avatarUrl: entry.authorAvatarUrl,
                       cosmetics: entry.authorCosmetics ?? null,
                     }}

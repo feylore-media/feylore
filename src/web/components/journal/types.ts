@@ -138,7 +138,9 @@ export interface JournalComposerContext {
   locatorSummary?: string | null;
 }
 
-export function formatDurationShort(totalSeconds: number | null | undefined): string {
+export function formatDurationShort(
+  totalSeconds: number | null | undefined,
+): string {
   if (totalSeconds == null || totalSeconds < 0) return "Unknown";
   const mins = Math.round(totalSeconds / 60);
   if (mins < 1) return `${Math.max(0, Math.round(totalSeconds))}s`;
@@ -159,7 +161,7 @@ export function formatPercentRange(
   start: number | null | undefined,
   end: number | null | undefined,
 ): string {
-  const fmt = (v: number) => `${Math.round((v <= 1 ? v * 100 : v))}%`;
+  const fmt = (v: number) => `${Math.round(v <= 1 ? v * 100 : v)}%`;
   if (start != null && end != null) {
     if (Math.round(start * 100) === Math.round(end * 100)) {
       return `At ${fmt(end)}`;
@@ -204,7 +206,10 @@ export function formatMediaLabel(mediaType: string): string {
   }
 }
 
-export function formatSourceLabel(sourceType: string, sourceApp?: string | null): string {
+export function formatSourceLabel(
+  sourceType: string,
+  sourceApp?: string | null,
+): string {
   const raw = sourceApp || sourceType;
   switch (raw) {
     case "feylore":

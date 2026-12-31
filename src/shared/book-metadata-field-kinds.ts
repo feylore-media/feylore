@@ -6,19 +6,10 @@ import {
 } from "./metadata-fields.js";
 
 export type BookMetadataFieldKind =
-  | "text"
-  | "textarea"
-  | "commaList"
-  | "number"
-  | "identifiers"
-  | "cover";
+  "text" | "textarea" | "commaList" | "number" | "identifiers" | "cover";
 
 export type BookCanonicalStorage =
-  | "bookColumn"
-  | "association"
-  | "series"
-  | "scalar"
-  | "artwork";
+  "bookColumn" | "association" | "series" | "scalar" | "artwork";
 
 export interface BookIdentifierEntry {
   scheme?: string;
@@ -39,35 +30,219 @@ export interface BookCanonicalFieldSpec {
 }
 
 const BOOK_FIELD_SPECS: BookCanonicalFieldSpec[] = [
-  { id: "title", kind: "text", storage: "bookColumn", sourceMergeable: true, mergePayloadKeys: "title", primary: true },
-  { id: "subtitle", kind: "text", storage: "bookColumn", sourceMergeable: true, mergePayloadKeys: "subtitle", primary: true },
-  { id: "authors", kind: "commaList", storage: "association", sourceMergeable: true, mergePayloadKeys: "authors", primary: true },
-  { id: "contributors", kind: "commaList", storage: "association", sourceMergeable: true, mergePayloadKeys: "contributors", primary: false },
-  { id: "series", kind: "text", storage: "series", sourceMergeable: true, mergePayloadKeys: "series", primary: true },
-  { id: "seriesPosition", kind: "number", storage: "series", sourceMergeable: true, mergePayloadKeys: "seriesPosition", primary: false },
-  { id: "isbn10", kind: "text", storage: "scalar", sourceMergeable: true, mergePayloadKeys: "isbn10", primary: false },
-  { id: "isbn13", kind: "text", storage: "scalar", sourceMergeable: true, mergePayloadKeys: "isbn13", primary: true },
-  { id: "asin", kind: "text", storage: "scalar", sourceMergeable: true, mergePayloadKeys: "asin", primary: false },
-  { id: "identifiers", kind: "identifiers", storage: "scalar", sourceMergeable: true, mergePayloadKeys: "identifiers", primary: false, userFacing: false },
-  { id: "publisher", kind: "text", storage: "scalar", sourceMergeable: true, mergePayloadKeys: "publisher", primary: true },
-  { id: "publicationDate", kind: "text", storage: "scalar", sourceMergeable: true, mergePayloadKeys: ["publicationDate", "date"], primary: true },
-  { id: "copyrightDate", kind: "text", storage: "scalar", sourceMergeable: true, mergePayloadKeys: "copyrightDate", primary: false },
-  { id: "physicalFormat", kind: "text", storage: "scalar", sourceMergeable: true, mergePayloadKeys: "physicalFormat", primary: false },
-  { id: "edition", kind: "text", storage: "scalar", sourceMergeable: true, mergePayloadKeys: "edition", primary: false },
-  { id: "language", kind: "text", storage: "scalar", sourceMergeable: true, mergePayloadKeys: "language", primary: true },
-  { id: "originalLanguage", kind: "text", storage: "scalar", sourceMergeable: true, mergePayloadKeys: "originalLanguage", primary: false },
-  { id: "originalPublicationDate", kind: "text", storage: "scalar", sourceMergeable: true, mergePayloadKeys: "originalPublicationDate", primary: false },
-  { id: "publicationCountry", kind: "text", storage: "scalar", sourceMergeable: true, mergePayloadKeys: "publicationCountry", primary: false },
-  { id: "description", kind: "textarea", storage: "bookColumn", sourceMergeable: true, mergePayloadKeys: "description", primary: false },
-  { id: "genres", kind: "commaList", storage: "association", sourceMergeable: true, mergePayloadKeys: ["genres", "subjects"], primary: true },
-  { id: "tags", kind: "commaList", storage: "association", sourceMergeable: false, primary: false },
-  { id: "pageCount", kind: "number", storage: "scalar", sourceMergeable: true, mergePayloadKeys: "pageCount", primary: false },
-  { id: "ageRange", kind: "text", storage: "scalar", sourceMergeable: true, mergePayloadKeys: "ageRange", primary: false },
-  { id: "contentRating", kind: "text", storage: "scalar", sourceMergeable: true, mergePayloadKeys: "contentRating", primary: false },
-  { id: "cover", kind: "cover", storage: "artwork", sourceMergeable: true, mergePayloadKeys: "cover", primary: false },
+  {
+    id: "title",
+    kind: "text",
+    storage: "bookColumn",
+    sourceMergeable: true,
+    mergePayloadKeys: "title",
+    primary: true,
+  },
+  {
+    id: "subtitle",
+    kind: "text",
+    storage: "bookColumn",
+    sourceMergeable: true,
+    mergePayloadKeys: "subtitle",
+    primary: true,
+  },
+  {
+    id: "authors",
+    kind: "commaList",
+    storage: "association",
+    sourceMergeable: true,
+    mergePayloadKeys: "authors",
+    primary: true,
+  },
+  {
+    id: "contributors",
+    kind: "commaList",
+    storage: "association",
+    sourceMergeable: true,
+    mergePayloadKeys: "contributors",
+    primary: false,
+  },
+  {
+    id: "series",
+    kind: "text",
+    storage: "series",
+    sourceMergeable: true,
+    mergePayloadKeys: "series",
+    primary: true,
+  },
+  {
+    id: "seriesPosition",
+    kind: "number",
+    storage: "series",
+    sourceMergeable: true,
+    mergePayloadKeys: "seriesPosition",
+    primary: false,
+  },
+  {
+    id: "isbn10",
+    kind: "text",
+    storage: "scalar",
+    sourceMergeable: true,
+    mergePayloadKeys: "isbn10",
+    primary: false,
+  },
+  {
+    id: "isbn13",
+    kind: "text",
+    storage: "scalar",
+    sourceMergeable: true,
+    mergePayloadKeys: "isbn13",
+    primary: true,
+  },
+  {
+    id: "asin",
+    kind: "text",
+    storage: "scalar",
+    sourceMergeable: true,
+    mergePayloadKeys: "asin",
+    primary: false,
+  },
+  {
+    id: "identifiers",
+    kind: "identifiers",
+    storage: "scalar",
+    sourceMergeable: true,
+    mergePayloadKeys: "identifiers",
+    primary: false,
+    userFacing: false,
+  },
+  {
+    id: "publisher",
+    kind: "text",
+    storage: "scalar",
+    sourceMergeable: true,
+    mergePayloadKeys: "publisher",
+    primary: true,
+  },
+  {
+    id: "publicationDate",
+    kind: "text",
+    storage: "scalar",
+    sourceMergeable: true,
+    mergePayloadKeys: ["publicationDate", "date"],
+    primary: true,
+  },
+  {
+    id: "copyrightDate",
+    kind: "text",
+    storage: "scalar",
+    sourceMergeable: true,
+    mergePayloadKeys: "copyrightDate",
+    primary: false,
+  },
+  {
+    id: "physicalFormat",
+    kind: "text",
+    storage: "scalar",
+    sourceMergeable: true,
+    mergePayloadKeys: "physicalFormat",
+    primary: false,
+  },
+  {
+    id: "edition",
+    kind: "text",
+    storage: "scalar",
+    sourceMergeable: true,
+    mergePayloadKeys: "edition",
+    primary: false,
+  },
+  {
+    id: "language",
+    kind: "text",
+    storage: "scalar",
+    sourceMergeable: true,
+    mergePayloadKeys: "language",
+    primary: true,
+  },
+  {
+    id: "originalLanguage",
+    kind: "text",
+    storage: "scalar",
+    sourceMergeable: true,
+    mergePayloadKeys: "originalLanguage",
+    primary: false,
+  },
+  {
+    id: "originalPublicationDate",
+    kind: "text",
+    storage: "scalar",
+    sourceMergeable: true,
+    mergePayloadKeys: "originalPublicationDate",
+    primary: false,
+  },
+  {
+    id: "publicationCountry",
+    kind: "text",
+    storage: "scalar",
+    sourceMergeable: true,
+    mergePayloadKeys: "publicationCountry",
+    primary: false,
+  },
+  {
+    id: "description",
+    kind: "textarea",
+    storage: "bookColumn",
+    sourceMergeable: true,
+    mergePayloadKeys: "description",
+    primary: false,
+  },
+  {
+    id: "genres",
+    kind: "commaList",
+    storage: "association",
+    sourceMergeable: true,
+    mergePayloadKeys: ["genres", "subjects"],
+    primary: true,
+  },
+  {
+    id: "tags",
+    kind: "commaList",
+    storage: "association",
+    sourceMergeable: false,
+    primary: false,
+  },
+  {
+    id: "pageCount",
+    kind: "number",
+    storage: "scalar",
+    sourceMergeable: true,
+    mergePayloadKeys: "pageCount",
+    primary: false,
+  },
+  {
+    id: "ageRange",
+    kind: "text",
+    storage: "scalar",
+    sourceMergeable: true,
+    mergePayloadKeys: "ageRange",
+    primary: false,
+  },
+  {
+    id: "contentRating",
+    kind: "text",
+    storage: "scalar",
+    sourceMergeable: true,
+    mergePayloadKeys: "contentRating",
+    primary: false,
+  },
+  {
+    id: "cover",
+    kind: "cover",
+    storage: "artwork",
+    sourceMergeable: true,
+    mergePayloadKeys: "cover",
+    primary: false,
+  },
 ];
 
-const specById = new Map<string, BookCanonicalFieldSpec>(BOOK_FIELD_SPECS.map((s) => [s.id, s]));
+const specById = new Map<string, BookCanonicalFieldSpec>(
+  BOOK_FIELD_SPECS.map((s) => [s.id, s]),
+);
 
 /** Display order for the book metadata editor matrix (cover first). */
 export const BOOK_METADATA_EDITOR_FIELD_ORDER: CanonicalFieldId[] = [
@@ -146,7 +321,9 @@ export function getBookFieldsForGroup(
   group: MetadataFieldGroup,
 ): BookCanonicalFieldSpec[] {
   const defs = getCanonicalFieldsForModule("books");
-  const groupIds = new Set(defs.filter((d) => d.group === group).map((d) => d.id));
+  const groupIds = new Set(
+    defs.filter((d) => d.group === group).map((d) => d.id),
+  );
   return BOOK_FIELD_SPECS.filter((s) => groupIds.has(s.id));
 }
 
@@ -229,9 +406,7 @@ export function parseIdentifiersInput(raw: string): BookIdentifierEntry[] {
   return entries;
 }
 
-export function identifiersToInputText(
-  value: unknown,
-): string {
+export function identifiersToInputText(value: unknown): string {
   if (!Array.isArray(value)) return "";
   return value
     .map((entry) => {

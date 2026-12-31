@@ -103,25 +103,21 @@ export async function attachEvidence(
       if (!peopleId) {
         peopleId = await generateUniquePeopleId(tx);
         const slug = await allocatePeopleCanonicalSlug(tx, name);
-        await tx
-          .insert(s.people)
-          .values({
-            id: peopleId,
-            name,
-            sortName: name,
-            slug: slug ?? "creator-" + peopleId,
-          });
+        await tx.insert(s.people).values({
+          id: peopleId,
+          name,
+          sortName: name,
+          slug: slug ?? "creator-" + peopleId,
+        });
       }
       if (credit.id)
-        await tx
-          .insert(s.personProviderIdentifiers)
-          .values({
-            id: randomUUID(),
-            peopleId,
-            provider: item.provider,
-            identifier: credit.id,
-            provenance,
-          });
+        await tx.insert(s.personProviderIdentifiers).values({
+          id: randomUUID(),
+          peopleId,
+          provider: item.provider,
+          identifier: credit.id,
+          provenance,
+        });
     }
     await tx
       .insert(s.personCredits)

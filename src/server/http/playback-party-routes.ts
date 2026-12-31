@@ -130,11 +130,7 @@ export function registerPlaybackPartyRoutes(
       .object({ partyId: z.string().uuid() })
       .parse(request.params);
     return {
-      data: await ctx.playbackParties.applyControl(
-        user,
-        partyId,
-        request.body,
-      ),
+      data: await ctx.playbackParties.applyControl(user, partyId, request.body),
     };
   });
 
@@ -151,90 +147,96 @@ export function registerPlaybackPartyRoutes(
     };
   });
 
-  app.post("/api/v1/playback/parties/:partyId/messages", async (request, reply) => {
-    const user = requireAuth(request);
-    const { partyId } = z
-      .object({ partyId: z.string().uuid() })
-      .parse(request.params);
-    const msg = await ctx.playbackParties.postMessage(
-      user,
-      partyId,
-      request.body,
-    );
-    reply.status(201);
-    return { data: msg };
-  });
+  app.post(
+    "/api/v1/playback/parties/:partyId/messages",
+    async (request, reply) => {
+      const user = requireAuth(request);
+      const { partyId } = z
+        .object({ partyId: z.string().uuid() })
+        .parse(request.params);
+      const msg = await ctx.playbackParties.postMessage(
+        user,
+        partyId,
+        request.body,
+      );
+      reply.status(201);
+      return { data: msg };
+    },
+  );
 
-  app.get("/api/v1/playback/parties/:partyId/stream", async (request, reply) => {
-    const user = requireAuth(request);
-    const { partyId } = z
-      .object({ partyId: z.string().uuid() })
-      .parse(request.params);
-    const detail = await ctx.playbackParties.getDetail(user, partyId);
-    const connectionId = generateId();
+  app.get(
+    "/api/v1/playback/parties/:partyId/stream",
+    async (request, reply) => {
+      const user = requireAuth(request);
+      const { partyId } = z
+        .object({ partyId: z.string().uuid() })
+        .parse(request.params);
+      const detail = await ctx.playbackParties.getDetail(user, partyId);
+      const connectionId = generateId();
 
-    reply.hijack();
-    const raw = reply.raw;
-    raw.writeHead(200, {
-      "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
-      "X-Accel-Buffering": "no",
-    });
+      reply.hijack();
+      const raw = reply.raw;
+      raw.writeHead(200, {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+        "X-Accel-Buffering": "no",
+      });
 
-    const MAX_SSE_BUFFER_BYTES = 64 * 1024;
-    const writeFrame = (eventName: string, data: unknown): boolean => {
-      if (raw.destroyed || raw.writableEnded) return false;
-      if (raw.writableLength > MAX_SSE_BUFFER_BYTES) return false;
-      try {
-        raw.write(`event: ${eventName}\ndata: ${JSON.stringify(data)}\n\n`);
-        return true;
-      } catch {
-        return false;
-      }
-    };
-
-    const sendEvent = (event: PlaybackPartyRealtimeEvent): boolean =>
-      writeFrame(event.type, event);
-
-    let closed = false;
-    let keepaliveTimer: ReturnType<typeof setInterval> | null = null;
-    const cleanup = () => {
-      if (closed) return;
-      closed = true;
-      if (keepaliveTimer) clearInterval(keepaliveTimer);
-      ctx.playbackPartyRealtime.unregister(connectionId);
-      if (!raw.destroyed && !raw.writableEnded) {
+      const MAX_SSE_BUFFER_BYTES = 64 * 1024;
+      const writeFrame = (eventName: string, data: unknown): boolean => {
+        if (raw.destroyed || raw.writableEnded) return false;
+        if (raw.writableLength > MAX_SSE_BUFFER_BYTES) return false;
         try {
-          raw.end();
+          raw.write(`event: ${eventName}\ndata: ${JSON.stringify(data)}\n\n`);
+          return true;
         } catch {
-          // ignore
+          return false;
         }
-      }
-    };
+      };
 
-    ctx.playbackPartyRealtime.register({
-      id: connectionId,
-      partyId,
-      clubId: detail.clubId,
-      viewerId: user.id,
-      sessionId: user.sessionId,
-      send: sendEvent,
-      close: cleanup,
-    });
+      const sendEvent = (event: PlaybackPartyRealtimeEvent): boolean =>
+        writeFrame(event.type, event);
 
-    writeFrame("party.snapshot", { type: "party.snapshot", party: detail });
+      let closed = false;
+      let keepaliveTimer: ReturnType<typeof setInterval> | null = null;
+      const cleanup = () => {
+        if (closed) return;
+        closed = true;
+        if (keepaliveTimer) clearInterval(keepaliveTimer);
+        ctx.playbackPartyRealtime.unregister(connectionId);
+        if (!raw.destroyed && !raw.writableEnded) {
+          try {
+            raw.end();
+          } catch {
+            // ignore
+          }
+        }
+      };
 
-    keepaliveTimer = setInterval(() => {
-      if (raw.destroyed || raw.writableEnded) {
-        cleanup();
-        return;
-      }
-      raw.write(": keepalive\n\n");
-    }, 25_000);
-    keepaliveTimer.unref();
+      ctx.playbackPartyRealtime.register({
+        id: connectionId,
+        partyId,
+        clubId: detail.clubId,
+        viewerId: user.id,
+        sessionId: user.sessionId,
+        send: sendEvent,
+        close: cleanup,
+      });
 
-    request.raw.on("close", cleanup);
-    request.raw.on("aborted", cleanup);
-  });
+      writeFrame("party.snapshot", { type: "party.snapshot", party: detail });
+
+      keepaliveTimer = setInterval(() => {
+        if (raw.destroyed || raw.writableEnded) {
+          cleanup();
+          return;
+        }
+        raw.write(": keepalive\n\n");
+      }, 25_000);
+      keepaliveTimer.unref();
+
+      request.raw.on("close", cleanup);
+      request.raw.on("aborted", cleanup);
+    },
+  );
 }

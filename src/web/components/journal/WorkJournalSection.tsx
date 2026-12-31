@@ -11,8 +11,9 @@ interface CommunityProjection {
   reviews: Array<{
     id: string;
     userId: string;
-    username: string;
     displayName: string;
+    discriminator?: string | null;
+    profileHandle?: string | null;
     isFollowed: boolean;
     title: string | null;
     summary: string | null;
@@ -23,8 +24,9 @@ interface CommunityProjection {
   quotes: Array<{
     id: string;
     userId: string;
-    username: string;
     displayName: string;
+    discriminator?: string | null;
+    profileHandle?: string | null;
     isFollowed: boolean;
     kind: string;
     content: string;
@@ -196,7 +198,7 @@ export function WorkJournalSection({
             <article key={rv.id} className={styles.entryCard}>
               <div className={styles.entryMeta}>
                 <strong>{rv.displayName}</strong>
-                <span>@{rv.username}</span>
+                {rv.discriminator ? <span>#{rv.discriminator}</span> : null}
                 {rv.isFollowed ? <Tag role="accent">Following</Tag> : null}
                 <Tag role="neutral">Review</Tag>
               </div>
@@ -208,7 +210,7 @@ export function WorkJournalSection({
             <article key={q.id} className={styles.entryCard}>
               <div className={styles.entryMeta}>
                 <strong>{q.displayName}</strong>
-                <span>@{q.username}</span>
+                {q.discriminator ? <span>#{q.discriminator}</span> : null}
                 {q.isFollowed ? <Tag role="accent">Following</Tag> : null}
                 <Tag role="neutral">{q.kind}</Tag>
               </div>

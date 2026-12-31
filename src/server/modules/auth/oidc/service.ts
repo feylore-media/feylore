@@ -31,7 +31,7 @@ import type { AuthService } from "../service.js";
 import type { AuthorizationService } from "../../authorization/service.js";
 import { ROLE_NAMES } from "../../../../shared/permissions.js";
 import { issuerBoundFetch } from "./issuer-fetch.js";
-import { allocateUsername } from "./username.js";
+import { allocateUserIdentity } from "../../users/identity-allocation.js";
 
 const STATE_TTL_MS = 10 * 60 * 1000;
 const DISCOVERY_TTL_MS = 60 * 60 * 1000;
@@ -351,31 +351,40 @@ export class OidcService {
     }
 
     const userId = generateId();
-    const username = await allocateUsername(this.db, {
-      preferredUsername: claims.preferredUsername,
-      email: normalizedEmail,
-      subject: claims.sub,
-    });
+    const rawName =
+      claims.name ??
+      claims.preferredUsername ??
+      normalizedEmail.split("@")[0] ??
+      "Member";
     const defaultLocale = await this.getDefaultLocale();
 
-    await this.db.insert(schema.users).values({
-      id: userId,
-      email: normalizedEmail,
-      username,
-      displayName: claims.name ?? claims.preferredUsername ?? username,
-      passwordHash: null,
-      locale: defaultLocale,
-    });
-    await this.db.insert(schema.userPreferences).values({ userId });
+    await this.db.transaction(async (tx) => {
+      const ident = await allocateUserIdentity(tx, {
+        userId,
+        displayName: rawName,
+      });
 
-    const memberRole = await this.db.query.roles.findFirst({
-      where: eq(schema.roles.name, ROLE_NAMES.MEMBER),
+      await tx.insert(schema.users).values({
+        id: userId,
+        email: normalizedEmail,
+        displayName: ident.displayName,
+        displayNameNormalized: ident.displayNameNormalized,
+        discriminator: ident.discriminator,
+        profileHandle: ident.profileHandle,
+        passwordHash: null,
+        locale: defaultLocale,
+      });
+      await tx.insert(schema.userPreferences).values({ userId });
+
+      const memberRole = await tx.query.roles.findFirst({
+        where: eq(schema.roles.name, ROLE_NAMES.MEMBER),
+      });
+      if (memberRole) {
+        await tx
+          .insert(schema.userRoles)
+          .values({ userId, roleId: memberRole.id });
+      }
     });
-    if (memberRole) {
-      await this.db
-        .insert(schema.userRoles)
-        .values({ userId, roleId: memberRole.id });
-    }
 
     await this.upsertIdentity(userId, claims, issuer, providerKey);
     return userId;

@@ -14,10 +14,7 @@ export function MovieCollectionDetailPage() {
   if (loading) return <LoadingState />;
   if (error || !collection) {
     return (
-      <ErrorState
-        message={error ?? t("collectionNotFound")}
-        onRetry={reload}
-      />
+      <ErrorState message={error ?? t("collectionNotFound")} onRetry={reload} />
     );
   }
 

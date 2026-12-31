@@ -10,10 +10,7 @@ const candidatesQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(10).default(8),
 });
 
-export function registerMentionsRoutes(
-  app: FastifyInstance,
-  ctx: AppContext,
-) {
+export function registerMentionsRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get("/api/v1/mentions/candidates", async (request) => {
     const user = requireAuth(request);
     const query = candidatesQuerySchema.parse(request.query);

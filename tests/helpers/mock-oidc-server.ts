@@ -154,7 +154,10 @@ export class MockOidcServer {
 
     if (url.pathname === "/discovery-redirect" && req.method === "GET") {
       res.statusCode = 302;
-      res.setHeader("location", "https://evil.example.com/.well-known/openid-configuration");
+      res.setHeader(
+        "location",
+        "https://evil.example.com/.well-known/openid-configuration",
+      );
       res.end();
       return;
     }

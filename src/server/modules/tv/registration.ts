@@ -177,7 +177,11 @@ export async function registerTvEpisodeFile(
 
     for (const epNumber of input.episodeNumbers) {
       const episodes = (
-        await client.query<{ id: string; title: string; description: string | null }>(
+        await client.query<{
+          id: string;
+          title: string;
+          description: string | null;
+        }>(
           "SELECT id, title, description FROM tv_episodes WHERE season_id = $1 AND episode_number = $2 ORDER BY sort_order LIMIT 3",
           [seasonId, epNumber],
         )

@@ -28,7 +28,8 @@ function mockSessionAs(userId: string) {
       user: {
         id: userId,
         email: "u@test",
-        username: "u",
+        discriminator: "2101",
+        profileHandle: "u",
         displayName: "U",
         permissions: [],
         roleNames: [],

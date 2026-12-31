@@ -75,7 +75,9 @@ export function bindMediaSession(binding: MediaSessionBinding): () => void {
       ? item.creators.join(", ")
       : (item.subtitle ?? "Feylore");
     const album =
-      item.subject.type === "track" && item.subtitle ? item.subtitle : undefined;
+      item.subject.type === "track" && item.subtitle
+        ? item.subtitle
+        : undefined;
     const metadata: MediaMetadataInit = {
       title: item.title,
       artist,

@@ -19,8 +19,12 @@ const PROCESSING_SETTINGS_KEY = "media.processing.settings";
 const presetListSchema = z.array(intakePresetSchema).max(64);
 
 export class IntakeSettingsService {
-  private presetsCache: { value: IntakePreset[]; expiresAt: number } | null = null;
-  private processingCache: { value: ConversionSettings; expiresAt: number } | null = null;
+  private presetsCache: { value: IntakePreset[]; expiresAt: number } | null =
+    null;
+  private processingCache: {
+    value: ConversionSettings;
+    expiresAt: number;
+  } | null = null;
   private readonly ttlMs = 30_000;
 
   constructor(private readonly db: Database) {}
@@ -41,7 +45,7 @@ export class IntakeSettingsService {
       )
     ).rows[0];
     const custom = row
-      ? presetListSchema.safeParse(row.value).data ?? []
+      ? (presetListSchema.safeParse(row.value).data ?? [])
       : [];
     const merged = [
       ...DEFAULT_INTAKE_PRESETS,
@@ -53,7 +57,9 @@ export class IntakeSettingsService {
     return merged;
   }
 
-  async saveCustomPreset(preset: Omit<IntakePreset, "builtIn">): Promise<IntakePreset> {
+  async saveCustomPreset(
+    preset: Omit<IntakePreset, "builtIn">,
+  ): Promise<IntakePreset> {
     if (DEFAULT_INTAKE_PRESETS.some((d) => d.id === preset.id)) {
       throw new ValidationError("Cannot overwrite a built-in preset");
     }

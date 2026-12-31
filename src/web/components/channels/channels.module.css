@@ -65,7 +65,9 @@
   padding: var(--space-2) var(--space-3);
   cursor: pointer;
   white-space: nowrap;
-  transition: color 140ms ease, border-color 140ms ease;
+  transition:
+    color 140ms ease,
+    border-color 140ms ease;
 }
 
 .subTab:hover {
@@ -292,7 +294,11 @@
 
 .epgProgramActive {
   border-color: var(--color-accent, #6366f1);
-  background: color-mix(in srgb, var(--color-accent, #6366f1) 12%, var(--color-surface));
+  background: color-mix(
+    in srgb,
+    var(--color-accent, #6366f1) 12%,
+    var(--color-surface)
+  );
 }
 
 .epgProgramUnauthorized {
@@ -509,11 +515,21 @@
   min-width: 0;
 }
 
-.accent_violet { --ch-accent: #8b5cf6; }
-.accent_amber { --ch-accent: #f59e0b; }
-.accent_emerald { --ch-accent: #10b981; }
-.accent_rose { --ch-accent: #f43f5e; }
-.accent_sky { --ch-accent: #0ea5e9; }
+.accent_violet {
+  --ch-accent: #8b5cf6;
+}
+.accent_amber {
+  --ch-accent: #f59e0b;
+}
+.accent_emerald {
+  --ch-accent: #10b981;
+}
+.accent_rose {
+  --ch-accent: #f43f5e;
+}
+.accent_sky {
+  --ch-accent: #0ea5e9;
+}
 
 .destinationHeader {
   display: flex;
@@ -853,13 +869,13 @@
     gap: var(--space-3);
   }
   .audioStage .callsignBadge,
-.intermissionStage .callsignBadge {
-  background: rgba(255, 255, 255, 0.16);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  color: #f8fafc;
-}
+  .intermissionStage .callsignBadge {
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    color: #f8fafc;
+  }
 
-.audioArtworkBox {
+  .audioArtworkBox {
     width: 96px;
     height: 96px;
   }

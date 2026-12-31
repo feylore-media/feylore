@@ -338,9 +338,7 @@ export class FontRegistryService {
 
     // Build response.
     return families.map((fam) => {
-      const famFaces = facesRaw.filter(
-        (r) => r.font_faces.familyId === fam.id,
-      );
+      const famFaces = facesRaw.filter((r) => r.font_faces.familyId === fam.id);
       const faceResponses: FontFaceResponse[] = famFaces.map((r) => ({
         id: r.font_faces.id,
         familyId: r.font_faces.familyId,
@@ -467,7 +465,8 @@ export class FontRegistryService {
             code: "rejected",
             familyId: null,
             faceId: null,
-            rejectionReason: validation.reason ?? "Structural validation failed",
+            rejectionReason:
+              validation.reason ?? "Structural validation failed",
           });
           continue;
         }
@@ -495,10 +494,7 @@ export class FontRegistryService {
               const existing = await this.db.query.fontContributions.findFirst({
                 where: and(
                   eq(schema.fontContributions.faceId, face.id),
-                  eq(
-                    schema.fontContributions.contributorUserId,
-                    actorUserId,
-                  ),
+                  eq(schema.fontContributions.contributorUserId, actorUserId),
                 ),
               });
               if (!existing) {
@@ -666,9 +662,7 @@ export class FontRegistryService {
   // Serving
   // -------------------------------------------------------------------------
 
-  async serveBuiltin(
-    checksum: string,
-  ): Promise<ServeBuiltinResult> {
+  async serveBuiltin(checksum: string): Promise<ServeBuiltinResult> {
     // Look up font_files by checksum where builtinAssetKey is set.
     const fontFile = await this.db.query.fontFiles.findFirst({
       where: and(
@@ -698,8 +692,20 @@ export class FontRegistryService {
     faceId: string,
     options?: ServeFaceOptions,
   ): Promise<
-    | { kind: "builtin"; path: string; mediaType: string; checksum: string; byteSize: number }
-    | { kind: "uploaded"; fileId: string; mediaType: string; checksum: string; byteSize: number }
+    | {
+        kind: "builtin";
+        path: string;
+        mediaType: string;
+        checksum: string;
+        byteSize: number;
+      }
+    | {
+        kind: "uploaded";
+        fileId: string;
+        mediaType: string;
+        checksum: string;
+        byteSize: number;
+      }
   > {
     const face = await this.db.query.fontFaces.findFirst({
       where: eq(schema.fontFaces.id, faceId),
@@ -856,14 +862,15 @@ export class FontRegistryService {
         }
 
         // Ensure contribution exists.
-        const existingContrib =
-          await this.db.query.fontContributions.findFirst({
+        const existingContrib = await this.db.query.fontContributions.findFirst(
+          {
             where: and(
               eq(schema.fontContributions.faceId, faceId),
               eq(schema.fontContributions.kind, "administrator"),
               isNull(schema.fontContributions.contributorUserId),
             ),
-          });
+          },
+        );
         if (!existingContrib) {
           await this.db.insert(schema.fontContributions).values({
             id: generateId(),
@@ -1130,7 +1137,9 @@ export class FontRegistryService {
   // User contributions
   // -------------------------------------------------------------------------
 
-  async listMyContributions(userId: string): Promise<FontContributionResponse[]> {
+  async listMyContributions(
+    userId: string,
+  ): Promise<FontContributionResponse[]> {
     const rows = await this.db
       .select({
         id: schema.fontContributions.id,
@@ -1358,7 +1367,9 @@ export class FontRegistryService {
       );
       result.set(
         fid,
-        (r1.rows[0]?.cnt ?? 0) + (r2.rows[0]?.cnt ?? 0) + (r3.rows[0]?.cnt ?? 0),
+        (r1.rows[0]?.cnt ?? 0) +
+          (r2.rows[0]?.cnt ?? 0) +
+          (r3.rows[0]?.cnt ?? 0),
       );
     }
     return result;

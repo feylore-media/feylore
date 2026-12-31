@@ -319,9 +319,13 @@ export class MetadataEnrichmentService {
     });
     if (
       input.mode &&
-      ["embedded-only", "local-only", "local-cache", "deferred-remote", "remote"].includes(
-        input.mode,
-      )
+      [
+        "embedded-only",
+        "local-only",
+        "local-cache",
+        "deferred-remote",
+        "remote",
+      ].includes(input.mode)
     ) {
       effectivePolicy.effectiveMode =
         input.mode as EffectiveEnrichmentPolicy["effectiveMode"];
@@ -485,8 +489,9 @@ export class MetadataEnrichmentService {
       )
     ).rows[0];
     if (!row) return "unchanged";
-    let resolvedResult: Awaited<ReturnType<MetadataEnrichmentService["resolve"]>> | null =
-      null;
+    let resolvedResult: Awaited<
+      ReturnType<MetadataEnrichmentService["resolve"]>
+    > | null = null;
     try {
       signal.throwIfAborted();
       const current = await this.current(row);

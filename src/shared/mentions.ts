@@ -1,11 +1,12 @@
 import type { ProfileCosmetics } from "./profile-cosmetics.js";
-import { USERNAME_MAX, USERNAME_MIN } from "./username.js";
 
 export type MentionSourceType =
   | "club_topic"
   | "club_post"
   | "universe_contribution"
   | "playback_party_message"
+  | "conversation_message"
+  | "social_comment"
   | "journal"
   | "social";
 
@@ -13,14 +14,18 @@ export type MentionContextType =
   | "club"
   | "universe"
   | "playback_party"
+  | "conversation"
+  | "comment"
   | "journal"
   | "social";
 
 export interface ResolvedMention {
   id: string;
   userId: string;
-  username: string;
   displayName: string;
+  discriminator?: string | null;
+  profileHandle?: string | null;
+  avatarUrl?: string | null;
   rawHandle: string;
   startOffset: number;
   endOffset: number;
@@ -30,56 +35,64 @@ export interface ResolvedMention {
 
 export interface MentionCandidate {
   userId: string;
-  username: string;
   displayName: string;
+  discriminator: string;
+  profileHandle: string;
   avatarUrl: string | null;
+  pronouns?: string | null;
   cosmetics?: ProfileCosmetics | null;
+  contextHint?: string | null;
 }
 
 export interface ParsedMentionOccurrence {
   rawHandle: string;
-  username: string;
+  mentionedUserId: string;
   remoteInstance: string | null;
   startOffset: number;
   endOffset: number;
 }
 
-const LOCAL_PART_RE = new RegExp(
-  `^(?:[a-z0-9][a-z0-9._-]{0,${USERNAME_MAX - 2}}[a-z0-9]|[a-z0-9]{1,${USERNAME_MIN}})$`,
-  "i",
-);
+/**
+ * Canonical immutable mention token syntax inserted by the autocomplete editor:
+ * `@{user:<uuid>}` (or `@{user:<uuid>@<domain>}` for future federated mentions).
+ *
+ * Plain un-selected `@DisplayName` text is intentionally NOT matched, so
+ * ambiguous plain text can never notify arbitrary users.
+ */
+const CANONICAL_MENTION_TOKEN_RE =
+  /@\{user:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:@([a-z0-9.-]+\.[a-z]{2,}))?\}/gi;
 
-const REMOTE_DOMAIN_RE =
-  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
-
-const MENTION_SCAN_RE =
-  /(^|[^\p{L}\p{N}_])@([a-z0-9][a-z0-9._-]{0,30}[a-z0-9]|[a-z0-9]{1,2})(?:@([a-z0-9.-]+\.[a-z]{2,}))?/giu;
+export function formatMentionToken(
+  userId: string,
+  remoteInstance?: string | null,
+): string {
+  return remoteInstance
+    ? `@{user:${userId}@${remoteInstance.toLowerCase()}}`
+    : `@{user:${userId}}`;
+}
 
 /**
- * Scans Unicode text for `@username` and `@username@instance.domain` mention
- * occurrences, recording exact UTF-16 code unit offsets. Email addresses
- * (where `@` is preceded by a letter/digit/underscore) are ignored.
+ * Scans text for canonical immutable `@{user:<uuid>}` mention tokens and
+ * records exact UTF-16 code unit offsets.
  */
 export function parseMentionOccurrences(
   text: string,
 ): ParsedMentionOccurrence[] {
   if (!text) return [];
   const occurrences: ParsedMentionOccurrence[] = [];
-  MENTION_SCAN_RE.lastIndex = 0;
+  CANONICAL_MENTION_TOKEN_RE.lastIndex = 0;
   let match: RegExpExecArray | null;
-  while ((match = MENTION_SCAN_RE.exec(text)) !== null) {
-    const prefix = match[1] ?? "";
-    const rawUser = match[2];
-    const rawRemote = match[3] ?? null;
-    if (!rawUser || !LOCAL_PART_RE.test(rawUser)) continue;
-    if (rawRemote && !REMOTE_DOMAIN_RE.test(rawRemote)) continue;
-    const startOffset = match.index + prefix.length;
-    const rawHandle = rawRemote ? `@${rawUser}@${rawRemote}` : `@${rawUser}`;
+  while ((match = CANONICAL_MENTION_TOKEN_RE.exec(text)) !== null) {
+    const userId = match[1];
+    const remoteInstance = match[2] ? match[2].toLowerCase() : null;
+    if (!userId) continue;
+    const startOffset = match.index;
+    const rawHandle = match[0];
     const endOffset = startOffset + rawHandle.length;
     occurrences.push({
       rawHandle,
-      username: rawUser.toLowerCase(),
-      remoteInstance: rawRemote ? rawRemote.toLowerCase() : null,
+      mentionedUserId: userId.toLowerCase(),
+      remoteInstance,
       startOffset,
       endOffset,
     });

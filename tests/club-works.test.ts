@@ -67,7 +67,9 @@ describe("Club works API", () => {
       await db.insert(schema.users).values({
         id: userId,
         email,
-        username,
+        displayNameNormalized: "test user",
+        discriminator: "7010",
+        profileHandle: username,
         displayName: username,
         passwordHash: await hash("password123"),
       });

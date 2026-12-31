@@ -52,22 +52,22 @@ export function registerProfilePlatformRoutes(
   });
 
   // Viewer-aware full profile. Authenticated Feylore surface only.
-  app.get("/api/v1/profiles/:username/full", async (request) => {
+  app.get("/api/v1/users/:userId/profile/full", async (request) => {
     const viewer = requireAuth(request);
-    const { username } = z
-      .object({ username: z.string().min(1) })
+    const { userId } = z
+      .object({ userId: z.string().uuid() })
       .parse(request.params);
-    return { data: await buildViewerProfileView(deps(), username, viewer) };
+    return { data: await buildViewerProfileView(deps(), userId, viewer) };
   });
 
   // Lightweight identity card for hover/focus previews. Identity only —
   // no activity or contextual event data. Same visibility gate as `/full`.
-  app.get("/api/v1/profiles/:username/card", async (request) => {
+  app.get("/api/v1/users/:userId/card", async (request) => {
     const viewer = requireAuth(request);
-    const { username } = z
-      .object({ username: z.string().min(1) })
+    const { userId } = z
+      .object({ userId: z.string().uuid() })
       .parse(request.params);
-    return { data: await buildProfileCardView(deps(), username, viewer.id) };
+    return { data: await buildProfileCardView(deps(), userId, viewer.id) };
   });
 
   // Extended self profile (pronouns, banner, appearance, guestbook pref)
@@ -161,12 +161,12 @@ export function registerProfilePlatformRoutes(
   });
 
   // ---- Follows ----
-  app.post("/api/v1/profiles/:username/follow", async (request) => {
+  app.post("/api/v1/users/:userId/follow", async (request) => {
     const viewer = requireAuth(request);
-    const { username } = z
-      .object({ username: z.string().min(1) })
+    const { userId } = z
+      .object({ userId: z.string().uuid() })
       .parse(request.params);
-    const target = await ctx.profiles.findByUsername(username);
+    const target = await ctx.profiles.findById(userId);
     if (!target) throw new NotFoundError("Profile not found");
     // Follow target must itself be viewable; private profiles cannot be followed blindly.
     const canView = await ctx.profiles.canViewProfileAsync(target, viewer.id);
@@ -174,23 +174,23 @@ export function registerProfilePlatformRoutes(
     return { data: await ctx.profilePlatform.follow(viewer.id, target.id) };
   });
 
-  app.delete("/api/v1/profiles/:username/follow", async (request) => {
+  app.delete("/api/v1/users/:userId/follow", async (request) => {
     const viewer = requireAuth(request);
-    const { username } = z
-      .object({ username: z.string().min(1) })
+    const { userId } = z
+      .object({ userId: z.string().uuid() })
       .parse(request.params);
-    const target = await ctx.profiles.findByUsername(username);
+    const target = await ctx.profiles.findById(userId);
     if (!target) throw new NotFoundError("Profile not found");
     return { data: await ctx.profilePlatform.unfollow(viewer.id, target.id) };
   });
 
-  app.get("/api/v1/profiles/:username/followers", async (request) => {
+  app.get("/api/v1/users/:userId/followers", async (request) => {
     const viewer = requireAuth(request);
-    const { username } = z
-      .object({ username: z.string().min(1) })
+    const { userId } = z
+      .object({ userId: z.string().uuid() })
       .parse(request.params);
     const query = paginationSchema.parse(request.query);
-    const target = await ctx.profiles.findByUsername(username);
+    const target = await ctx.profiles.findById(userId);
     if (!target) throw new NotFoundError("Profile not found");
     const canView = await ctx.profiles.canViewProfileAsync(target, viewer.id);
     if (!canView) throw new NotFoundError("Profile not found");
@@ -202,13 +202,13 @@ export function registerProfilePlatformRoutes(
     return { data: await filterFollowListForViewer(deps(), viewer.id, rows) };
   });
 
-  app.get("/api/v1/profiles/:username/following", async (request) => {
+  app.get("/api/v1/users/:userId/following", async (request) => {
     const viewer = requireAuth(request);
-    const { username } = z
-      .object({ username: z.string().min(1) })
+    const { userId } = z
+      .object({ userId: z.string().uuid() })
       .parse(request.params);
     const query = paginationSchema.parse(request.query);
-    const target = await ctx.profiles.findByUsername(username);
+    const target = await ctx.profiles.findById(userId);
     if (!target) throw new NotFoundError("Profile not found");
     const canView = await ctx.profiles.canViewProfileAsync(target, viewer.id);
     if (!canView) throw new NotFoundError("Profile not found");
@@ -318,13 +318,13 @@ export function registerProfilePlatformRoutes(
   });
 
   // ---- Guestbook ----
-  app.get("/api/v1/profiles/:username/guestbook", async (request) => {
+  app.get("/api/v1/users/:userId/guestbook", async (request) => {
     const viewer = requireAuth(request);
-    const { username } = z
-      .object({ username: z.string().min(1) })
+    const { userId } = z
+      .object({ userId: z.string().uuid() })
       .parse(request.params);
     const query = paginationSchema.parse(request.query);
-    const target = await ctx.profiles.findByUsername(username);
+    const target = await ctx.profiles.findById(userId);
     if (!target) throw new NotFoundError("Profile not found");
     const canView = await ctx.profiles.canViewProfileAsync(target, viewer.id);
     if (!canView) throw new NotFoundError("Profile not found");
@@ -337,11 +337,13 @@ export function registerProfilePlatformRoutes(
       data: rows.map((r) => ({
         id: r.entry.id,
         body: r.entry.body,
-        authorUsername: r.author.username,
+        authorUserId: r.author.id,
         authorDisplayName: r.author.displayName,
+        authorDiscriminator: r.author.discriminator,
+        authorProfileHandle: r.author.profileHandle,
         authorAvatarUrl: ctx.profiles.avatarUrl(
           r.author.avatarFileId,
-          r.author.username,
+          r.author.id,
         ),
         authorCosmetics: normalizeProfileCosmetics(r.authorCosmetics),
         isOwn: r.entry.authorUserId === viewer.id,
@@ -351,13 +353,13 @@ export function registerProfilePlatformRoutes(
     };
   });
 
-  app.post("/api/v1/profiles/:username/guestbook", async (request, reply) => {
+  app.post("/api/v1/users/:userId/guestbook", async (request, reply) => {
     const viewer = requireAuth(request);
-    const { username } = z
-      .object({ username: z.string().min(1) })
+    const { userId } = z
+      .object({ userId: z.string().uuid() })
       .parse(request.params);
     const body = guestbookEntryInputSchema.parse(request.body);
-    const target = await ctx.profiles.findByUsername(username);
+    const target = await ctx.profiles.findById(userId);
     if (!target) throw new NotFoundError("Profile not found");
     const canView = await ctx.profiles.canViewProfileAsync(target, viewer.id);
     if (!canView) throw new NotFoundError("Profile not found");
@@ -495,12 +497,12 @@ export function registerProfilePlatformRoutes(
     return reply.send(stream);
   });
 
-  app.get("/api/v1/profiles/:username/banner", async (request, reply) => {
+  app.get("/api/v1/users/:userId/banner", async (request, reply) => {
     const viewer = requireAuth(request);
-    const { username } = z
-      .object({ username: z.string().min(1) })
+    const { userId } = z
+      .object({ userId: z.string().uuid() })
       .parse(request.params);
-    const subject = await ctx.profiles.findByUsername(username);
+    const subject = await ctx.profiles.findById(userId);
     if (!subject) {
       return reply.status(404).send({
         error: { code: "NOT_FOUND", message: "Banner not found" },

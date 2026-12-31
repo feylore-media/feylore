@@ -3,7 +3,12 @@ import { Link } from "react-router";
 import type { PodcastShowListItem } from "@shared/podcasts";
 import { api, formatApiError } from "../../api";
 import { AlbumCover } from "../../../components/music/AlbumCover";
-import { Button, Checkbox, Input, Select } from "../../../components/primitives";
+import {
+  Button,
+  Checkbox,
+  Input,
+  Select,
+} from "../../../components/primitives";
 import { LoadingState } from "../../../components/states";
 import { podcastShowPath } from "../../../routes/paths";
 import mx from "../../../components/music/music-experience.module.css";
@@ -53,7 +58,9 @@ export function PodcastShowsPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api<{ data: PodcastShowListItem[] }>("/podcasts?limit=100");
+      const res = await api<{ data: PodcastShowListItem[] }>(
+        "/podcasts?limit=100",
+      );
       setShows(res.data ?? []);
     } finally {
       setLoading(false);
@@ -122,31 +129,35 @@ export function PodcastShowsPage() {
   return (
     <div className={mx.page}>
       <div className={mx.sectionHeader}>
-        <h1 className={mx.sectionTitle}>Subscribed &amp; Local Shows ({shows.length})</h1>
+        <h1 className={mx.sectionTitle}>
+          Subscribed &amp; Local Shows ({shows.length})
+        </h1>
         <div className={mx.trackActions}>
-          {canAddMedia ? <>
-          <Button
-            type="button"
-            variant="primary"
-            size="sm"
-            onClick={() => {
-              setShowAddFeed((v) => !v);
-              setShowCreateLocal(false);
-            }}
-          >
-            {showAddFeed ? "Cancel" : "+ Add RSS / Private Feed"}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => {
-              setShowCreateLocal((v) => !v);
-              setShowAddFeed(false);
-            }}
-          >
-            {showCreateLocal ? "Cancel" : "+ Local Show"}
-          </Button>
-          </> : null}
+          {canAddMedia ? (
+            <>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  setShowAddFeed((v) => !v);
+                  setShowCreateLocal(false);
+                }}
+              >
+                {showAddFeed ? "Cancel" : "+ Add RSS / Private Feed"}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  setShowCreateLocal((v) => !v);
+                  setShowAddFeed(false);
+                }}
+              >
+                {showCreateLocal ? "Cancel" : "+ Local Show"}
+              </Button>
+            </>
+          ) : null}
           {canSaveShelf && (
             <>
               <Button
@@ -290,11 +301,19 @@ export function PodcastShowsPage() {
                   gap: "6px",
                 }}
               >
-                <AlbumCover coverFileId={show.coverFileId ?? null} title={show.title} />
+                <AlbumCover
+                  coverFileId={show.coverFileId ?? null}
+                  title={show.title}
+                />
                 <div style={{ fontWeight: 600, fontSize: "0.875rem" }}>
                   {show.title}
                 </div>
-                <div style={{ fontSize: "0.75rem", color: "var(--color-text-muted)" }}>
+                <div
+                  style={{
+                    fontSize: "0.75rem",
+                    color: "var(--color-text-muted)",
+                  }}
+                >
                   {[
                     show.author,
                     show.showType === "serial" ? "Serial" : null,

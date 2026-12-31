@@ -303,9 +303,7 @@ export class MusicDomainService {
         workType: "track",
         workId: track.id,
         status: "ended",
-        startedAt: new Date(
-          playedAt.getTime() - input.listenedSeconds * 1000,
-        ),
+        startedAt: new Date(playedAt.getTime() - input.listenedSeconds * 1000),
         endedAt: playedAt,
         elapsedSeconds: input.listenedSeconds,
         activeDurationSeconds: input.listenedSeconds,
@@ -395,9 +393,7 @@ export class MusicDomainService {
         qualifying?: boolean;
       };
       const trackId =
-        r.event.workType === "track"
-          ? r.event.workId
-          : (orig.trackId ?? null);
+        r.event.workType === "track" ? r.event.workId : (orig.trackId ?? null);
       const albumId =
         r.trackAlbumId ??
         (r.event.workType === "album"
@@ -482,7 +478,10 @@ export class MusicDomainService {
         coverFileId: schema.albums.coverFileId,
       })
       .from(schema.musicTracks)
-      .innerJoin(schema.albums, eq(schema.musicTracks.albumId, schema.albums.id))
+      .innerJoin(
+        schema.albums,
+        eq(schema.musicTracks.albumId, schema.albums.id),
+      )
       .where(inArray(schema.musicTracks.albumId, albumIds))
       .orderBy(sql`random()`)
       .limit(limit * 3);
@@ -539,10 +538,9 @@ export class MusicDomainService {
         eq(schema.albumArtists.artistId, schema.musicArtists.id),
       )
       .where(
-        inArray(
-          schema.albumArtists.albumId,
-          [...new Set(chosen.map((c) => c.track.albumId))],
-        ),
+        inArray(schema.albumArtists.albumId, [
+          ...new Set(chosen.map((c) => c.track.albumId)),
+        ]),
       );
     const artistsByAlbum = new Map<string, string[]>();
     for (const row of albumArtistRows) {

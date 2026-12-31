@@ -26,8 +26,9 @@ export function registerAuthHooks(
       ? {
           id: session.id,
           email: session.email,
-          username: session.username,
           displayName: session.displayName,
+          discriminator: session.discriminator,
+          profileHandle: session.profileHandle,
           locale: session.locale,
           permissions: session.permissions,
           roleNames: session.roleNames,

@@ -10,10 +10,7 @@ import {
 import type { CanonicalLocator } from "./schema.js";
 
 export type LocatorComparisonResult =
-  | "before"
-  | "equal"
-  | "after"
-  | "incomparable";
+  "before" | "equal" | "after" | "incomparable";
 
 /**
  * Normalize a CanonicalLocator:
@@ -107,7 +104,9 @@ export function replaceCanonicalLocator(
   const existingPage = extractPageIndex(normExisting);
   const incomingPage = extractPageIndex(normIncoming);
   const samePage =
-    existingPage != null && incomingPage != null && existingPage === incomingPage;
+    existingPage != null &&
+    incomingPage != null &&
+    existingPage === incomingPage;
 
   // If the resource or page changed, NEVER inherit previous fragments/offsets/title.
   if (!sameResource || (incomingPage != null && !samePage)) {
@@ -329,7 +328,8 @@ export function compareCanonicalLocators(
     const halfB = extractPageHalf(b);
     if (halfA && halfB && halfA !== halfB) {
       const rtl = options?.readingDirection === "rtl";
-      const rank = (h: "left" | "right") => (rtl ? (h === "right" ? 0 : 1) : h === "left" ? 0 : 1);
+      const rank = (h: "left" | "right") =>
+        rtl ? (h === "right" ? 0 : 1) : h === "left" ? 0 : 1;
       return rank(halfA) < rank(halfB) ? "before" : "after";
     }
     const offA = a.locations.otherLocations?.viewportOffsetY ?? 0;

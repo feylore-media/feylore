@@ -51,7 +51,9 @@ export function SuggestionsPanel({
   return (
     <section className={fmtStyles.suggestionsPanel}>
       <h3 className={styles.sectionTitle}>{t("formattingSuggestionsTitle")}</h3>
-      <p className={styles.sectionLead}>{t("formattingSuggestionsDescription")}</p>
+      <p className={styles.sectionLead}>
+        {t("formattingSuggestionsDescription")}
+      </p>
       <ul className={fmtStyles.tree}>
         {suggestions.map((suggestion) => (
           <li key={suggestion.id} className={fmtStyles.suggestionItem}>
@@ -69,7 +71,11 @@ export function SuggestionsPanel({
                   <Button
                     type="button"
                     onClick={() =>
-                      void resolve(suggestion.id, "accept_alias", suggestion.suggestedTermId!)
+                      void resolve(
+                        suggestion.id,
+                        "accept_alias",
+                        suggestion.suggestedTermId!,
+                      )
                     }
                   >
                     {t("formattingAcceptSuggestion")}
@@ -96,7 +102,11 @@ export function SuggestionsPanel({
                     key={item.termId}
                     type="button"
                     onClick={() =>
-                      void resolve(suggestion.id, "assign_existing_term", item.termId)
+                      void resolve(
+                        suggestion.id,
+                        "assign_existing_term",
+                        item.termId,
+                      )
                     }
                   >
                     {item.name}

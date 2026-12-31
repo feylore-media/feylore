@@ -71,7 +71,11 @@ export function CustomFieldDialog({
     try {
       const optionPayload: CustomFieldOption[] = options
         .filter((o) => o.key.trim() && o.label.trim())
-        .map((o, i) => ({ key: o.key.trim(), label: o.label.trim(), sortOrder: i }));
+        .map((o, i) => ({
+          key: o.key.trim(),
+          label: o.label.trim(),
+          sortOrder: i,
+        }));
 
       if (isEdit && field) {
         await api(`/metadata/formatting/custom-fields/${field.id}`, {
@@ -164,13 +168,17 @@ export function CustomFieldDialog({
                       id={`cf-opt-key-${index}`}
                       label={t("customFieldsOptionKey")}
                       value={opt.key}
-                      onChange={(e) => updateOption(index, { key: e.target.value })}
+                      onChange={(e) =>
+                        updateOption(index, { key: e.target.value })
+                      }
                     />
                     <TextField
                       id={`cf-opt-label-${index}`}
                       label={t("customFieldsOptionLabel")}
                       value={opt.label}
-                      onChange={(e) => updateOption(index, { label: e.target.value })}
+                      onChange={(e) =>
+                        updateOption(index, { label: e.target.value })
+                      }
                     />
                     <Button
                       type="button"
@@ -185,7 +193,9 @@ export function CustomFieldDialog({
                 ))}
                 <Button
                   type="button"
-                  onClick={() => setOptions((prev) => [...prev, { key: "", label: "" }])}
+                  onClick={() =>
+                    setOptions((prev) => [...prev, { key: "", label: "" }])
+                  }
                 >
                   {t("customFieldsAddOption")}
                 </Button>

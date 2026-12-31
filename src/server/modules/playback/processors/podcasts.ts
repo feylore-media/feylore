@@ -79,7 +79,10 @@ export class PodcastsMediaProcessor implements MediaDomainProcessor {
 
     if (durationSeconds && ctx.representationId) {
       const episode = await ctx.db.query.podcastEpisodes.findFirst({
-        where: eq(schema.podcastEpisodes.representationId, ctx.representationId),
+        where: eq(
+          schema.podcastEpisodes.representationId,
+          ctx.representationId,
+        ),
       });
       if (episode && !episode.durationSeconds) {
         await ctx.db

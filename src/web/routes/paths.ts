@@ -49,4 +49,4 @@ export const channelStudioPath = (slug: string) => `/channels/${slug}/edit`;
 export const peopleEntityPath = (slug: string) => `/people/${slug}`;
 export const peopleEditPath = (slug: string) => `/people/${slug}/edit`;
 
-export { userProfilePath, legacyUserProfilePath } from "@shared/user-identity";
+export { userProfilePath, userStatsPath } from "@shared/user-identity";

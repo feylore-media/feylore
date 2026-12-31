@@ -24,10 +24,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../../../components/ui/Dialog";
-import {
-  channelDetailPath,
-  channelStudioPath,
-} from "../../../routes/paths";
+import { channelDetailPath, channelStudioPath } from "../../../routes/paths";
 import { api } from "../../api";
 import styles from "../../../components/channels/channels.module.css";
 
@@ -134,8 +131,7 @@ export function ChannelsBrowsePage({
       const parsedNum = newNumber.trim()
         ? Number.parseInt(newNumber.trim(), 10)
         : null;
-      const tz =
-        Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
       const res = await api<{ data: FeyloreChannelStudioDetail }>("/channels", {
         method: "POST",
         body: JSON.stringify({
@@ -275,7 +271,10 @@ export function ChannelsBrowsePage({
                   )}
                   <div className={styles.channelBannerScrim} />
                   <div className={styles.channelBannerContent}>
-                    <div className={styles.channelIdentity} style={{ color: "#f8fafc" }}>
+                    <div
+                      className={styles.channelIdentity}
+                      style={{ color: "#f8fafc" }}
+                    >
                       {ch.branding.avatarUrl ? (
                         <img
                           src={ch.branding.avatarUrl}
@@ -413,7 +412,13 @@ export function ChannelsBrowsePage({
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
-            <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "var(--space-3)",
+              }}
+            >
               {createError && (
                 <div className={styles.warningBox} role="alert">
                   {createError}

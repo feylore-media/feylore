@@ -3,10 +3,7 @@ import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { CalendarDomain } from "@shared/upcoming";
 import type { CalendarSourceId, CalendarView } from "@shared/calendar";
-import {
-  CALENDAR_DEFAULT_DOMAINS,
-  CALENDAR_SOURCES,
-} from "@shared/calendar";
+import { CALENDAR_DEFAULT_DOMAINS, CALENDAR_SOURCES } from "@shared/calendar";
 import {
   defaultCalendarWindow,
   useCalendarEvents,
@@ -21,7 +18,10 @@ import styles from "../../components/calendar/calendar.module.css";
 
 const VIEWS: CalendarView[] = ["agenda", "month"];
 
-function splitList(raw: string | null, allowed: readonly string[]): string[] | null {
+function splitList(
+  raw: string | null,
+  allowed: readonly string[],
+): string[] | null {
   if (!raw) return null;
   const values = raw
     .split(",")
@@ -63,30 +63,26 @@ export function CalendarPage() {
       urlMonth && /^\d{4}-\d{2}$/.test(urlMonth) ? urlMonth : currentMonthKey(),
     );
     const media = splitList(urlMedia, CALENDAR_DEFAULT_DOMAINS) as
-      | CalendarDomain[]
-      | null;
+      CalendarDomain[] | null;
     const sourceList = splitList(urlSources, CALENDAR_SOURCES) as
-      | CalendarSourceId[]
-      | null;
+      CalendarSourceId[] | null;
     setDomains(media ?? prefs.domains);
     setSources(sourceList ?? prefs.sources);
   }, [ready, prefs, searchParams]);
 
   const { loading, error, events } = useCalendarEvents(
-    useMemo(
-      () => {
-        const window = view === "month"
+    useMemo(() => {
+      const window =
+        view === "month"
           ? { from: `${month}-01`, to: monthEnd(month) }
           : defaultCalendarWindow();
-        return {
-          from: window.from,
-          to: window.to,
-          domains: domains.length ? domains : null,
-          sources: sources.length ? sources : null,
-        };
-      },
-      [view, month, domains, sources],
-    ),
+      return {
+        from: window.from,
+        to: window.to,
+        domains: domains.length ? domains : null,
+        sources: sources.length ? sources : null,
+      };
+    }, [view, month, domains, sources]),
     ready,
   );
 

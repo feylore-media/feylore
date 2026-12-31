@@ -88,7 +88,9 @@ describe("Home API", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "home@test.local",
-      username: "homeuser",
+      displayNameNormalized: "test user",
+      discriminator: "2034",
+      profileHandle: "homeuser",
       displayName: "Home User",
       passwordHash: await hash("password123"),
     });
@@ -144,7 +146,9 @@ describe("Home API", () => {
     await db.insert(schema.users).values({
       id: emptyUserId,
       email: "home-empty@test.local",
-      username: "homeempty",
+      displayNameNormalized: "test user",
+      discriminator: "2035",
+      profileHandle: "homeempty",
       displayName: "Empty User",
       passwordHash: await hash("password123"),
     });
@@ -182,7 +186,9 @@ describe("Home API", () => {
     await db.insert(schema.users).values({
       id: orphanUserId,
       email: "home-orphan@test.local",
-      username: "homeorphan",
+      displayNameNormalized: "test user",
+      discriminator: "2036",
+      profileHandle: "homeorphan",
       displayName: "Orphan User",
       passwordHash: await hash("password123"),
     });
@@ -230,7 +236,9 @@ describe("Home API", () => {
     await db.insert(schema.users).values({
       id: user2Id,
       email: "home-continue@test.local",
-      username: "homecontinue",
+      displayNameNormalized: "test user",
+      discriminator: "2037",
+      profileHandle: "homecontinue",
       displayName: "Continue User",
       passwordHash: await hash("password123"),
     });
@@ -333,7 +341,9 @@ describe("Home API", () => {
     await db.insert(schema.users).values({
       id: user3Id,
       email: "home-finished@test.local",
-      username: "homefinished",
+      displayNameNormalized: "test user",
+      discriminator: "2038",
+      profileHandle: "homefinished",
       displayName: "Finished User",
       passwordHash: await hash("password123"),
     });
@@ -406,7 +416,9 @@ describe("Home API", () => {
     await db.insert(schema.users).values({
       id: user4Id,
       email: "home-recent@test.local",
-      username: "homerecent",
+      displayNameNormalized: "test user",
+      discriminator: "2039",
+      profileHandle: "homerecent",
       displayName: "Recent User",
       passwordHash: await hash("password123"),
     });
@@ -453,7 +465,9 @@ describe("Home API", () => {
     await db.insert(schema.users).values({
       id: user5Id,
       email: "home-limits@test.local",
-      username: "homelimits",
+      displayNameNormalized: "test user",
+      discriminator: "2040",
+      profileHandle: "homelimits",
       displayName: "Limits User",
       passwordHash: await hash("password123"),
     });

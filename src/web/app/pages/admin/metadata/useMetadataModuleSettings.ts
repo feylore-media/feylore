@@ -53,9 +53,10 @@ export function useMetadataModuleSettings(moduleId: MediaModuleId) {
   const [moduleData, setModuleData] = useState<ModuleSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(
-    null,
-  );
+  const [message, setMessage] = useState<{
+    type: "ok" | "err";
+    text: string;
+  } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);

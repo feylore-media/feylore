@@ -527,7 +527,10 @@ export function fromLegacyLocatorJson(
         ? raw.progression
         : undefined;
 
-  if (legacyType === "pdf-page" || (pageIndex != null && !raw.cfi && legacyType.includes("pdf"))) {
+  if (
+    legacyType === "pdf-page" ||
+    (pageIndex != null && !raw.cfi && legacyType.includes("pdf"))
+  ) {
     return pdfPageLocator({
       pageIndex: pageIndex ?? 0,
       totalPages,
@@ -624,9 +627,7 @@ export function fromLegacyLocatorJson(
           undefined)
         : undefined,
     contentRevision:
-      typeof raw.contentRevision === "string"
-        ? raw.contentRevision
-        : undefined,
+      typeof raw.contentRevision === "string" ? raw.contentRevision : undefined,
     resourceFingerprint:
       typeof raw.resourceFingerprint === "string"
         ? raw.resourceFingerprint

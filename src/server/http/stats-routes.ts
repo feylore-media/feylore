@@ -16,7 +16,7 @@ const statsQuerySchema = z.object({
 });
 
 const statsParamsSchema = z.object({
-  username: z.string().min(1),
+  userId: z.string().uuid(),
 });
 
 const statsDomainParamsSchema = statsParamsSchema.extend({
@@ -24,9 +24,9 @@ const statsDomainParamsSchema = statsParamsSchema.extend({
 });
 
 export function registerStatsRoutes(app: FastifyInstance, ctx: AppContext) {
-  app.get("/api/v1/profiles/:username/stats/:domain", async (request) => {
+  app.get("/api/v1/users/:userId/stats/:domain", async (request) => {
     const viewer = requireAuth(request);
-    const { username, domain } = statsDomainParamsSchema.parse(request.params);
+    const { userId, domain } = statsDomainParamsSchema.parse(request.params);
     const query = statsQuerySchema.parse(request.query);
 
     if (!ctx.stats.isStatsDomain(domain)) {
@@ -35,7 +35,7 @@ export function registerStatsRoutes(app: FastifyInstance, ctx: AppContext) {
 
     return {
       data: await ctx.stats.getForUser(
-        username,
+        userId,
         viewer.id,
         query.from ?? null,
         query.to ?? null,
@@ -44,14 +44,14 @@ export function registerStatsRoutes(app: FastifyInstance, ctx: AppContext) {
     };
   });
 
-  app.get("/api/v1/profiles/:username/stats", async (request) => {
+  app.get("/api/v1/users/:userId/stats", async (request) => {
     const viewer = requireAuth(request);
-    const { username } = statsParamsSchema.parse(request.params);
+    const { userId } = statsParamsSchema.parse(request.params);
     const query = statsQuerySchema.parse(request.query);
 
     return {
       data: await ctx.stats.getForUser(
-        username,
+        userId,
         viewer.id,
         query.from ?? null,
         query.to ?? null,

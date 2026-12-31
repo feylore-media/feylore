@@ -92,7 +92,12 @@ export function MonthBars({
             y2={y(v)}
             className={styles.gridLine}
           />
-          <text x={marginLeft - 6} y={y(v) + 3} className={styles.axisLabel} textAnchor="end">
+          <text
+            x={marginLeft - 6}
+            y={y(v) + 3}
+            className={styles.axisLabel}
+            textAnchor="end"
+          >
             {v}
           </text>
         </g>
@@ -135,8 +140,18 @@ export function MonthBars({
 
 function monthYearLabel(day: string): string {
   const months = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
   ];
   const [y, m] = day.split("-");
   const month = months[Number(m) - 1] ?? "";

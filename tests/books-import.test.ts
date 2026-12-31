@@ -67,7 +67,9 @@ describe("Books import", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "import@test.local",
-      username: "importuser",
+      displayNameNormalized: "test user",
+      discriminator: "2017",
+      profileHandle: "importuser",
       displayName: "Import User",
       passwordHash: await hash("password123"),
     });

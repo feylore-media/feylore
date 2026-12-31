@@ -1,15 +1,5 @@
 import type { CampaignResourceChange } from "../../../shared/ttrpg.js";
-import {
-  sql,
-  desc,
-  lt,
-  gt,
-  and,
-  asc,
-  eq,
-  inArray,
-  or,
-} from "drizzle-orm";
+import { sql, desc, lt, gt, and, asc, eq, inArray, or } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
@@ -315,20 +305,14 @@ export class RelationshipService {
                   schema.creativeWorkRelationships.sourceType,
                   viewerEntity.type,
                 ),
-                eq(
-                  schema.creativeWorkRelationships.sourceId,
-                  viewerEntity.id,
-                ),
+                eq(schema.creativeWorkRelationships.sourceId, viewerEntity.id),
               ),
               and(
                 eq(
                   schema.creativeWorkRelationships.targetType,
                   viewerEntity.type,
                 ),
-                eq(
-                  schema.creativeWorkRelationships.targetId,
-                  viewerEntity.id,
-                ),
+                eq(schema.creativeWorkRelationships.targetId, viewerEntity.id),
               ),
             ),
           )
@@ -659,9 +643,7 @@ export class RelationshipService {
         .orderBy(asc(schema.creativeWorkRelationships.createdAt))
         .limit(100);
 
-      const sourceKeySet = new Set(
-        sourceRefs.map((s) => `${s.type}:${s.id}`),
-      );
+      const sourceKeySet = new Set(sourceRefs.map((s) => `${s.type}:${s.id}`));
       const seenDerived = new Set<string>();
 
       for (const row of siblingRows) {
@@ -957,10 +939,7 @@ export class RelationshipService {
         })
         .from(schema.libraryMemberships)
         .where(
-          and(
-            eq(schema.libraryMemberships.userId, userId),
-            or(...conditions),
-          ),
+          and(eq(schema.libraryMemberships.userId, userId), or(...conditions)),
         );
       for (const row of rows) {
         const entityType: RelationshipEntityType =
@@ -978,10 +957,7 @@ export class RelationshipService {
       const ids = [
         ...new Set(
           entities
-            .filter(
-              (e) =>
-                e.type === type && !result.has(`${e.type}:${e.id}`),
-            )
+            .filter((e) => e.type === type && !result.has(`${e.type}:${e.id}`))
             .map((e) => e.id),
         ),
       ];

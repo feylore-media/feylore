@@ -41,7 +41,8 @@ function makeAuth(
   return {
     id,
     email,
-    username: email.split("@")[0]!,
+    discriminator: "2000",
+    profileHandle: email.split("@")[0]!,
     displayName: "Test User",
     locale: "en",
     permissions: new Set(permissions),

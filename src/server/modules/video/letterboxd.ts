@@ -96,8 +96,10 @@ export function parseLetterboxdCsv(csv: string): LetterboxdRow[] {
 
     out.push({
       name,
-      date: dateIdx >= 0 ? (cols[dateIdx] ?? "").trim() || undefined : undefined,
-      year: yearIdx >= 0 ? (cols[yearIdx] ?? "").trim() || undefined : undefined,
+      date:
+        dateIdx >= 0 ? (cols[dateIdx] ?? "").trim() || undefined : undefined,
+      year:
+        yearIdx >= 0 ? (cols[yearIdx] ?? "").trim() || undefined : undefined,
       letterboxdUri:
         uriIdx >= 0 ? (cols[uriIdx] ?? "").trim() || undefined : undefined,
       rating:
@@ -109,7 +111,8 @@ export function parseLetterboxdCsv(csv: string): LetterboxdRow[] {
         watchedDateIdx >= 0
           ? (cols[watchedDateIdx] ?? "").trim() || undefined
           : undefined,
-      tags: tagsIdx >= 0 ? (cols[tagsIdx] ?? "").trim() || undefined : undefined,
+      tags:
+        tagsIdx >= 0 ? (cols[tagsIdx] ?? "").trim() || undefined : undefined,
     });
   }
   return out;
@@ -174,17 +177,23 @@ export async function importLetterboxdCsv(deps: {
     }
 
     if (row.rating !== undefined) {
-      await deps.userState.setRating(deps.userId, "movie", movie.id, row.rating, {
-        sourceScale: "5_star_half",
-        sourceValue: row.rating,
-        externalProvenance: {
-          provider: "letterboxd",
-          originalValue: row.rating,
-          originalScale: "5_star_half",
-          syncedAt: new Date().toISOString(),
+      await deps.userState.setRating(
+        deps.userId,
+        "movie",
+        movie.id,
+        row.rating,
+        {
+          sourceScale: "5_star_half",
+          sourceValue: row.rating,
+          externalProvenance: {
+            provider: "letterboxd",
+            originalValue: row.rating,
+            originalScale: "5_star_half",
+            syncedAt: new Date().toISOString(),
+          },
+          preserveMorePreciseLocal: true,
         },
-        preserveMorePreciseLocal: true,
-      });
+      );
       updatedRatings++;
     }
 

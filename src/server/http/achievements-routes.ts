@@ -91,22 +91,22 @@ export async function registerAchievementsRoutes(
   );
 
   // ---- Someone's achievements (profile surface) ----
-  async function resolveProfileTarget(username: string, viewerId: string) {
-    const target = await ctx.profiles.findByUsername(username);
+  async function resolveProfileTarget(userId: string, viewerId: string) {
+    const target = await ctx.profiles.findById(userId);
     if (!target) throw new NotFoundError("Profile not found");
     const canView = await ctx.profiles.canViewProfileAsync(target, viewerId);
     if (!canView) throw new NotFoundError("Profile not found");
     return target;
   }
 
-  app.get("/api/v1/profiles/:username/achievements", async (request) => {
+  app.get("/api/v1/users/:userId/achievements", async (request) => {
     const viewer = requireAuth(request);
     await requireAchievementsEnabled(ctx);
-    const { username } = z
-      .object({ username: z.string().min(1) })
+    const { userId } = z
+      .object({ userId: z.string().uuid() })
       .parse(request.params);
     const query = achievementListQuerySchema.parse(request.query);
-    const target = await resolveProfileTarget(username, viewer.id);
+    const target = await resolveProfileTarget(userId, viewer.id);
     const viewerMaySeeProfile =
       viewer.id === target.id ||
       (await ctx.profiles.canViewProfileAsync(target, viewer.id));
@@ -121,14 +121,14 @@ export async function registerAchievementsRoutes(
     };
   });
 
-  app.get("/api/v1/profiles/:username/achievements/recent", async (request) => {
+  app.get("/api/v1/users/:userId/achievements/recent", async (request) => {
     const viewer = requireAuth(request);
     await requireAchievementsEnabled(ctx);
-    const { username } = z
-      .object({ username: z.string().min(1) })
+    const { userId } = z
+      .object({ userId: z.string().uuid() })
       .parse(request.params);
     const query = recentQuerySchema.parse(request.query);
-    const target = await resolveProfileTarget(username, viewer.id);
+    const target = await resolveProfileTarget(userId, viewer.id);
     return {
       data: await ctx.achievements.recentUserGrants({
         viewer,
@@ -139,13 +139,13 @@ export async function registerAchievementsRoutes(
     };
   });
 
-  app.get("/api/v1/profiles/:username/achievements/count", async (request) => {
+  app.get("/api/v1/users/:userId/achievements/count", async (request) => {
     const viewer = requireAuth(request);
     await requireAchievementsEnabled(ctx);
-    const { username } = z
-      .object({ username: z.string().min(1) })
+    const { userId } = z
+      .object({ userId: z.string().uuid() })
       .parse(request.params);
-    const target = await resolveProfileTarget(username, viewer.id);
+    const target = await resolveProfileTarget(userId, viewer.id);
     return {
       data: {
         count: await ctx.achievements.countUserGrants({

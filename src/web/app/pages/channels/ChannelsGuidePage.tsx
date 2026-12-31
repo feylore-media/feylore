@@ -4,11 +4,7 @@ import type {
   FeyloreChannelPublic,
   FeyloreChannelSlotPublic,
 } from "@shared/live-tv-channels";
-import {
-  Button,
-  ButtonLink,
-  Select,
-} from "../../../components/primitives";
+import { Button, ButtonLink, Select } from "../../../components/primitives";
 import { LoadingState } from "../../../components/states";
 import { channelDetailPath } from "../../../routes/paths";
 import { api } from "../../api";
@@ -78,7 +74,8 @@ function aggregateGuideSlotsForDisplay(
         prev.trackDetails = lines.join("\n");
       }
       const countMatch = prev.subtitle?.match(/^(\d+) tracks/);
-      const nextCount = (countMatch ? Number.parseInt(countMatch[1]!, 10) : 1) + 1;
+      const nextCount =
+        (countMatch ? Number.parseInt(countMatch[1]!, 10) : 1) + 1;
       prev.subtitle = `${nextCount} tracks · Now/Next: ${prev.subtitle?.split("Now/Next: ")[1] ?? slot.title}`;
       continue;
     }

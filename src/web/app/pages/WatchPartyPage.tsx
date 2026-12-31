@@ -534,8 +534,10 @@ export function WatchPartyPage() {
                 <li key={p.userId} className={styles.participantRow}>
                   <UserIdentity
                     user={{
-                      username: p.username,
+                      id: p.userId,
                       displayName: p.displayName,
+                      discriminator: p.discriminator ?? null,
+                      profileHandle: p.profileHandle ?? null,
                       cosmetics: p.cosmetics,
                     }}
                   />
@@ -561,8 +563,10 @@ export function WatchPartyPage() {
                   <div className={styles.chatMeta}>
                     <UserIdentity
                       user={{
-                        username: msg.authorUsername,
+                        id: msg.authorUserId,
                         displayName: msg.authorDisplayName,
+                        discriminator: msg.authorDiscriminator ?? null,
+                        profileHandle: msg.authorProfileHandle ?? null,
                         cosmetics: msg.authorCosmetics,
                       }}
                     />

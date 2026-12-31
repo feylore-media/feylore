@@ -66,8 +66,9 @@ export class ClubPresenceService {
       this.db
         .select({
           userId: s.users.id,
-          username: s.users.username,
           displayName: s.users.displayName,
+          discriminator: s.users.discriminator,
+          profileHandle: s.users.profileHandle,
           avatarFileId: s.users.avatarFileId,
           visibility: s.users.profileVisibility,
           cosmetics: s.userProfiles.cosmetics,
@@ -159,12 +160,13 @@ export class ClubPresenceService {
         const count = counts.get(member.userId);
         return {
           userId: member.userId,
-          username: member.username,
           displayName: member.displayName,
+          discriminator: member.discriminator,
+          profileHandle: member.profileHandle,
           cosmetics: normalizeProfileCosmetics(member.cosmetics),
           avatarUrl:
             visible && member.avatarFileId
-              ? `/api/v1/profiles/${encodeURIComponent(member.username)}/avatar?v=${encodeURIComponent(member.avatarFileId)}`
+              ? `/api/v1/users/${encodeURIComponent(member.userId)}/avatar?v=${encodeURIComponent(member.avatarFileId)}`
               : null,
           joinedAt: member.joinedAt.toISOString(),
           progress: {

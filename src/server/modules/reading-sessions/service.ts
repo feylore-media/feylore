@@ -77,7 +77,10 @@ export class ReadingSessionService {
     ];
     if (filters.representationId) {
       conditions.push(
-        eq(schema.consumptionSessions.representationId, filters.representationId),
+        eq(
+          schema.consumptionSessions.representationId,
+          filters.representationId,
+        ),
       );
     }
     if (filters.status) {

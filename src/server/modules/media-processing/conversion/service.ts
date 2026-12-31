@@ -15,8 +15,14 @@ import {
 } from "../../../../shared/publication-validation.js";
 import { runBoundedProcessor } from "../../jobs/processor-process.js";
 import { runPublicationTool } from "./process.js";
-import { inspectArchive, verifyArchiveEntries } from "../../media-extraction/archive.js";
-import { hashFileOnce, placeManagedFile } from "../../intake/storage-placement.js";
+import {
+  inspectArchive,
+  verifyArchiveEntries,
+} from "../../media-extraction/archive.js";
+import {
+  hashFileOnce,
+  placeManagedFile,
+} from "../../intake/storage-placement.js";
 import { upsertFileRow } from "../../intake/identity-utils.js";
 
 export const EPUBCHECK_VERSION = "5.3.0-build3";
@@ -56,7 +62,11 @@ export class MediaConversionService {
     sourceFormat: "epub" | "fb2" | "mobi" | "azw" | "azw3",
     workDir: string,
     signal = new AbortController().signal,
-  ): Promise<{ outputPath: string; outputFilename: string; runtimeVersion: string }> {
+  ): Promise<{
+    outputPath: string;
+    outputFilename: string;
+    runtimeVersion: string;
+  }> {
     const stem = path.basename(sourcePath, path.extname(sourcePath));
     const outputFilename = `${stem}.epub`;
     const outputPath = path.join(workDir, `converted-${randomUUID()}.epub`);
@@ -213,7 +223,9 @@ export class MediaConversionService {
           signal,
         );
         if (validation.outcome === "invalid") {
-          throw new ValidationError("Converted EPUB failed conformance validation");
+          throw new ValidationError(
+            "Converted EPUB failed conformance validation",
+          );
         }
       }
 

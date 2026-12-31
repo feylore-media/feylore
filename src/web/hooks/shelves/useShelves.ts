@@ -1,9 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type {
-  ShelfKind,
-  ShelfPublic,
-  ShelfVisibility,
-} from "@shared/shelves";
+import type { ShelfKind, ShelfPublic, ShelfVisibility } from "@shared/shelves";
 import type { ShelfScopeId } from "@shared/shelf-scopes";
 import { useAccountApi } from "../../app/useAccountApi";
 import { useAuth } from "../../app/auth-context";
@@ -47,12 +43,12 @@ export function useShelves(
   };
   const useBoundedDirectory = Boolean(
     opts.q ||
-      opts.visibility ||
-      opts.ownedOnly !== undefined ||
-      opts.hasRules !== undefined ||
-      opts.mirrorOnly !== undefined ||
-      opts.sort ||
-      opts.limit,
+    opts.visibility ||
+    opts.ownedOnly !== undefined ||
+    opts.hasRules !== undefined ||
+    opts.mirrorOnly !== undefined ||
+    opts.sort ||
+    opts.limit,
   );
 
   const query = useQuery({

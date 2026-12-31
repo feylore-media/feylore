@@ -21,8 +21,14 @@ export function PodcastsLayout() {
     { to: "/podcasts/inbox", label: t("inbox", { defaultValue: "Inbox" }) },
     { to: "/podcasts/shows", label: t("shows", { defaultValue: "Shows" }) },
     { to: "/podcasts/discover", label: "Discover" },
-    { to: "/podcasts/downloads", label: t("downloads", { defaultValue: "Downloads" }) },
-    { to: "/podcasts/history", label: t("history", { defaultValue: "History" }) },
+    {
+      to: "/podcasts/downloads",
+      label: t("downloads", { defaultValue: "Downloads" }),
+    },
+    {
+      to: "/podcasts/history",
+      label: t("history", { defaultValue: "History" }),
+    },
   ];
 
   return (

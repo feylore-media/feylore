@@ -54,7 +54,11 @@ interface ShelfDropZoneProps {
   className?: string;
 }
 
-export function ShelfDropZone({ shelfId, children, className }: ShelfDropZoneProps) {
+export function ShelfDropZone({
+  shelfId,
+  children,
+  className,
+}: ShelfDropZoneProps) {
   const { isOver, setNodeRef } = useDroppable({
     id: `shelf-zone-${shelfId}`,
     data: { type: "shelf", shelfId } satisfies ShelfDropData,

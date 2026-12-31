@@ -36,7 +36,10 @@ describe("person canonical field registry", () => {
     const mergeKeys = getPersonMergePayloadKeys();
     for (const spec of getPersonCanonicalFieldSpecs()) {
       if (spec.sourceMergeable) {
-        expect(mergeKeys[spec.id], `missing merge key for ${spec.id}`).toBeDefined();
+        expect(
+          mergeKeys[spec.id],
+          `missing merge key for ${spec.id}`,
+        ).toBeDefined();
       }
     }
   });

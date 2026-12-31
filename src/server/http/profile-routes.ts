@@ -8,7 +8,6 @@ import {
   profileBioSchema,
   profileVisibilitySchema,
 } from "../../shared/profile.js";
-import { usernameSchema } from "../../shared/username.js";
 
 const AVATAR_UPLOAD_RATE_LIMIT = {
   config: {
@@ -36,8 +35,9 @@ function serializeSessionUser(
   return {
     id: sessionUser.id,
     email: sessionUser.email,
-    username: sessionUser.username,
     displayName: sessionUser.displayName,
+    discriminator: sessionUser.discriminator,
+    profileHandle: sessionUser.profileHandle,
     locale: sessionUser.locale,
     theme,
     permissions: [...sessionUser.permissions],
@@ -47,27 +47,52 @@ function serializeSessionUser(
 }
 
 export function registerProfileRoutes(app: FastifyInstance, ctx: AppContext) {
-  app.get("/api/v1/profiles/:username", async (request) => {
-    const { username } = z
-      .object({ username: z.string().min(1) })
+  app.get("/api/v1/profiles/resolve/:handle", async (request, reply) => {
+    const viewer = requireAuth(request);
+    const { handle } = z
+      .object({ handle: z.string().min(1).max(80) })
+      .parse(request.params);
+    const resolved = await ctx.profiles.resolveProfileHandle(handle);
+    if (!resolved) {
+      return reply.status(404).send({
+        error: { code: "NOT_FOUND", message: "Profile not found" },
+      });
+    }
+    const canView = await ctx.profiles.canViewProfileAsync(
+      resolved.user,
+      viewer.id,
+    );
+    if (!canView) {
+      return reply.status(404).send({
+        error: { code: "NOT_FOUND", message: "Profile not found" },
+      });
+    }
+    return {
+      data: {
+        userId: resolved.user.id,
+        canonicalHandle: resolved.canonicalHandle,
+        redirected: resolved.redirected,
+      },
+    };
+  });
+
+  app.get("/api/v1/users/:userId/profile", async (request) => {
+    const viewer = requireAuth(request);
+    const { userId } = z
+      .object({ userId: z.string().uuid() })
       .parse(request.params);
 
-    const viewerId = request.user?.id ?? null;
-    if (!viewerId) {
-      throw new UnauthorizedError("Sign in to view profiles");
-    }
-
-    const profile = await ctx.profiles.getPublicProfile(username, viewerId);
+    const profile = await ctx.profiles.getPublicProfile(userId, viewer.id);
     return { data: profile };
   });
 
-  app.get("/api/v1/profiles/:username/avatar", async (request, reply) => {
+  app.get("/api/v1/users/:userId/avatar", async (request, reply) => {
     const viewer = requireAuth(request);
-    const { username } = z
-      .object({ username: z.string().min(1) })
+    const { userId } = z
+      .object({ userId: z.string().uuid() })
       .parse(request.params);
 
-    const subject = await ctx.profiles.findByUsername(username);
+    const subject = await ctx.profiles.findById(userId);
     if (!subject || !subject.avatarFileId) {
       return reply.status(404).send({
         error: { code: "NOT_FOUND", message: "Avatar not found" },
@@ -133,25 +158,6 @@ export function registerProfileRoutes(app: FastifyInstance, ctx: AppContext) {
       .parse(request.body);
 
     const updated = await ctx.profiles.updateProfile(user.id, body);
-    if (!updated) throw new UnauthorizedError("User not found");
-
-    const sessionUser = await ctx.auth.resolveSession(
-      request.cookies[ctx.auth.cookieName],
-    );
-    const hasPassword = await ctx.auth.userHasPassword(user.id);
-    return {
-      data: {
-        user: serializeSessionUser(sessionUser, hasPassword, updated.theme),
-        profile: await ctx.profiles.getSelfProfile(updated),
-      },
-    };
-  });
-
-  app.patch("/api/v1/auth/me/username", async (request) => {
-    const user = requireAuth(request);
-    const body = z.object({ username: usernameSchema }).parse(request.body);
-
-    const updated = await ctx.profiles.changeUsername(user.id, body.username);
     if (!updated) throw new UnauthorizedError("User not found");
 
     const sessionUser = await ctx.auth.resolveSession(

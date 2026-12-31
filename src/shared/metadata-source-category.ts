@@ -3,10 +3,7 @@ import type {
   MetadataSourceType,
 } from "./metadata-contract/index.js";
 
-export type MetadataSourceCategory =
-  | "provider"
-  | "imported"
-  | "canonical";
+export type MetadataSourceCategory = "provider" | "imported" | "canonical";
 
 export const FEYLORE_SOURCE_KEY = "feylore" as const;
 

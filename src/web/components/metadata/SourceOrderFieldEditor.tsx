@@ -220,7 +220,9 @@ export function SourceOrderFieldEditor({
     onChange({
       ...field,
       providerSourceOrder: [...sourceOrder, sourceKey],
-      unorderedEligibleProviders: unorderedEligible.filter((k) => k !== sourceKey),
+      unorderedEligibleProviders: unorderedEligible.filter(
+        (k) => k !== sourceKey,
+      ),
     });
     setShowAddMenu(false);
   }

@@ -44,7 +44,9 @@ export class ReaderTypographyService {
       row.typography,
     );
     return {
-      typography: parsed.success ? parsed.data : { ...DEFAULT_READER_TYPOGRAPHY_V1 },
+      typography: parsed.success
+        ? parsed.data
+        : { ...DEFAULT_READER_TYPOGRAPHY_V1 },
       revision: row.revision,
       updatedAt: row.updatedAt.toISOString(),
     };

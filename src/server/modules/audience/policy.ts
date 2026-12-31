@@ -24,7 +24,8 @@ export class ContentAudiencePolicyService {
   ): { visibility: ContentVisibility; federateEnabled: boolean } {
     return {
       visibility,
-      federateEnabled: visibility === "private" ? false : Boolean(federateEnabled),
+      federateEnabled:
+        visibility === "private" ? false : Boolean(federateEnabled),
     };
   }
 
@@ -114,7 +115,10 @@ export class ContentAudiencePolicyService {
         .select({ id: schema.users.id })
         .from(schema.users)
         .where(
-          and(inArray(schema.users.id, ownerIds), isNull(schema.users.disabledAt)),
+          and(
+            inArray(schema.users.id, ownerIds),
+            isNull(schema.users.disabledAt),
+          ),
         ),
       this.loadBlockedUserIds(viewerUserId),
       this.loadFollowedUserIds(viewerUserId),
@@ -136,7 +140,9 @@ export class ContentAudiencePolicyService {
       }));
 
     if (options?.prioritizeFollowed) {
-      visible.sort((a, b) => Number(b.isFollowedAuthor) - Number(a.isFollowedAuthor));
+      visible.sort(
+        (a, b) => Number(b.isFollowedAuthor) - Number(a.isFollowedAuthor),
+      );
     }
 
     return visible;

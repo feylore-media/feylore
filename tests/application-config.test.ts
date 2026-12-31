@@ -178,7 +178,9 @@ describe("Application config API", () => {
     await db.insert(schema.users).values({
       id: adminId,
       email: "app-config-admin@test.local",
-      username: "appconfigadmin",
+      displayNameNormalized: "test user",
+      discriminator: "2006",
+      profileHandle: "appconfigadmin",
       displayName: "App Config Admin",
       passwordHash: await hash("password123"),
       locale: "en-GB",
@@ -203,7 +205,9 @@ describe("Application config API", () => {
     await db.insert(schema.users).values({
       id: memberId,
       email: "app-config-member@test.local",
-      username: "appconfigmember",
+      displayNameNormalized: "test user",
+      discriminator: "2007",
+      profileHandle: "appconfigmember",
       displayName: "App Config Member",
       passwordHash: await hash("password123"),
       locale: "en-GB",

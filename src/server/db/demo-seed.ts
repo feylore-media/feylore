@@ -130,8 +130,7 @@ export async function initializeDemoData(db: Database, setupUserId?: string) {
             workId: id,
             status: "published",
             summary: "A gentle, atmospheric mystery.",
-            body:
-              "The setting and the family relationships made this a lovely weekend read.",
+            body: "The setting and the family relationships made this a lovely weekend read.",
             legacyRubricSnapshotJson: { finalRating: 4 },
             publishedAt: new Date(),
           });

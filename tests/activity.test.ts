@@ -49,7 +49,9 @@ describe("Activity API", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "activity@test.local",
-      username: "activityuser",
+      displayNameNormalized: "test user",
+      discriminator: "2001",
+      profileHandle: "activityuser",
       displayName: "Activity User",
       passwordHash: await hash("password123"),
     });
@@ -62,7 +64,9 @@ describe("Activity API", () => {
     await db.insert(schema.users).values({
       id: otherId,
       email: "other@test.local",
-      username: "otheruser",
+      displayNameNormalized: "test user",
+      discriminator: "2002",
+      profileHandle: "otheruser",
       displayName: "Other User",
       passwordHash: await hash("password123"),
     });

@@ -24,7 +24,12 @@ export interface TypographyPreferences {
   resolvedCssFamily?: string | null;
   /** Registry faces to inject for the selected family. */
   faces?: ReaderFontFaceDescriptor[];
-  comicLayout?: "single" | "spread" | "continuous_horizontal" | "continuous_vertical" | "webtoon";
+  comicLayout?:
+    | "single"
+    | "spread"
+    | "continuous_horizontal"
+    | "continuous_vertical"
+    | "webtoon";
   comicBackground?: "black" | "dark" | "sepia" | "light";
   comicDirection?: "ltr" | "rtl";
   comicFit?: "contain" | "width" | "height" | "original" | "custom_zoom";
@@ -68,11 +73,7 @@ export interface TextSelectionPayload {
 }
 
 export type OverlayPlaybackState =
-  | "idle"
-  | "loading"
-  | "playing"
-  | "paused"
-  | "error";
+  "idle" | "loading" | "playing" | "paused" | "error";
 
 export interface OverlayState {
   playback: OverlayPlaybackState;

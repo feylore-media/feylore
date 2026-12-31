@@ -52,7 +52,6 @@ describe("WEM media model invariants", () => {
     await ctx.jobs.start();
 
     userId = await ensureTestUser(ctx.db, "wem@test.local", {
-      username: "wemuser",
       displayName: "WEM User",
     });
     await ctx.db.insert(schema.userPreferences).values({ userId });

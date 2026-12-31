@@ -79,13 +79,24 @@ export function ClubsPage() {
     <div className={pageStyles.page}>
       <header className={clubStyles.pageHeader}>
         <h1 className={clubStyles.pageTitle}>{t("title")}</h1>
-        <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap", alignItems: "center" }}>
+        <div
+          style={{
+            display: "flex",
+            gap: "var(--space-2)",
+            flexWrap: "wrap",
+            alignItems: "center",
+          }}
+        >
           <Input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={t("searchClubsPlaceholder", { defaultValue: "Filter clubs..." })}
-            aria-label={t("searchClubsPlaceholder", { defaultValue: "Filter clubs..." })}
+            placeholder={t("searchClubsPlaceholder", {
+              defaultValue: "Filter clubs...",
+            })}
+            aria-label={t("searchClubsPlaceholder", {
+              defaultValue: "Filter clubs...",
+            })}
           />
           <SegmentedControl
             name="clubScopeFilter"
@@ -98,14 +109,21 @@ export function ClubsPage() {
               { value: "discover", label: t("joinableClubs") },
             ]}
           />
-          <Button type="button" variant="primary" onClick={() => setCreateOpen(true)}>
+          <Button
+            type="button"
+            variant="primary"
+            onClick={() => setCreateOpen(true)}
+          >
             {t("createClub")}
           </Button>
         </div>
       </header>
 
       {(scope === "all" || scope === "member") && (
-        <section className={clubStyles.section} aria-labelledby="your-clubs-heading">
+        <section
+          className={clubStyles.section}
+          aria-labelledby="your-clubs-heading"
+        >
           <h2 id="your-clubs-heading" className={clubStyles.sectionTitle}>
             {t("yourClubs")}
           </h2>

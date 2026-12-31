@@ -5,7 +5,11 @@ import { useTranslation } from "react-i18next";
 import type { ComicSeriesListResponse } from "@shared/comics";
 import { api } from "../../api";
 import { Button, Input } from "../../../components/primitives";
-import { EmptyState, ErrorState, LoadingState } from "../../../components/states";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+} from "../../../components/states";
 import { Pagination } from "../../../components/ui";
 import { queryKeys } from "../../../query/query-keys";
 import styles from "./comics.module.css";
@@ -24,16 +28,26 @@ export function ComicsSeriesPage() {
       const params = new URLSearchParams({ page: String(page), limit: "42" });
       if (search.trim()) params.set("q", search.trim());
       if (following) params.set("following", "true");
-      return api<ComicSeriesListResponse>(`/comics/series?${params}`, { signal });
+      return api<ComicSeriesListResponse>(`/comics/series?${params}`, {
+        signal,
+      });
     },
   });
   const followMutation = useMutation({
-    mutationFn: ({ seriesId, isFollowing }: { seriesId: string; isFollowing: boolean }) =>
+    mutationFn: ({
+      seriesId,
+      isFollowing,
+    }: {
+      seriesId: string;
+      isFollowing: boolean;
+    }) =>
       api<void>(`/comics/series/${seriesId}/follow`, {
         method: isFollowing ? "DELETE" : "POST",
       }),
     onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ["account", "comics", "series"] }),
+      queryClient.invalidateQueries({
+        queryKey: ["account", "comics", "series"],
+      }),
   });
 
   if (query.isPending) return <LoadingState />;
@@ -62,18 +76,33 @@ export function ComicsSeriesPage() {
           />
         </label>
       </header>
-      {followMutation.isError ? <ErrorState message={t("followError")} /> : null}
+      {followMutation.isError ? (
+        <ErrorState message={t("followError")} />
+      ) : null}
       {query.data.data.length === 0 ? (
-        <EmptyState ns="comics" titleKey="noSeries" detailKey="noSeriesDetail" />
+        <EmptyState
+          ns="comics"
+          titleKey="noSeries"
+          detailKey="noSeriesDetail"
+        />
       ) : (
         <>
           <div className={styles.seriesList}>
             {query.data.data.map((series) => (
               <article className={styles.seriesRow} key={series.id}>
                 <div className={styles.seriesInfo}>
-                  <h2><Link to={`/comics/series/${series.slug}`}>{series.title}</Link></h2>
+                  <h2>
+                    <Link to={`/comics/series/${series.slug}`}>
+                      {series.title}
+                    </Link>
+                  </h2>
                   <p>
-                    {[series.publisher, series.startYear, series.status, t("comicCount", { count: series.visibleComicCount })]
+                    {[
+                      series.publisher,
+                      series.startYear,
+                      series.status,
+                      t("comicCount", { count: series.visibleComicCount }),
+                    ]
                       .filter((value) => value != null && value !== "")
                       .join(" · ")}
                   </p>

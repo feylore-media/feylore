@@ -64,7 +64,9 @@ export function PeopleEditPage() {
 
   return (
     <div className={`${detailStyles.detailWorkspace} ${styles.editorPage}`}>
-      <NavBackLink to={peopleEntityPath(slug)}>{editorData?.person.name}</NavBackLink>
+      <NavBackLink to={peopleEntityPath(slug)}>
+        {editorData?.person.name}
+      </NavBackLink>
 
       <h1 className={detailStyles.identityTitle}>{t("editMetadataTitle")}</h1>
       <p className={styles.fetchingNote}>{t("metadataEditorHelp")}</p>
@@ -95,7 +97,9 @@ export function PeopleEditPage() {
               onFieldChange={editFieldValue}
               onToggleLock={(fieldId) => void toggleFieldLock(fieldId)}
               onAdopt={adoptProviderValue}
-              kindOf={(fieldId) => getPersonFieldKind(fieldId as CanonicalFieldId)}
+              kindOf={(fieldId) =>
+                getPersonFieldKind(fieldId as CanonicalFieldId)
+              }
             />
           ) : (
             <p className={styles.fetchingNote}>{t("metadataEditorEmpty")}</p>
@@ -110,7 +114,10 @@ export function PeopleEditPage() {
           >
             {t("save")}
           </Button>
-          <Button type="button" onClick={() => navigate(peopleEntityPath(slug))}>
+          <Button
+            type="button"
+            onClick={() => navigate(peopleEntityPath(slug))}
+          >
             {t("cancel")}
           </Button>
         </div>

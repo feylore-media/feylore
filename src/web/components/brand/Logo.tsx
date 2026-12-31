@@ -1,6 +1,9 @@
 import styles from "./logo.module.css";
 import { DEFAULT_LOGO_SRC } from "./defaults";
-import { useInstanceDisplayName, useInstanceLogoUrl } from "../../app/instance-context";
+import {
+  useInstanceDisplayName,
+  useInstanceLogoUrl,
+} from "../../app/instance-context";
 
 type LogoSize = "xs" | "sm" | "md" | "lg";
 

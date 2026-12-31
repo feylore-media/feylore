@@ -51,7 +51,9 @@ function sectionToSearchEntry(
   section: AdminSection,
   groupLabel?: string,
 ): AdminSearchEntry {
-  const label = groupLabel ? `${groupLabel} → ${section.navKey}` : section.navKey;
+  const label = groupLabel
+    ? `${groupLabel} → ${section.navKey}`
+    : section.navKey;
   return {
     id: section.id,
     label,

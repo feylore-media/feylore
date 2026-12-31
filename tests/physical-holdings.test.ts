@@ -57,7 +57,9 @@ describe("Physical book ownership", () => {
       await db.insert(schema.users).values({
         id: userId,
         email,
-        username,
+        displayNameNormalized: "test user",
+        discriminator: "7023",
+        profileHandle: username,
         displayName: username,
         passwordHash: await hash("password123"),
       });

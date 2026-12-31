@@ -143,7 +143,7 @@ export type PresenceStatusUpdateInput = z.infer<
 >;
 
 export const presenceSnapshotSchema = z.object({
-  username: z.string(),
+  userId: z.string().uuid(),
   availability: z.enum(PRESENCE_EFFECTIVE_AVAILABILITY),
   availabilityMode: z.enum(PRESENCE_AVAILABILITY_MODES).optional(),
   customStatus: presenceCustomStatusSchema.nullable(),
@@ -224,17 +224,17 @@ export const presencePreferencesUpdateSchema =
 export type PresenceRealtimeEvent =
   | {
       type: "presence.snapshot";
-      username: string;
+      userId: string;
       snapshot: PresenceSnapshot;
     }
   | {
       type: "presence.updated";
-      username: string;
+      userId: string;
       snapshot: PresenceSnapshot;
     }
   | {
       type: "presence.removed";
-      username: string;
+      userId: string;
       reason:
         | "ended"
         | "expired"

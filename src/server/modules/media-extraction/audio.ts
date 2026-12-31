@@ -285,7 +285,7 @@ export async function readEmbeddedAudioArtwork(
     inCover = false,
   ): Promise<EmbeddedArtwork | undefined> {
     if (depth > 6) throw new ArtworkLimit();
-    for (let offset = start; offset + 8 <= end; ) {
+    for (let offset = start; offset + 8 <= end;) {
       if (++boxes > MAX_ENTRIES) throw new ArtworkLimit();
       const header = await read(offset, 8);
       const kind = header.toString("ascii", 4, 8);

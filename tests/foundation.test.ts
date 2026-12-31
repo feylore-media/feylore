@@ -60,7 +60,6 @@ describe("Feylore foundation integration", () => {
       where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
     });
     await ensureTestUser(db2, "admin@test.local", {
-      username: "admin",
       displayName: "Admin",
       roleId: adminRole?.id,
     });
@@ -69,7 +68,6 @@ describe("Feylore foundation integration", () => {
       where: eq(schema.roles.name, ROLE_NAMES.MEMBER),
     });
     await ensureTestUser(db2, "member@test.local", {
-      username: "member",
       displayName: "Member",
       roleId: memberRole?.id,
     });

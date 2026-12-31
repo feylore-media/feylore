@@ -20,6 +20,9 @@ export interface MediaProcessResult {
 
 export interface MediaDomainProcessor {
   readonly domain: string;
-  canProcess(input: { domain?: string; representationDomainModule?: string }): boolean;
+  canProcess(input: {
+    domain?: string;
+    representationDomainModule?: string;
+  }): boolean;
   process(ctx: MediaProcessContext): Promise<MediaProcessResult>;
 }

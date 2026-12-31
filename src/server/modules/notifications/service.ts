@@ -131,7 +131,6 @@ export class NotificationService {
     const rows = await this.db
       .select({
         row: schema.notifications,
-        actorUsername: schema.users.username,
         actorDisplayName: schema.users.displayName,
         actorAvatarFileId: schema.users.avatarFileId,
       })
@@ -146,8 +145,8 @@ export class NotificationService {
 
     const items = rows
       .slice(0, limit)
-      .map(({ row, actorUsername, actorDisplayName, actorAvatarFileId }) =>
-        this.toPublic(row, actorDisplayName, actorAvatarFileId, actorUsername),
+      .map(({ row, actorDisplayName, actorAvatarFileId }) =>
+        this.toPublic(row, actorDisplayName, actorAvatarFileId),
       );
     const hasMore = rows.length > limit;
     return {
@@ -522,7 +521,6 @@ export class NotificationService {
     row: typeof schema.notifications.$inferSelect,
     actorDisplayName: string | null,
     actorAvatarFileId: string | null = null,
-    actorUsername: string | null = null,
   ): NotificationPublic {
     return {
       id: row.id,
@@ -533,8 +531,8 @@ export class NotificationService {
       actorUserId: row.actorUserId,
       actorDisplayName,
       actorAvatarUrl:
-        actorAvatarFileId && actorUsername
-          ? `/api/v1/profiles/${encodeURIComponent(actorUsername)}/avatar?v=${encodeURIComponent(actorAvatarFileId)}`
+        actorAvatarFileId && row.actorUserId
+          ? `/api/v1/users/${encodeURIComponent(row.actorUserId)}/avatar?v=${encodeURIComponent(actorAvatarFileId)}`
           : null,
       subjectType: row.subjectType,
       subjectId: row.subjectId,

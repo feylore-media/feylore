@@ -14,8 +14,12 @@ describe("job timing profile", () => {
 
   it("defaults to production idle-optimized timing and accepts test injection", () => {
     expect(getJobTimingProfile()).toEqual(PRODUCTION_JOB_TIMING);
-    expect(PRODUCTION_JOB_TIMING.pollingIntervalSeconds).toBeGreaterThanOrEqual(5);
-    expect(PRODUCTION_JOB_TIMING.reconcileIntervalMs).toBeGreaterThanOrEqual(15_000);
+    expect(PRODUCTION_JOB_TIMING.pollingIntervalSeconds).toBeGreaterThanOrEqual(
+      5,
+    );
+    expect(PRODUCTION_JOB_TIMING.reconcileIntervalMs).toBeGreaterThanOrEqual(
+      15_000,
+    );
     setJobTimingProfile(TEST_JOB_TIMING);
     expect(getJobTimingProfile().leaseSeconds).toBe(5);
     expect(getJobTimingProfile().pollingIntervalSeconds).toBe(0.5);

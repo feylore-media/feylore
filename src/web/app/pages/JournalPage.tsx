@@ -3,14 +3,7 @@ import { useNavigate, useParams } from "react-router";
 import type { ContentVisibility } from "@shared/consumption";
 import { api, formatApiError } from "../api";
 import { Button, Input, Select } from "../../components/primitives";
-import {
-  Notice,
-  Tab,
-  TabList,
-  TabPanel,
-  Tabs,
-  Tag,
-} from "../../components/ui";
+import { Notice, Tab, TabList, TabPanel, Tabs, Tag } from "../../components/ui";
 import { EmptyState, LoadingState } from "../../components/states";
 import { ActivityHeatmapSidebar } from "../../components/journal/ActivityHeatmapSidebar";
 import { ConsumptionHistoryTimeline } from "../../components/journal/ConsumptionHistoryTimeline";
@@ -25,7 +18,8 @@ import {
 } from "../../components/journal/types";
 import styles from "../../components/journal/journal.module.css";
 
-type JournalPageTab = "history" | "entries" | "quotes" | "bookmarks" | "reviews";
+type JournalPageTab =
+  "history" | "entries" | "quotes" | "bookmarks" | "reviews";
 
 const TAB_VALUES: JournalPageTab[] = [
   "history",
@@ -166,7 +160,13 @@ export function JournalPage() {
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: "var(--space-4)",
+      }}
+    >
       <header
         style={{
           display: "flex",
@@ -185,7 +185,8 @@ export function JournalPage() {
               fontSize: "var(--font-size-sm)",
             }}
           >
-            Your consumption history, notes, quotes, bookmarks, and reviews across all media.
+            Your consumption history, notes, quotes, bookmarks, and reviews
+            across all media.
           </p>
         </div>
         <Button variant="primary" onClick={() => setComposerOpen(true)}>
@@ -243,182 +244,202 @@ export function JournalPage() {
           )}
         </TabPanel>
 
-        {(["entries", "quotes", "bookmarks", "reviews"] as const).map((tabId) => (
-          <TabPanel key={tabId} id={tabId}>
-            <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-              <div className={styles.filterRow}>
-                <Input
-                  value={entrySearch}
-                  onChange={(e) => {
-                    setEntriesOffset(0);
-                    setEntrySearch(e.target.value);
-                  }}
-                  placeholder="Search entries, quotes, or work titles..."
-                  style={{ minWidth: "240px", flex: "1 1 240px" }}
-                  aria-label="Search journal entries"
-                />
-                <Select
-                  aria-label="Filter by media type"
-                  value={entryWorkType}
-                  onChange={(e) => {
-                    setEntriesOffset(0);
-                    setEntryWorkType(e.target.value);
-                  }}
-                >
-                  <option value="">All works &amp; standalone</option>
-                  <option value="book">Books</option>
-                  <option value="audiobook">Audiobooks</option>
-                  <option value="comic">Comics</option>
-                  <option value="movie">Movies</option>
-                  <option value="tv_episode">TV</option>
-                  <option value="podcast_episode">Podcasts</option>
-                  <option value="album">Music</option>
-                </Select>
-                <Select
-                  aria-label="Filter by privacy"
-                  value={entryVisibility}
-                  onChange={(e) => {
-                    setEntriesOffset(0);
-                    setEntryVisibility(e.target.value);
-                  }}
-                >
-                  <option value="">All visibility</option>
-                  <option value="private">Private</option>
-                  <option value="followers">Followers</option>
-                  <option value="app">App</option>
-                </Select>
-              </div>
+        {(["entries", "quotes", "bookmarks", "reviews"] as const).map(
+          (tabId) => (
+            <TabPanel key={tabId} id={tabId}>
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "var(--space-4)",
+                }}
+              >
+                <div className={styles.filterRow}>
+                  <Input
+                    value={entrySearch}
+                    onChange={(e) => {
+                      setEntriesOffset(0);
+                      setEntrySearch(e.target.value);
+                    }}
+                    placeholder="Search entries, quotes, or work titles..."
+                    style={{ minWidth: "240px", flex: "1 1 240px" }}
+                    aria-label="Search journal entries"
+                  />
+                  <Select
+                    aria-label="Filter by media type"
+                    value={entryWorkType}
+                    onChange={(e) => {
+                      setEntriesOffset(0);
+                      setEntryWorkType(e.target.value);
+                    }}
+                  >
+                    <option value="">All works &amp; standalone</option>
+                    <option value="book">Books</option>
+                    <option value="audiobook">Audiobooks</option>
+                    <option value="comic">Comics</option>
+                    <option value="movie">Movies</option>
+                    <option value="tv_episode">TV</option>
+                    <option value="podcast_episode">Podcasts</option>
+                    <option value="album">Music</option>
+                  </Select>
+                  <Select
+                    aria-label="Filter by privacy"
+                    value={entryVisibility}
+                    onChange={(e) => {
+                      setEntriesOffset(0);
+                      setEntryVisibility(e.target.value);
+                    }}
+                  >
+                    <option value="">All visibility</option>
+                    <option value="private">Private</option>
+                    <option value="followers">Followers</option>
+                    <option value="app">App</option>
+                  </Select>
+                </div>
 
-              {entriesLoading ? (
-                <LoadingState />
-              ) : entries.length === 0 ? (
-                <EmptyState
-                  title="No matching entries"
-                  detail="Create a standalone note or capture quotes, highlights, and bookmarks while reading or listening."
-                />
-              ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
-                  {entries.map((item) => (
-                    <article
-                      key={`${item.kind}-${item.id}`}
-                      className={styles.entryCard}
-                    >
-                      <div className={styles.entryHeader}>
-                        <div className={styles.entryMeta}>
-                          <Tag role="accent">{item.kind}</Tag>
-                          {item.workType ? (
-                            <Tag role="neutral">
-                              {formatMediaLabel(item.workType)}
-                            </Tag>
-                          ) : (
-                            <Tag role="neutral">Standalone</Tag>
-                          )}
-                          {item.workSnapshot?.title ? (
-                            <strong>{item.workSnapshot.title}</strong>
-                          ) : item.title ? (
-                            <strong>{item.title}</strong>
-                          ) : null}
-                          <Tag role="neutral">
-                            {formatSourceLabel(item.sourceType)}
-                          </Tag>
-                          <span>
-                            {new Date(item.createdAt).toLocaleDateString()}
-                          </span>
-                        </div>
-
-                        {(item.kind === "note" ||
-                          item.kind === "quote" ||
-                          item.kind === "highlight") && (
-                          <div style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
-                            <Select
-                              aria-label="Entry visibility"
-                              value={item.visibility}
-                              onChange={(e) =>
-                                void updateEntryVisibility(
-                                  item.id,
-                                  e.target.value as ContentVisibility,
-                                )
-                              }
-                            >
-                              <option value="private">Private</option>
-                              <option value="followers">Followers</option>
-                              <option value="app">App</option>
-                            </Select>
-                            <Button
-                              variant="subtle"
-                              size="sm"
-                              onClick={() => void deleteEntry(item.id)}
-                            >
-                              Delete
-                            </Button>
-                          </div>
-                        )}
-                      </div>
-
-                      {item.kind === "quote" ? (
-                        <blockquote className={styles.entryQuote}>
-                          {item.content}
-                        </blockquote>
-                      ) : item.content ? (
-                        <p style={{ margin: 0 }}>{item.content}</p>
-                      ) : null}
-
-                      {item.note ? (
-                        <p
-                          style={{
-                            margin: 0,
-                            fontSize: "var(--font-size-sm)",
-                            color: "var(--color-text-muted)",
-                          }}
-                        >
-                          {item.note}
-                        </p>
-                      ) : null}
-                    </article>
-                  ))}
-
+                {entriesLoading ? (
+                  <LoadingState />
+                ) : entries.length === 0 ? (
+                  <EmptyState
+                    title="No matching entries"
+                    detail="Create a standalone note or capture quotes, highlights, and bookmarks while reading or listening."
+                  />
+                ) : (
                   <div
                     style={{
                       display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
+                      flexDirection: "column",
+                      gap: "var(--space-3)",
                     }}
                   >
-                    <span
+                    {entries.map((item) => (
+                      <article
+                        key={`${item.kind}-${item.id}`}
+                        className={styles.entryCard}
+                      >
+                        <div className={styles.entryHeader}>
+                          <div className={styles.entryMeta}>
+                            <Tag role="accent">{item.kind}</Tag>
+                            {item.workType ? (
+                              <Tag role="neutral">
+                                {formatMediaLabel(item.workType)}
+                              </Tag>
+                            ) : (
+                              <Tag role="neutral">Standalone</Tag>
+                            )}
+                            {item.workSnapshot?.title ? (
+                              <strong>{item.workSnapshot.title}</strong>
+                            ) : item.title ? (
+                              <strong>{item.title}</strong>
+                            ) : null}
+                            <Tag role="neutral">
+                              {formatSourceLabel(item.sourceType)}
+                            </Tag>
+                            <span>
+                              {new Date(item.createdAt).toLocaleDateString()}
+                            </span>
+                          </div>
+
+                          {(item.kind === "note" ||
+                            item.kind === "quote" ||
+                            item.kind === "highlight") && (
+                            <div
+                              style={{
+                                display: "flex",
+                                gap: "var(--space-2)",
+                                alignItems: "center",
+                              }}
+                            >
+                              <Select
+                                aria-label="Entry visibility"
+                                value={item.visibility}
+                                onChange={(e) =>
+                                  void updateEntryVisibility(
+                                    item.id,
+                                    e.target.value as ContentVisibility,
+                                  )
+                                }
+                              >
+                                <option value="private">Private</option>
+                                <option value="followers">Followers</option>
+                                <option value="app">App</option>
+                              </Select>
+                              <Button
+                                variant="subtle"
+                                size="sm"
+                                onClick={() => void deleteEntry(item.id)}
+                              >
+                                Delete
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+
+                        {item.kind === "quote" ? (
+                          <blockquote className={styles.entryQuote}>
+                            {item.content}
+                          </blockquote>
+                        ) : item.content ? (
+                          <p style={{ margin: 0 }}>{item.content}</p>
+                        ) : null}
+
+                        {item.note ? (
+                          <p
+                            style={{
+                              margin: 0,
+                              fontSize: "var(--font-size-sm)",
+                              color: "var(--color-text-muted)",
+                            }}
+                          >
+                            {item.note}
+                          </p>
+                        ) : null}
+                      </article>
+                    ))}
+
+                    <div
                       style={{
-                        fontSize: "var(--font-size-xs)",
-                        color: "var(--color-text-muted)",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
                       }}
                     >
-                      Showing {entriesOffset + 1}–
-                      {entriesOffset + entries.length} of {entriesTotal}
-                    </span>
-                    <div style={{ display: "flex", gap: "var(--space-2)" }}>
-                      <Button
-                        variant="subtle"
-                        size="sm"
-                        disabled={entriesOffset === 0}
-                        onClick={() =>
-                          setEntriesOffset((o) => Math.max(0, o - 40))
-                        }
+                      <span
+                        style={{
+                          fontSize: "var(--font-size-xs)",
+                          color: "var(--color-text-muted)",
+                        }}
                       >
-                        Previous
-                      </Button>
-                      <Button
-                        variant="subtle"
-                        size="sm"
-                        disabled={!entriesHasMore}
-                        onClick={() => setEntriesOffset((o) => o + 40)}
-                      >
-                        Next
-                      </Button>
+                        Showing {entriesOffset + 1}–
+                        {entriesOffset + entries.length} of {entriesTotal}
+                      </span>
+                      <div style={{ display: "flex", gap: "var(--space-2)" }}>
+                        <Button
+                          variant="subtle"
+                          size="sm"
+                          disabled={entriesOffset === 0}
+                          onClick={() =>
+                            setEntriesOffset((o) => Math.max(0, o - 40))
+                          }
+                        >
+                          Previous
+                        </Button>
+                        <Button
+                          variant="subtle"
+                          size="sm"
+                          disabled={!entriesHasMore}
+                          onClick={() => setEntriesOffset((o) => o + 40)}
+                        >
+                          Next
+                        </Button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              )}
-            </div>
-          </TabPanel>
-        ))}
+                )}
+              </div>
+            </TabPanel>
+          ),
+        )}
       </Tabs>
 
       <JournalComposerDialog

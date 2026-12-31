@@ -156,42 +156,48 @@ export async function registerVideoRoutes(
   });
 
   // Serve HLS playlist for an active transcode/remux session
-  app.get("/api/v1/video/sessions/:sessionId/index.m3u8", async (request, reply) => {
-    const user = requireAuth(request);
-    const { sessionId } = z
-      .object({ sessionId: z.string().uuid() })
-      .parse(request.params);
-    const session = ctx.videoTranscode.getSessionForUser(sessionId, user.id);
-    if (!session) throw new NotFoundError("Playback session not found");
-    const playlist = await fs
-      .readFile(path.join(session.tempDir, "index.m3u8"), "utf8")
-      .catch(() => null);
-    if (!playlist) throw new NotFoundError("HLS playlist not ready");
-    reply
-      .header("content-type", "application/vnd.apple.mpegurl")
-      .header("cache-control", "no-store")
-      .send(playlist);
-  });
+  app.get(
+    "/api/v1/video/sessions/:sessionId/index.m3u8",
+    async (request, reply) => {
+      const user = requireAuth(request);
+      const { sessionId } = z
+        .object({ sessionId: z.string().uuid() })
+        .parse(request.params);
+      const session = ctx.videoTranscode.getSessionForUser(sessionId, user.id);
+      if (!session) throw new NotFoundError("Playback session not found");
+      const playlist = await fs
+        .readFile(path.join(session.tempDir, "index.m3u8"), "utf8")
+        .catch(() => null);
+      if (!playlist) throw new NotFoundError("HLS playlist not ready");
+      reply
+        .header("content-type", "application/vnd.apple.mpegurl")
+        .header("cache-control", "no-store")
+        .send(playlist);
+    },
+  );
 
   // Serve individual HLS segments with strict filename validation
-  app.get("/api/v1/video/sessions/:sessionId/:segment", async (request, reply) => {
-    const user = requireAuth(request);
-    const { sessionId, segment } = z
-      .object({ sessionId: z.string().uuid(), segment: z.string() })
-      .parse(request.params);
-    if (!SEGMENT_FILENAME_RE.test(segment)) {
-      throw new ValidationError("Invalid HLS segment name");
-    }
-    const session = ctx.videoTranscode.getSessionForUser(sessionId, user.id);
-    if (!session) throw new NotFoundError("Playback session not found");
-    const segPath = path.join(session.tempDir, segment);
-    const data = await fs.readFile(segPath).catch(() => null);
-    if (!data) throw new NotFoundError("HLS segment not found");
-    reply
-      .header("content-type", "video/mp2t")
-      .header("cache-control", "private, max-age=3600")
-      .send(data);
-  });
+  app.get(
+    "/api/v1/video/sessions/:sessionId/:segment",
+    async (request, reply) => {
+      const user = requireAuth(request);
+      const { sessionId, segment } = z
+        .object({ sessionId: z.string().uuid(), segment: z.string() })
+        .parse(request.params);
+      if (!SEGMENT_FILENAME_RE.test(segment)) {
+        throw new ValidationError("Invalid HLS segment name");
+      }
+      const session = ctx.videoTranscode.getSessionForUser(sessionId, user.id);
+      if (!session) throw new NotFoundError("Playback session not found");
+      const segPath = path.join(session.tempDir, segment);
+      const data = await fs.readFile(segPath).catch(() => null);
+      if (!data) throw new NotFoundError("HLS segment not found");
+      reply
+        .header("content-type", "video/mp2t")
+        .header("cache-control", "private, max-age=3600")
+        .send(data);
+    },
+  );
 
   // Stop & clean up an active transcode/remux session
   app.delete("/api/v1/video/sessions/:sessionId", async (request) => {

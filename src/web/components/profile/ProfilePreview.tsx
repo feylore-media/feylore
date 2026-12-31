@@ -12,8 +12,9 @@ import { ARTIFACT_REGISTRY } from "./artifactRegistry";
 import styles from "./profile.module.css";
 
 export interface ProfilePreviewProps {
+  userId?: string;
   displayName: string;
-  username: string;
+  discriminator?: string | null;
   pronouns?: string | null;
   bio?: string | null;
   avatarUrl?: string;
@@ -36,8 +37,9 @@ export interface ProfilePreviewProps {
  * the visitor-facing `ProfileView` without a parallel widget architecture.
  */
 export function ProfilePreview({
+  userId,
   displayName,
-  username,
+  discriminator,
   pronouns,
   bio,
   avatarUrl,
@@ -69,7 +71,7 @@ export function ProfilePreview({
       const body = def.render({
         data: artifact.data,
         config: artifact.config,
-        owner: { username, displayName },
+        owner: { id: userId ?? "preview", displayName, discriminator },
       });
       if (!body) return null;
       return { artifact: { ...artifact, artifactType: normalized }, def, body };
@@ -176,8 +178,8 @@ export function ProfilePreview({
         }}
       >
         <ProfileHeader
-          username={username}
           displayName={displayName}
+          discriminator={discriminator}
           pronouns={pronouns}
           bio={bio}
           avatarUrl={avatarUrl}

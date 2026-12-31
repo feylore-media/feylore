@@ -51,7 +51,11 @@ export function isPathContainedInRoot(
   const root = path.resolve(rootPath);
   const resolved = path.resolve(absolutePath);
   const relative = path.relative(root, resolved);
-  return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+  return (
+    relative !== ".." &&
+    !relative.startsWith(`..${path.sep}`) &&
+    !path.isAbsolute(relative)
+  );
 }
 
 /** Authoritative filesystem/symlink boundary check before host FS access. */
@@ -76,12 +80,17 @@ export async function resolveSafePath(
     try {
       await fs.lstat(ancestor);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT" || ancestor === root) throw error;
+      if (
+        (error as NodeJS.ErrnoException).code !== "ENOENT" ||
+        ancestor === root
+      )
+        throw error;
       ancestor = path.dirname(ancestor);
       continue;
     }
     const realAncestor = await fs.realpath(ancestor);
-    if (!isPathContainedInRoot(realRoot, realAncestor)) throw new PathTraversalError("Symlink escapes storage root");
+    if (!isPathContainedInRoot(realRoot, realAncestor))
+      throw new PathTraversalError("Symlink escapes storage root");
     break;
   }
 

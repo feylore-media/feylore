@@ -140,10 +140,7 @@ export function SaveLibraryView({
                 onChange={(event) => setName(event.target.value)}
               />
             </FormField>
-            <FormField
-              label={t("saveViewMembership")}
-              htmlFor="save-view-mode"
-            >
+            <FormField label={t("saveViewMembership")} htmlFor="save-view-mode">
               <Select
                 id="save-view-mode"
                 value={mode}

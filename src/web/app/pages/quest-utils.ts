@@ -5,13 +5,7 @@ import { getQuestStyle, type QuestStyleDefinition } from "@shared/challenges";
 /* Shared Quest web helpers (kept out of component files for fast refresh). */
 
 export type QuestMode =
-  | "read"
-  | "listen"
-  | "watch"
-  | "tv"
-  | "podcast"
-  | "music"
-  | "any";
+  "read" | "listen" | "watch" | "tv" | "podcast" | "music" | "any";
 
 export const QUEST_MODE_DOMAINS: Record<QuestMode, string[]> = {
   read: ["books"],
@@ -38,8 +32,7 @@ export function questModeForDomains(domains: string[]): QuestMode {
   if (domains.includes("tv")) return "tv";
   if (domains.includes("podcasts")) return "podcast";
   if (domains.includes("music")) return "music";
-  if (domains.includes("audiobooks") && domains.includes("books"))
-    return "any";
+  if (domains.includes("audiobooks") && domains.includes("books")) return "any";
   if (domains.includes("audiobooks")) return "listen";
   return "read";
 }

@@ -14,7 +14,7 @@ describe("PresenceRealtimeHub", () => {
         id,
         viewerId: "viewer-1",
         sessionId: `sess-${i}`,
-        watchedUsernames: new Set(manyTargets),
+        watchedUserIds: new Set(manyTargets),
         send: () => true,
         close: () => closed.push(id),
         lastHeartbeatAt: Date.now(),
@@ -37,7 +37,7 @@ describe("PresenceRealtimeHub", () => {
       id: "conn-revoked",
       viewerId: "viewer-1",
       sessionId: "sess-revoked",
-      watchedUsernames: new Set(["alice"]),
+      watchedUserIds: new Set(["user-alice"]),
       send: (ev) => {
         events.push(ev);
         return true;
@@ -51,7 +51,7 @@ describe("PresenceRealtimeHub", () => {
     expect(closeSpy).toHaveBeenCalledTimes(1);
     expect(events[0]).toEqual({
       type: "presence.removed",
-      username: "*",
+      userId: "*",
       reason: "session_revoked",
     });
     expect(hub.hasActiveConnection("viewer-1")).toBe(false);
@@ -60,12 +60,12 @@ describe("PresenceRealtimeHub", () => {
   it("delivers bounded viewer-filtered fanout to subscribed watchers only", async () => {
     const hub = new PresenceRealtimeHub();
     hub.setResolver({
-      resolveSnapshotByUsername: async (username, viewerId) => {
+      resolveSnapshotByUserId: async (userId, viewerId) => {
         if (viewerId === "viewer-blocked") {
           return {
             event: {
               type: "presence.removed",
-              username,
+              userId,
               reason: "privacy",
             },
           };
@@ -73,9 +73,9 @@ describe("PresenceRealtimeHub", () => {
         return {
           event: {
             type: "presence.updated",
-            username,
+            userId,
             snapshot: {
-              username,
+              userId,
               availability: "online",
               customStatus: null,
               primary: null,
@@ -94,7 +94,7 @@ describe("PresenceRealtimeHub", () => {
       id: "c1",
       viewerId: "viewer-allowed",
       sessionId: "s1",
-      watchedUsernames: new Set(["alice"]),
+      watchedUserIds: new Set(["user-alice"]),
       send: (e) => {
         receivedAllowed.push(e);
         return true;
@@ -106,7 +106,7 @@ describe("PresenceRealtimeHub", () => {
       id: "c2",
       viewerId: "viewer-blocked",
       sessionId: "s2",
-      watchedUsernames: new Set(["alice"]),
+      watchedUserIds: new Set(["user-alice"]),
       send: (e) => {
         receivedBlocked.push(e);
         return true;
@@ -118,7 +118,7 @@ describe("PresenceRealtimeHub", () => {
       id: "c3",
       viewerId: "viewer-other",
       sessionId: "s3",
-      watchedUsernames: new Set(["charlie"]),
+      watchedUserIds: new Set(["user-charlie"]),
       send: (e) => {
         receivedUnrelated.push(e);
         return true;
@@ -127,7 +127,7 @@ describe("PresenceRealtimeHub", () => {
       lastHeartbeatAt: Date.now(),
     });
 
-    const count = await hub.publishForUsername("alice");
+    const count = await hub.publishForUser("user-alice");
     expect(count).toBe(2);
     expect(receivedAllowed[0]?.type).toBe("presence.updated");
     expect(receivedBlocked[0]?.type).toBe("presence.removed");
@@ -137,12 +137,12 @@ describe("PresenceRealtimeHub", () => {
   it("evicts slow or broken consumers when send returns false", async () => {
     const hub = new PresenceRealtimeHub();
     hub.setResolver({
-      resolveSnapshotByUsername: async (username) => ({
+      resolveSnapshotByUserId: async (userId) => ({
         event: {
           type: "presence.updated",
-          username,
+          userId,
           snapshot: {
-            username,
+            userId,
             availability: "online",
             customStatus: null,
             primary: null,
@@ -159,7 +159,7 @@ describe("PresenceRealtimeHub", () => {
       id: "slow-conn",
       viewerId: "viewer-slow",
       sessionId: "sess-slow",
-      watchedUsernames: new Set(["alice"]),
+      watchedUserIds: new Set(["user-alice"]),
       send: () => false,
       close: slowClose,
       lastHeartbeatAt: Date.now(),
@@ -168,7 +168,7 @@ describe("PresenceRealtimeHub", () => {
       id: "healthy-conn",
       viewerId: "viewer-healthy",
       sessionId: "sess-healthy",
-      watchedUsernames: new Set(["alice"]),
+      watchedUserIds: new Set(["user-alice"]),
       send: (ev) => {
         healthyEvents.push(ev);
         return true;
@@ -178,7 +178,7 @@ describe("PresenceRealtimeHub", () => {
     });
 
     expect(hub.getStats().totalConnections).toBe(2);
-    await hub.publishForUsername("alice");
+    await hub.publishForUser("user-alice");
     expect(slowClose).toHaveBeenCalledTimes(1);
     expect(hub.hasActiveConnection("viewer-slow")).toBe(false);
     expect(hub.hasActiveConnection("viewer-healthy")).toBe(true);

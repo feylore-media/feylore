@@ -65,7 +65,11 @@ export function CalendarToolbar({
               >
                 <Icon icon={UiBackIcon} size="sm" />
               </button>
-              <button type="button" className={styles.iconButton} onClick={onToday}>
+              <button
+                type="button"
+                className={styles.iconButton}
+                onClick={onToday}
+              >
                 {t("today")}
               </button>
               <button
@@ -84,7 +88,11 @@ export function CalendarToolbar({
       <div className={styles.filters}>
         <div className={styles.filterGroup}>
           <span className={styles.filterLabel}>{t("allMediaLabel")}</span>
-          {allDomains && <span className={styles.chipActive + " " + styles.chip}>{t("allMedia")}</span>}
+          {allDomains && (
+            <span className={styles.chipActive + " " + styles.chip}>
+              {t("allMedia")}
+            </span>
+          )}
           {FILTER_DOMAINS.map((domain) => {
             const active = domains.includes(domain);
             return (
@@ -103,7 +111,9 @@ export function CalendarToolbar({
         <div className={styles.filterGroup}>
           <span className={styles.filterLabel}>{t("myCalendarLabel")}</span>
           {allSources && (
-            <span className={styles.chipActive + " " + styles.chip}>{t("myCalendar")}</span>
+            <span className={styles.chipActive + " " + styles.chip}>
+              {t("myCalendar")}
+            </span>
           )}
           {CALENDAR_SOURCES.map((source) => {
             const active = sources.includes(source);

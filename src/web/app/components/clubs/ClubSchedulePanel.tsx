@@ -1,9 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type {
-  ClubContext,
-  ClubScheduleView,
-  ClubWork,
-} from "@shared/clubs";
+import type { ClubContext, ClubScheduleView, ClubWork } from "@shared/clubs";
 import { api } from "../../api";
 import { LoadingState } from "../../../components/states";
 import { ClubScheduleForm } from "./ClubScheduleForm";

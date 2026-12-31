@@ -4,10 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { PlaybackLocator } from "@shared/playback";
 import { useTvSeasonDetail } from "../../../hooks/tv/useTvShowDetail";
 import { ErrorState, LoadingState } from "../../../components/states";
-import {
-  tvEpisodePath,
-  tvShowPath,
-} from "../../../routes/paths";
+import { tvEpisodePath, tvShowPath } from "../../../routes/paths";
 import styles from "../../../components/tv/tv.module.css";
 
 function formatRuntime(seconds: number | null | undefined): string | null {
@@ -79,9 +76,7 @@ export function TvSeasonPage() {
                   </span>
                   <div className={styles.episodeInfo}>
                     <p className={styles.episodeTitle}>{episode.title}</p>
-                    {runtime && (
-                      <p className={styles.episodeMeta}>{runtime}</p>
-                    )}
+                    {runtime && <p className={styles.episodeMeta}>{runtime}</p>}
                   </div>
                   {pct != null && (
                     <div className={styles.episodeProgress} aria-hidden>

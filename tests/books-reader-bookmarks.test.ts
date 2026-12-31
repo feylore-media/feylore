@@ -40,7 +40,9 @@ describe("Reader bookmarks API", () => {
     await ctx.db.insert(schema.users).values({
       id: userId,
       email: "bookmarks@test.local",
-      username: "bmuser",
+      displayNameNormalized: "test user",
+      discriminator: "2018",
+      profileHandle: "bmuser",
       displayName: "BM",
       passwordHash: await hash("password123"),
     });
@@ -104,7 +106,9 @@ describe("Reader settings API", () => {
     await ctx.db.insert(schema.users).values({
       id: userId,
       email: "settings@test.local",
-      username: "setuser",
+      displayNameNormalized: "test user",
+      discriminator: "2019",
+      profileHandle: "setuser",
       displayName: "Set",
       passwordHash: await hash("password123"),
     });

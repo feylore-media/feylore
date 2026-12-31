@@ -65,7 +65,10 @@ export const NAV_ICONS: Record<NavIconName, IconPair> = {
   universes: { outline: PlanetOutlineIcon, identity: PlanetDuotoneIcon },
   books: { outline: BookOutlineIcon, identity: BookDuotoneIcon },
   comics: { outline: BookOutlineIcon, identity: BookDuotoneIcon },
-  audiobooks: { outline: HeadphonesOutlineIcon, identity: HeadphonesDuotoneIcon },
+  audiobooks: {
+    outline: HeadphonesOutlineIcon,
+    identity: HeadphonesDuotoneIcon,
+  },
   podcasts: { outline: PodcastOutlineIcon, identity: PodcastDuotoneIcon },
   music: { outline: MusicNoteOutlineIcon, identity: MusicNoteDuotoneIcon },
   movies: { outline: VideoFrameOutlineIcon, identity: VideoFrameDuotoneIcon },

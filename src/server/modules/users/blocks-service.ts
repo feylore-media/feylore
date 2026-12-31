@@ -2,12 +2,12 @@ import { and, desc, eq, inArray, or } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { NotFoundError, ValidationError } from "../../../shared/errors.js";
-import { parseUsernameInput } from "../../../shared/user-identity.js";
 
 export interface BlockedUserSummary {
   userId: string;
-  username: string;
   displayName: string;
+  discriminator: string;
+  profileHandle: string;
   avatarFileId: string | null;
   blockedAt: string;
 }
@@ -19,8 +19,9 @@ export class UserBlockService {
     const rows = await this.db
       .select({
         userId: schema.users.id,
-        username: schema.users.username,
         displayName: schema.users.displayName,
+        discriminator: schema.users.discriminator,
+        profileHandle: schema.users.profileHandle,
         avatarFileId: schema.users.avatarFileId,
         blockedAt: schema.userBlocks.createdAt,
       })
@@ -34,8 +35,9 @@ export class UserBlockService {
 
     return rows.map((row) => ({
       userId: row.userId,
-      username: row.username,
       displayName: row.displayName,
+      discriminator: row.discriminator,
+      profileHandle: row.profileHandle,
       avatarFileId: row.avatarFileId,
       blockedAt: row.blockedAt.toISOString(),
     }));
@@ -43,19 +45,24 @@ export class UserBlockService {
 
   async blockUser(
     blockerUserId: string,
-    target: { userId?: string; username?: string },
+    target: { userId?: string; profileHandle?: string },
   ): Promise<BlockedUserSummary> {
     let targetUser: typeof schema.users.$inferSelect | undefined;
     if (target.userId) {
       targetUser = await this.db.query.users.findFirst({
         where: eq(schema.users.id, target.userId),
       });
-    } else if (target.username) {
-      const normalized = parseUsernameInput(target.username);
+    } else if (target.profileHandle) {
+      const normalized = target.profileHandle.trim().toLowerCase();
       if (normalized) {
-        targetUser = await this.db.query.users.findFirst({
-          where: eq(schema.users.username, normalized),
+        const claim = await this.db.query.profileHandleClaims.findFirst({
+          where: eq(schema.profileHandleClaims.handle, normalized),
         });
+        if (claim?.claimantUserId) {
+          targetUser = await this.db.query.users.findFirst({
+            where: eq(schema.users.id, claim.claimantUserId),
+          });
+        }
       }
     }
 
@@ -66,13 +73,31 @@ export class UserBlockService {
       throw new ValidationError("You cannot block yourself");
     }
 
-    await this.db
-      .insert(schema.userBlocks)
-      .values({
-        blockerUserId,
-        blockedUserId: targetUser.id,
-      })
-      .onConflictDoNothing();
+    await this.db.transaction(async (tx) => {
+      await tx
+        .insert(schema.userBlocks)
+        .values({
+          blockerUserId,
+          blockedUserId: targetUser.id,
+        })
+        .onConflictDoNothing();
+
+      // Transactionally sever directional follows in both directions
+      await tx
+        .delete(schema.userFollows)
+        .where(
+          or(
+            and(
+              eq(schema.userFollows.followerUserId, blockerUserId),
+              eq(schema.userFollows.followedUserId, targetUser.id),
+            ),
+            and(
+              eq(schema.userFollows.followerUserId, targetUser.id),
+              eq(schema.userFollows.followedUserId, blockerUserId),
+            ),
+          ),
+        );
+    });
 
     const row = await this.db.query.userBlocks.findFirst({
       where: and(
@@ -83,14 +108,18 @@ export class UserBlockService {
 
     return {
       userId: targetUser.id,
-      username: targetUser.username,
       displayName: targetUser.displayName,
+      discriminator: targetUser.discriminator,
+      profileHandle: targetUser.profileHandle,
       avatarFileId: targetUser.avatarFileId,
       blockedAt: (row?.createdAt ?? new Date()).toISOString(),
     };
   }
 
-  async unblockUser(blockerUserId: string, targetUserId: string): Promise<void> {
+  async unblockUser(
+    blockerUserId: string,
+    targetUserId: string,
+  ): Promise<void> {
     await this.db
       .delete(schema.userBlocks)
       .where(

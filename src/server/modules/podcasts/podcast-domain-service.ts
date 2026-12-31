@@ -24,8 +24,6 @@ import {
   buildFeedAuthHeaders,
   encryptFeedAuthSecret,
   findOrCreateShowForFeedUrl,
-
-
 } from "./feed-sync.js";
 import { parsePodcastFeed } from "./feed-parser.js";
 import {
@@ -90,7 +88,8 @@ export class PodcastDomainService {
     },
   ) {
     const authType = input.authType ?? "none";
-    if(authType!=="none"&&!input.authSecret)throw new ValidationError("Feed credentials required");
+    if (authType !== "none" && !input.authSecret)
+      throw new ValidationError("Feed credentials required");
     const isPrivate = Boolean(input.isPrivate) || authType !== "none";
     const encryptedAuthSecret = encryptFeedAuthSecret(
       authType,
@@ -106,7 +105,7 @@ export class PodcastDomainService {
     let response;
     let parsedTitle = "Untitled Podcast";
     try {
-      response = await discoverFeed(input.feedUrl,authHeaders);
+      response = await discoverFeed(input.feedUrl, authHeaders);
       if (response.status < 200 || response.status >= 300) {
         throw new ValidationError(`Feed fetch failed: HTTP ${response.status}`);
       }
@@ -139,7 +138,8 @@ export class PodcastDomainService {
       .values({ userId, showId })
       .onConflictDoNothing();
 
-    if(created || authType!=="none") await this.podcasts.syncSource(feedId,false,response);
+    if (created || authType !== "none")
+      await this.podcasts.syncSource(feedId, false, response);
 
     return this.podcasts.getShowDetailById(showId, userId);
   }
@@ -207,7 +207,7 @@ export class PodcastDomainService {
         (existing.autoDownloadMode as PodcastSubscriptionPreferences["autoDownloadMode"]),
       keepLatestCount: patch.keepLatestCount ?? existing.keepLatestCount,
       deleteAfterPlayed: patch.deleteAfterPlayed ?? existing.deleteAfterPlayed,
-      notifyReleases:patch.notifyReleases ?? existing.notifyReleases,
+      notifyReleases: patch.notifyReleases ?? existing.notifyReleases,
       autoQueue: patch.autoQueue ?? existing.autoQueue,
       playbackSpeedOverride:
         patch.playbackSpeedOverride !== undefined
@@ -278,8 +278,12 @@ export class PodcastDomainService {
         saved,
         manualCompletedAt,
         archivedAt,
-        playCount: patch.markCompleted ? (existing?.playCount ?? 0) + 1 : (existing?.playCount ?? 0),
-        lastPlayedAt: patch.markCompleted ? now : (existing?.lastPlayedAt ?? null),
+        playCount: patch.markCompleted
+          ? (existing?.playCount ?? 0) + 1
+          : (existing?.playCount ?? 0),
+        lastPlayedAt: patch.markCompleted
+          ? now
+          : (existing?.lastPlayedAt ?? null),
         updatedAt: now,
       })
       .onConflictDoUpdate({
@@ -295,7 +299,9 @@ export class PodcastDomainService {
           playCount: patch.markCompleted
             ? (existing?.playCount ?? 0) + 1
             : (existing?.playCount ?? 0),
-          lastPlayedAt: patch.markCompleted ? now : (existing?.lastPlayedAt ?? null),
+          lastPlayedAt: patch.markCompleted
+            ? now
+            : (existing?.lastPlayedAt ?? null),
           updatedAt: now,
         },
       });
@@ -406,12 +412,14 @@ export class PodcastDomainService {
     });
 
     // Update independent episode triage state without losing history on rewinds/repeats
-    const existingState = await this.db.query.podcastEpisodeUserState.findFirst({
-      where: and(
-        eq(schema.podcastEpisodeUserState.userId, userId),
-        eq(schema.podcastEpisodeUserState.episodeId, episode.id),
-      ),
-    });
+    const existingState = await this.db.query.podcastEpisodeUserState.findFirst(
+      {
+        where: and(
+          eq(schema.podcastEpisodeUserState.userId, userId),
+          eq(schema.podcastEpisodeUserState.episodeId, episode.id),
+        ),
+      },
+    );
 
     const nextStatus: PodcastInboxStatus = completed
       ? "played"
@@ -465,7 +473,10 @@ export class PodcastDomainService {
   /** Inbox: unplayed / in-progress episodes across user's subscribed shows. */
   async listInboxEpisodes(
     userId: string,
-    options: { status?: "inbox" | "saved" | "archived" | "downloaded"; limit?: number } = {},
+    options: {
+      status?: "inbox" | "saved" | "archived" | "downloaded";
+      limit?: number;
+    } = {},
   ): Promise<PodcastEpisodeListItem[]> {
     const subs = await this.db
       .select({ showId: schema.podcastSubscriptions.showId })
@@ -540,7 +551,10 @@ export class PodcastDomainService {
         (st?.inboxStatus as PodcastInboxStatus | undefined) ?? "new";
       const saved = Boolean(st?.saved);
 
-      if (mode === "inbox" && (inboxStatus === "played" || inboxStatus === "archived")) {
+      if (
+        mode === "inbox" &&
+        (inboxStatus === "played" || inboxStatus === "archived")
+      ) {
         continue;
       }
       if (mode === "saved" && !saved) continue;
@@ -564,9 +578,12 @@ export class PodcastDomainService {
           (ep.mediaStorageKind as "remote" | "cached" | "managed" | "local") ??
           "remote",
         coverFileId: ep.coverFileId ?? show.coverFileId ?? undefined,
-        prepareStatus: ep.prepareStatus as PodcastEpisodeListItem["prepareStatus"],
+        prepareStatus:
+          ep.prepareStatus as PodcastEpisodeListItem["prepareStatus"],
         representationId: ep.representationId ?? undefined,
-        hasChapters: Boolean(ep.chaptersUrl || (ep.chaptersJson?.length ?? 0) > 0),
+        hasChapters: Boolean(
+          ep.chaptersUrl || (ep.chaptersJson?.length ?? 0) > 0,
+        ),
         hasTranscript: Boolean(
           (ep.transcriptsJson?.length ?? 0) > 0 || ep.transcriptText,
         ),
@@ -592,7 +609,11 @@ export class PodcastDomainService {
     forceRefresh = false,
   ): Promise<PodcastChapter[]> {
     const { episode } = await this.assertCanAccessEpisode(userId, episodeId);
-    if (!forceRefresh && episode.chaptersJson && episode.chaptersJson.length > 0) {
+    if (
+      !forceRefresh &&
+      episode.chaptersJson &&
+      episode.chaptersJson.length > 0
+    ) {
       return episode.chaptersJson;
     }
     if (!episode.chaptersUrl) return episode.chaptersJson ?? [];
@@ -608,7 +629,10 @@ export class PodcastDomainService {
         )
       : {};
 
-    const chapters = await fetchPodcastChapters(episode.chaptersUrl, authHeaders);
+    const chapters = await fetchPodcastChapters(
+      episode.chaptersUrl,
+      authHeaders,
+    );
     await this.db
       .update(schema.podcastEpisodes)
       .set({ chaptersJson: chapters, updatedAt: new Date() })
@@ -777,7 +801,8 @@ export class PodcastDomainService {
       episodeNumber: episode.episodeNumber ?? undefined,
       seasonNumber: episode.seasonNumber ?? undefined,
       coverFileId: episode.coverFileId ?? show.coverFileId ?? undefined,
-      prepareStatus: episode.prepareStatus as PodcastEpisodeListItem["prepareStatus"],
+      prepareStatus:
+        episode.prepareStatus as PodcastEpisodeListItem["prepareStatus"],
       representationId: episode.representationId ?? undefined,
       hasChapters: Boolean(
         episode.chaptersUrl || (episode.chaptersJson?.length ?? 0) > 0,
@@ -965,7 +990,9 @@ export class PodcastDomainService {
    * - NEVER deletes an episode saved/pinned or actively in-progress by ANY authorized user.
    * - Respects the most conservative `keepLatestCount` across all active subscribers.
    */
-  async enforceRetentionForShow(showId: string): Promise<{ trimmedCount: number }> {
+  async enforceRetentionForShow(
+    showId: string,
+  ): Promise<{ trimmedCount: number }> {
     const subs = await this.db
       .select()
       .from(schema.podcastSubscriptions)
@@ -1107,7 +1134,9 @@ export class PodcastDomainService {
         durationSeconds: orig.durationSeconds ?? episode.durationSeconds,
         completed: event.completedDuringSession,
         source: event.sourceType,
-        actionType: orig.actionType ?? (event.completedDuringSession ? "complete" : "play"),
+        actionType:
+          orig.actionType ??
+          (event.completedDuringSession ? "complete" : "play"),
       };
     });
   }

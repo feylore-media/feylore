@@ -21,7 +21,8 @@ registry.register({
 globalThis.fetch = Object.assign(
   async function spy() {
     process.send?.({ event: "request" });
-    if (process.env.FEYLORE_PROVIDER_HANG === "true") await new Promise(() => {});
+    if (process.env.FEYLORE_PROVIDER_HANG === "true")
+      await new Promise(() => {});
     await delay(300);
     return new Response(JSON.stringify({ title: "From worker" }));
   },

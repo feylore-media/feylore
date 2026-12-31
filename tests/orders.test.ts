@@ -63,7 +63,9 @@ describe("Shared Orders API", () => {
       await db.insert(schema.users).values({
         id: userId,
         email,
-        username: `${username}${suffix}`,
+        displayNameNormalized: "test user",
+        discriminator: "2065",
+        profileHandle: `${username}${suffix}`,
         displayName: `${username}${suffix}`,
         passwordHash: await hash("password123"),
       });
@@ -191,16 +193,31 @@ describe("Shared Orders API", () => {
   afterAll(async () => {
     if (pool) {
       const db = createDb(pool);
-      const admin = await db.query.users.findFirst({ where: eq(schema.users.email, emails[0]!) });
+      const admin = await db.query.users.findFirst({
+        where: eq(schema.users.email, emails[0]!),
+      });
       if (admin) {
-        const ownedOrders = await db.select({ id: schema.mediaOrders.id }).from(schema.mediaOrders)
+        const ownedOrders = await db
+          .select({ id: schema.mediaOrders.id })
+          .from(schema.mediaOrders)
           .where(eq(schema.mediaOrders.ownerUserId, admin.id));
         if (ownedOrders.length) {
-          const revisions = await db.select({ id: schema.mediaOrderRevisions.id }).from(schema.mediaOrderRevisions)
-            .where(inArray(schema.mediaOrderRevisions.orderId, ownedOrders.map((order) => order.id)));
+          const revisions = await db
+            .select({ id: schema.mediaOrderRevisions.id })
+            .from(schema.mediaOrderRevisions)
+            .where(
+              inArray(
+                schema.mediaOrderRevisions.orderId,
+                ownedOrders.map((order) => order.id),
+              ),
+            );
           if (revisions.length) {
-            await db.delete(schema.mediaOrderRevisionEntries)
-              .where(inArray(schema.mediaOrderRevisionEntries.revisionId, revisions.map((revision) => revision.id)));
+            await db.delete(schema.mediaOrderRevisionEntries).where(
+              inArray(
+                schema.mediaOrderRevisionEntries.revisionId,
+                revisions.map((revision) => revision.id),
+              ),
+            );
           }
         }
       }
@@ -296,7 +313,11 @@ describe("Shared Orders API", () => {
       const response = await app.inject({
         method: "POST",
         url: "/api/v1/comics",
-        headers: { cookie: adminCookie, origin: "http://localhost:5173", "content-type": "application/json" },
+        headers: {
+          cookie: adminCookie,
+          origin: "http://localhost:5173",
+          "content-type": "application/json",
+        },
         payload: {
           title: `${seriesTitle} ${issueNumberText}`,
           seriesTitle,
@@ -315,7 +336,11 @@ describe("Shared Orders API", () => {
     const order = await app.inject({
       method: "POST",
       url: "/api/v1/orders",
-      headers: { cookie: adminCookie, origin: "http://localhost:5173", "content-type": "application/json" },
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
       payload: {
         name: `Comic crossover ${suffix}`,
         type: "custom",
@@ -328,45 +353,98 @@ describe("Shared Orders API", () => {
     });
     expect(order.statusCode).toBe(201);
     const comicOrderId = order.json().data.id as string;
-    const orderDetail = await app.inject({ method: "GET", url: `/api/v1/orders/${comicOrderId}`, headers: { cookie: adminCookie } });
-    const [firstEntry, secondEntry] = orderDetail.json().data.entries as Array<{ id: string }>;
+    const orderDetail = await app.inject({
+      method: "GET",
+      url: `/api/v1/orders/${comicOrderId}`,
+      headers: { cookie: adminCookie },
+    });
+    const [firstEntry, secondEntry] = orderDetail.json().data.entries as Array<{
+      id: string;
+    }>;
     expect(firstEntry?.id).toBeTruthy();
     expect(secondEntry?.id).toBeTruthy();
     const resolveFirst = await app.inject({
       method: "POST",
       url: `/api/v1/orders/${comicOrderId}/entries/${firstEntry!.id}/resolve`,
-      headers: { cookie: adminCookie, origin: "http://localhost:5173", "content-type": "application/json" },
-      payload: { expectedRevision: 1, subjectType: "comic", subjectId: firstComicId },
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        expectedRevision: 1,
+        subjectType: "comic",
+        subjectId: firstComicId,
+      },
     });
     expect(resolveFirst.statusCode).toBe(200);
     const resolveSecond = await app.inject({
       method: "POST",
       url: `/api/v1/orders/${comicOrderId}/entries/${secondEntry!.id}/resolve`,
-      headers: { cookie: adminCookie, origin: "http://localhost:5173", "content-type": "application/json" },
-      payload: { expectedRevision: 2, subjectType: "comic", subjectId: secondComicId },
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        expectedRevision: 2,
+        subjectType: "comic",
+        subjectId: secondComicId,
+      },
     });
     expect(resolveSecond.statusCode).toBe(200);
 
-    const orderReadingState = await app.inject({ method: "GET", url: `/api/v1/orders/${comicOrderId}`, headers: { cookie: adminCookie } });
+    const orderReadingState = await app.inject({
+      method: "GET",
+      url: `/api/v1/orders/${comicOrderId}`,
+      headers: { cookie: adminCookie },
+    });
     expect(orderReadingState.json().data.entries[0]).toMatchObject({
-      readingState: { direct: false, derived: false, partial: false, digital: false, physical: false, external: false },
+      readingState: {
+        direct: false,
+        derived: false,
+        partial: false,
+        digital: false,
+        physical: false,
+        external: false,
+      },
     });
 
-    const next = await app.inject({ method: "GET", url: `/api/v1/orders/${comicOrderId}/comics/next?entry=${firstEntry!.id}`, headers: { cookie: adminCookie } });
+    const next = await app.inject({
+      method: "GET",
+      url: `/api/v1/orders/${comicOrderId}/comics/next?entry=${firstEntry!.id}`,
+      headers: { cookie: adminCookie },
+    });
     expect(next.statusCode).toBe(200);
-    expect(next.json().data).toMatchObject({ entryId: secondEntry!.id, publication: { id: secondComicId }, href: expect.stringContaining("/comics/") });
+    expect(next.json().data).toMatchObject({
+      entryId: secondEntry!.id,
+      publication: { id: secondComicId },
+      href: expect.stringContaining("/comics/"),
+    });
 
     const collectionId = await createComic("collection", true);
     const testDb = createDb(pool);
     await testDb.insert(schema.comicCollectionEntries).values({
-      id: generateId(), collectionComicId: collectionId, collectedComicId: secondComicId,
-      coverageType: "full", sortOrder: 0,
+      id: generateId(),
+      collectionComicId: collectionId,
+      collectedComicId: secondComicId,
+      coverageType: "full",
+      sortOrder: 0,
     });
     await testDb.insert(schema.workConsumptionRecords).values({
-      id: generateId(), userId: (await testDb.query.users.findFirst({ where: eq(schema.users.email, emails[0]!) }))!.id,
-      workType: "comic", workId: collectionId, status: "completed",
+      id: generateId(),
+      userId: (await testDb.query.users.findFirst({
+        where: eq(schema.users.email, emails[0]!),
+      }))!.id,
+      workType: "comic",
+      workId: collectionId,
+      status: "completed",
     });
-    const afterCollection = await app.inject({ method: "GET", url: `/api/v1/orders/${comicOrderId}/comics/next?entry=${firstEntry!.id}`, headers: { cookie: adminCookie } });
+    const afterCollection = await app.inject({
+      method: "GET",
+      url: `/api/v1/orders/${comicOrderId}/comics/next?entry=${firstEntry!.id}`,
+      headers: { cookie: adminCookie },
+    });
     expect(afterCollection.json().data).toBeNull();
   });
 

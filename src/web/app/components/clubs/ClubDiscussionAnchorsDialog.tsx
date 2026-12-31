@@ -166,7 +166,9 @@ export function ClubDiscussionAnchorsDialog({
               )}
 
               {data.anchors.length === 0 && data.general.length === 0 && (
-                <p className={styles.sectionEmpty}>{t("noDiscussionAnchors")}</p>
+                <p className={styles.sectionEmpty}>
+                  {t("noDiscussionAnchors")}
+                </p>
               )}
             </>
           )}

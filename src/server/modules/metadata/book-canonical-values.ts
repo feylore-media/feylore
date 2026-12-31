@@ -83,9 +83,7 @@ export function readBookCanonicalFieldValue(
     case "scalar": {
       if (fieldId === "isbn13") {
         return (
-          overrideMap.isbn13 ??
-          mergedValues.isbn13 ??
-          ctx.manifestationIsbn
+          overrideMap.isbn13 ?? mergedValues.isbn13 ?? ctx.manifestationIsbn
         );
       }
       return overrideMap[fieldId] ?? mergedValues[fieldId];
@@ -107,7 +105,9 @@ export function buildBookMetadataFields(input: {
 
   for (const spec of getBookCanonicalFieldSpecs()) {
     if (!isBookUserFacingField(spec.id)) continue;
-    const def = getCanonicalFieldsForModule("books").find((f) => f.id === spec.id);
+    const def = getCanonicalFieldsForModule("books").find(
+      (f) => f.id === spec.id,
+    );
     if (!def) continue;
 
     const value = readBookCanonicalFieldValue(

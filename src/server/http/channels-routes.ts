@@ -92,8 +92,9 @@ async function authenticateIptvClient(
     user: {
       id: userRow.id,
       email: userRow.email,
-      username: userRow.username,
       displayName: userRow.displayName,
+      discriminator: userRow.discriminator,
+      profileHandle: userRow.profileHandle,
       locale: userRow.locale,
       permissions,
       roleNames,

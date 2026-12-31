@@ -1234,7 +1234,7 @@ export async function resolveArtifactData(
 
 export async function buildViewerProfileView(
   deps: ViewDeps,
-  username: string,
+  userId: string,
   viewer: AuthUser,
 ): Promise<ViewerProfileView> {
   const {
@@ -1248,7 +1248,7 @@ export async function buildViewerProfileView(
   } = deps;
   const disclosureDeps: DisclosureDeps = { libraryMembership, systemSettings };
   const viewerId = viewer.id;
-  const user = await profiles.findByUsername(username);
+  const user = await profiles.findById(userId);
   if (!user) throw new NotFoundError("Profile not found");
   const isOwner = viewerId === user.id;
   const canView = await profiles.canViewProfileAsync(user, viewerId);
@@ -1318,16 +1318,18 @@ export async function buildViewerProfileView(
       : [];
 
   return {
-    username: user.username,
+    id: user.id,
     displayName: user.displayName,
+    discriminator: user.discriminator,
+    profileHandle: user.profileHandle,
     pronouns: extended.pronouns ?? null,
     bio: user.bio ?? null,
     avatarUrl: isOwner
       ? profiles.selfAvatarUrl(user.avatarFileId)
-      : profiles.avatarUrl(user.avatarFileId, user.username),
+      : profiles.avatarUrl(user.avatarFileId, user.id),
     bannerUrl: isOwner
       ? platform.selfBannerUrl(extended.bannerFileId ?? null)
-      : platform.bannerUrl(extended.bannerFileId ?? null, user.username),
+      : platform.bannerUrl(extended.bannerFileId ?? null, user.id),
     profileVisibility:
       user.profileVisibility as ViewerProfileView["profileVisibility"],
     isOwner,
@@ -1363,8 +1365,10 @@ export async function filterFollowListForViewer(
   }>,
 ) {
   const visible: Array<{
-    username: string;
+    id: string;
     displayName: string;
+    discriminator: string;
+    profileHandle: string;
     avatarUrl?: string;
     cosmetics?: ReturnType<typeof normalizeProfileCosmetics> | null;
   }> = [];
@@ -1372,12 +1376,11 @@ export async function filterFollowListForViewer(
     const canView = await deps.profiles.canViewProfileAsync(row.user, viewerId);
     if (!canView) continue;
     visible.push({
-      username: row.user.username,
+      id: row.user.id,
       displayName: row.user.displayName,
-      avatarUrl: deps.profiles.avatarUrl(
-        row.user.avatarFileId,
-        row.user.username,
-      ),
+      discriminator: row.user.discriminator,
+      profileHandle: row.user.profileHandle,
+      avatarUrl: deps.profiles.avatarUrl(row.user.avatarFileId, row.user.id),
       cosmetics: normalizeProfileCosmetics(row.cosmetics),
     });
   }
@@ -1393,11 +1396,11 @@ export async function filterFollowListForViewer(
  */
 export async function buildProfileCardView(
   deps: ViewDeps,
-  username: string,
+  userId: string,
   viewerId: string,
 ): Promise<ProfileCardView> {
   const { profiles, platform } = deps;
-  const user = await profiles.findByUsername(username);
+  const user = await profiles.findById(userId);
   if (!user) throw new NotFoundError("Profile not found");
   const canView = await profiles.canViewProfileAsync(user, viewerId);
   if (!canView) throw new NotFoundError("Profile not found");
@@ -1409,9 +1412,10 @@ export async function buildProfileCardView(
 
   return {
     userId: user.id,
-    username: user.username,
     displayName: user.displayName,
-    avatarUrl: profiles.avatarUrl(user.avatarFileId, user.username),
+    discriminator: user.discriminator,
+    profileHandle: user.profileHandle,
+    avatarUrl: profiles.avatarUrl(user.avatarFileId, user.id),
     pronouns: extended.pronouns ?? null,
     bio: truncateProfileCardBio(user.bio),
     followerCount: followState.followers,

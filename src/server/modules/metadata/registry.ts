@@ -131,7 +131,9 @@ export class MetadataProviderRegistry {
         }),
       )
       .parse(provider.datasets ?? []);
-    if (new Set(datasets.map((dataset) => dataset.id)).size !== datasets.length) {
+    if (
+      new Set(datasets.map((dataset) => dataset.id)).size !== datasets.length
+    ) {
       throw new Error("Duplicate provider dataset descriptor");
     }
     metadataProviderPolicyPatchSchema.parse(provider.infrastructure ?? {});
@@ -251,7 +253,9 @@ export class MetadataProviderRegistry {
         return provider.ratings(validatedContext, parsedConfig);
       }
       if (validatedContext.lookupMethod === "search" && provider.search) {
-        return (await provider.search(validatedContext, parsedConfig))[0] ?? null;
+        return (
+          (await provider.search(validatedContext, parsedConfig))[0] ?? null
+        );
       }
       if (validatedContext.lookupMethod === "identifier" && provider.lookup) {
         return provider.lookup(validatedContext, parsedConfig);

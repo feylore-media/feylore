@@ -66,21 +66,18 @@ export function registerConnectedAccountsRoutes(
     },
   );
 
-  app.post(
-    "/api/v1/account/connected-accounts/trakt/sync",
-    async (request) => {
-      const user = requireAuth(request);
-      const data = await syncTraktPersonalAccount({
-        db: ctx.db,
-        connectedAccounts: ctx.connectedAccounts,
-        movies: ctx.movies,
-        userState: ctx.userState,
-        videoDomain: ctx.videoDomain,
-        userId: user.id,
-      });
-      return { data };
-    },
-  );
+  app.post("/api/v1/account/connected-accounts/trakt/sync", async (request) => {
+    const user = requireAuth(request);
+    const data = await syncTraktPersonalAccount({
+      db: ctx.db,
+      connectedAccounts: ctx.connectedAccounts,
+      movies: ctx.movies,
+      userState: ctx.userState,
+      videoDomain: ctx.videoDomain,
+      userId: user.id,
+    });
+    return { data };
+  });
 
   // --- Admin Instance-Level Availability Controls (never exposes any user tokens) ---
 
@@ -111,7 +108,10 @@ export function registerConnectedAccountsRoutes(
     const body = z
       .object({
         kind: z.enum(["diary", "watched", "watchlist", "ratings"]),
-        csv: z.string().min(1).max(10 * 1024 * 1024),
+        csv: z
+          .string()
+          .min(1)
+          .max(10 * 1024 * 1024),
       })
       .parse(request.body);
     const data = await importLetterboxdCsv({

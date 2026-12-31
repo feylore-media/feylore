@@ -3,9 +3,9 @@ export {
   AvatarCropDialog,
   type AvatarCropDialogProps,
 } from "./AvatarCropDialog";
-export { UserHandle, UserLink } from "./UserHandle";
 export {
   UserIdentity,
+  UserLink,
   UserHoverCardAnchor,
   UserHoverCardBody,
   type UserIdentityProps,

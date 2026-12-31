@@ -28,12 +28,14 @@ import {
 import { AuthorizationService } from "../authorization/service.js";
 import type { ProfileService } from "./profile-service.js";
 import type { ApplicationConfigService } from "../settings/application-config-service.js";
+import { allocateUserIdentity } from "./identity-allocation.js";
 
 export interface AdminUserSummary {
   id: string;
   email: string;
-  username: string;
   displayName: string;
+  discriminator: string;
+  profileHandle: string;
   disabledAt: Date | null;
   roleNames: string[];
   lastLoginAt: Date | null;
@@ -92,16 +94,6 @@ export class UserAdminService {
     }
   }
 
-  private async assertUniqueUsername(username: string, excludeUserId?: string) {
-    const normalized = username.toLowerCase();
-    const existing = await this.db.query.users.findFirst({
-      where: sql`lower(${schema.users.username}) = ${normalized}`,
-    });
-    if (existing && existing.id !== excludeUserId) {
-      throw new ConflictError("Username is already in use");
-    }
-  }
-
   private async assignRoles(userId: string, roleNames: string[]) {
     await this.db
       .delete(schema.userRoles)
@@ -129,12 +121,12 @@ export class UserAdminService {
   async listUsers(raw: unknown = {}) {
     const q = administrationPageSchema.parse(raw);
     const result = await this.db
-      .execute(sql`SELECT u.id,u.email,u.username,u.display_name AS "displayName",u.disabled_at AS "disabledAt",u.created_at AS "createdAt",
+      .execute(sql`SELECT u.id,u.email,u.display_name AS "displayName",u.discriminator,u.profile_handle AS "profileHandle",u.disabled_at AS "disabledAt",u.created_at AS "createdAt",
       coalesce((SELECT jsonb_agg(r.name ORDER BY r.name) FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id),'[]') AS "roleNames",
       (SELECT max(s.created_at) FROM sessions s WHERE s.user_id=u.id) AS "lastLoginAt"
       FROM users u WHERE (${q.cursor ?? null}::uuid IS NULL OR u.id>${q.cursor ?? null}::uuid)
       AND (${q.status ?? null}::text IS NULL OR (u.disabled_at IS NOT NULL)=(${q.status ?? null}='disabled'))
-      AND (${q.q}='' OR position(lower(${q.q}) in lower(u.username||' '||u.display_name||' '||u.email))>0)
+      AND (${q.q}='' OR position(lower(${q.q}) in lower(u.display_name||'#'||u.discriminator||' '||u.profile_handle||' '||u.email||' '||u.id::text))>0)
       AND (${q.role ?? null}::text IS NULL OR EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.name=${q.role ?? null}))
       ORDER BY u.id LIMIT ${q.limit + 1}`);
     return {
@@ -218,8 +210,9 @@ export class UserAdminService {
         .digest("hex"),
       id: user.id,
       email: user.email,
-      username: user.username,
       displayName: user.displayName,
+      discriminator: user.discriminator,
+      profileHandle: user.profileHandle,
       disabledAt: user.disabledAt,
       createdAt: user.createdAt,
       roleNames: await this.loadRoleNames(id),
@@ -233,7 +226,6 @@ export class UserAdminService {
   async createUser(
     input: {
       email: string;
-      username: string;
       displayName: string;
       password?: string;
       roleNames?: string[];
@@ -253,9 +245,7 @@ export class UserAdminService {
       );
     await requireCurrentGrant(this.db, actorId, PERMISSIONS.USERS_WRITE);
     const email = input.email.trim().toLowerCase();
-    const username = this.profiles.validateUsernameForCreate(input.username);
     await this.assertUniqueEmail(email);
-    await this.assertUniqueUsername(username);
 
     const roleNames = input.roleNames ?? [ROLE_NAMES.MEMBER];
     await this.roleGrant(roleNames, actorId, true);
@@ -264,12 +254,18 @@ export class UserAdminService {
 
     const userId = generateId();
     const passwordHash = input.password ? await hash(input.password) : null;
+    const ident = await allocateUserIdentity(this.db, {
+      userId,
+      displayName: input.displayName,
+    });
 
     await this.db.insert(schema.users).values({
       id: userId,
       email,
-      username,
-      displayName: input.displayName,
+      displayName: ident.displayName,
+      displayNameNormalized: ident.displayNameNormalized,
+      discriminator: ident.discriminator,
+      profileHandle: ident.profileHandle,
       passwordHash,
       locale,
     });
@@ -298,7 +294,6 @@ export class UserAdminService {
     id: string,
     input: {
       email?: string;
-      username?: string;
       displayName?: string;
       password?: string;
     },
@@ -336,13 +331,17 @@ export class UserAdminService {
       await this.assertUniqueEmail(email, id);
       updates.email = email;
     }
-    if (input.username !== undefined) {
-      const username = this.profiles.validateUsernameForCreate(input.username);
-      await this.assertUniqueUsername(username, id);
-      updates.username = username;
-    }
     if (input.displayName !== undefined) {
-      updates.displayName = input.displayName;
+      const ident = await allocateUserIdentity(this.db, {
+        userId: id,
+        displayName: input.displayName,
+        currentDiscriminator: user.discriminator,
+        currentProfileHandle: user.profileHandle,
+      });
+      updates.displayName = ident.displayName;
+      updates.displayNameNormalized = ident.displayNameNormalized;
+      updates.discriminator = ident.discriminator;
+      updates.profileHandle = ident.profileHandle;
     }
     if (input.password !== undefined) {
       updates.passwordHash = await hash(input.password);

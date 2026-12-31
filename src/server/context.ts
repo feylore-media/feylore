@@ -116,7 +116,6 @@ import {
 import { NotificationSourceRegistry } from "./modules/notifications/sources.js";
 import { PgBossEmailChannel } from "./modules/notifications/channels.js";
 import { SystemAnnouncementSource } from "./modules/notifications/sources/system-announcement.js";
-import { ClubMentionSource } from "./modules/notifications/sources/club-mention.js";
 import { MentionNotificationSource } from "./modules/notifications/sources/mention.js";
 import { UserBlockService } from "./modules/users/blocks-service.js";
 import { MentionService } from "./modules/mentions/service.js";
@@ -466,12 +465,6 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     domainEvents,
     notificationSourceRegistry,
     notifications,
-    new ClubMentionSource(db),
-  );
-  registerNotificationSource(
-    domainEvents,
-    notificationSourceRegistry,
-    notifications,
     new MentionNotificationSource(db, userBlocks),
   );
   for (const source of createWatchPartyNotificationSources(db)) {
@@ -752,10 +745,9 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   realtime.onSignal(async (signal) => {
     if (
       signal.topic === "presence" &&
-      signal.eventType === "presence.changed"
+      signal.eventType === "presence.changed" &&
+      signal.entityId
     ) {
-      const username =
-        typeof signal.meta?.username === "string" ? signal.meta.username : null;
       const reason =
         typeof signal.meta?.reason === "string"
           ? (signal.meta.reason as
@@ -766,9 +758,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
               | "module_disabled"
               | "invisible")
           : "ended";
-      if (username) {
-        await presenceRealtime.publishForUsername(username, reason);
-      }
+      await presenceRealtime.publishForUser(signal.entityId, reason);
     } else if (
       signal.topic === "party" &&
       signal.eventType === "party.ended" &&

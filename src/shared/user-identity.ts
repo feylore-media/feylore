@@ -1,98 +1,193 @@
-import { normalizeUsername } from "./username.js";
 import type { ProfileCosmetics } from "./profile-cosmetics.js";
 
-/**
- * Global User Identity — canonical presentation rules.
- *
- * - Database/API identity is the bare username (`sally`). The `@` prefix is
- *   presentation syntax only and must never be persisted, validated as part
- *   of the username, or embedded in URLs, mentions storage, or imports.
- * - Usernames are always rendered as `@username` when an account identity
- *   is shown. A display name may accompany the handle but never substitutes
- *   for it where an actual account identity matters.
- * - A known user identity always links to `/users/:username`.
- *   `/u/:username` remains a compatibility-only alias (router redirect
- *   target, never rendered by Feylore UI).
- */
+export const DISPLAY_NAME_MIN = 1;
+export const DISPLAY_NAME_MAX = 64;
+export const DISCRIMINATOR_RE = /^[0-9]{4}$/;
+export const PROFILE_HANDLE_RE = /^[a-z0-9][a-z0-9-]{0,69}$/;
 
-/** Minimal account-identity shape shared by identity primitives. */
+export const RESERVED_PROFILE_SLUGS = new Set([
+  "admin",
+  "api",
+  "auth",
+  "books",
+  "comics",
+  "audiobooks",
+  "podcasts",
+  "music",
+  "movies",
+  "tv",
+  "channels",
+  "clubs",
+  "shelves",
+  "universes",
+  "goals",
+  "challenges",
+  "journal",
+  "calendar",
+  "people",
+  "search",
+  "social",
+  "settings",
+  "notifications",
+  "activity",
+  "downloads",
+  "stats",
+  "login",
+  "logout",
+  "setup",
+  "me",
+  "u",
+  "users",
+  "profiles",
+  "discover",
+  "friends",
+  "messages",
+  "recommendations",
+  "invitations",
+  "system",
+  "deleted",
+  "unknown",
+]);
+
+/**
+ * Normalize a user-supplied display name:
+ * - NFC Unicode normalization
+ * - Strips ASCII control chars and Unicode bidi-override characters
+ * - Collapses consecutive whitespace to single spaces and trims
+ */
+export function normalizeDisplayName(raw: string): string {
+  const cleaned = raw
+    .normalize("NFC")
+    // eslint-disable-next-line no-control-regex
+    .replace(
+      /[\u0000-\u001F\u007F-\u009F\u200E\u200F\u202A-\u202E\u2066-\u2069]/g,
+      "",
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned;
+}
+
+export function foldDisplayName(displayName: string): string {
+  return normalizeDisplayName(displayName).toLocaleLowerCase("en");
+}
+
+export function validateDisplayName(raw: string): {
+  ok: boolean;
+  normalized: string;
+  error?: string;
+} {
+  const normalized = normalizeDisplayName(raw);
+  if (normalized.length < DISPLAY_NAME_MIN) {
+    return { ok: false, normalized, error: "Display name is required" };
+  }
+  if ([...normalized].length > DISPLAY_NAME_MAX) {
+    return {
+      ok: false,
+      normalized,
+      error: `Display name must be at most ${DISPLAY_NAME_MAX} characters`,
+    };
+  }
+  return { ok: true, normalized };
+}
+
+/**
+ * Derive a deterministic URL-safe base slug from a display name.
+ * Used as the candidate `profile_handle` (before collision disambiguation).
+ */
+export function deriveProfileBaseSlug(displayName: string): string {
+  const ascii = normalizeDisplayName(displayName)
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48)
+    .replace(/-+$/g, "");
+
+  const base = ascii || "member";
+  return RESERVED_PROFILE_SLUGS.has(base) ? `${base}-u` : base;
+}
+
+/** Minimal account-identity shape shared by universal identity primitives. */
 export interface UserIdentityLike {
-  username: string;
-  displayName?: string | null;
+  id: string;
+  displayName: string;
+  discriminator?: string | null;
+  profileHandle?: string | null;
   avatarUrl?: string | null;
-  /** Normalized name cosmetics delivered with the identity payload. */
+  pronouns?: string | null;
   cosmetics?: ProfileCosmetics | null;
+  remoteInstance?: string | null;
 }
 
-/**
- * True when the display name is a distinct identity from the username.
- * Presentation cosmetics only ever apply to distinct display names — a name
- * that is merely the handle restyled never gets decorated.
- */
-export function isDistinctIdentityName(
-  displayName: string | null | undefined,
-  username: string,
-): boolean {
-  const display = (displayName ?? "").trim();
-  if (!display) return false;
-  return normalizeUsername(display) !== normalizeUsername(username);
+export function formatDisplayTag(
+  displayName: string,
+  discriminator?: string | null,
+): string {
+  const name = normalizeDisplayName(displayName) || "Member";
+  if (discriminator && DISCRIMINATOR_RE.test(discriminator)) {
+    return `${name}#${discriminator}`;
+  }
+  return name;
 }
 
-/**
- * Strip presentation-only `@` prefixes. Internal helper: public callers
- * should prefer `normalizeUsername` (which applies this) or
- * `formatUserHandle` (which adds presentation syntax back).
- */
-export function stripHandlePrefix(value: string): string {
-  return value.trim().replace(/^@+/, "").trim();
+export function formatRemoteIdentity(
+  displayName: string,
+  domain: string,
+): string {
+  const name = normalizeDisplayName(displayName) || "Member";
+  const host = domain.trim().toLowerCase();
+  return host ? `${name} @ ${host}` : name;
 }
 
-/**
- * Parse a user-supplied handle or username into stored identity syntax.
- * `@Sally` -> `sally`. Never returns a value with a leading `@`.
- */
-export function parseUsernameInput(value: string): string {
-  return normalizeUsername(stripHandlePrefix(value));
+/** Canonical human-readable profile URL: `/u/displayname` or `/u/displayname-4821`. */
+export function userProfilePath(profileHandleOrUserId: string): string {
+  const segment = profileHandleOrUserId.trim();
+  return `/u/${encodeURIComponent(segment)}`;
 }
 
-/**
- * Format stored identity syntax as presentation syntax. `sally` -> `@sally`.
- * Input already carrying `@` is normalized rather than doubled (`@sally`
- * stays `@sally`, never `@@sally`).
- */
-export function formatUserHandle(username: string): string {
-  const bare = stripHandlePrefix(username).toLowerCase();
-  return `@${bare}`;
+export function userStatsPath(
+  profileHandleOrUserId: string,
+  domain?: string,
+): string {
+  const base = `${userProfilePath(profileHandleOrUserId)}/stats`;
+  return domain ? `${base}/${encodeURIComponent(domain)}` : base;
 }
 
-/** Canonical profile link for a known user. Never emits `/u/:username`. */
-export function userProfilePath(username: string): string {
-  const bare = stripHandlePrefix(username).toLowerCase();
-  return `/users/${encodeURIComponent(bare)}`;
+export function userAvatarUrl(
+  userId: string,
+  avatarFileId?: string | null,
+): string {
+  const base = `/api/v1/users/${encodeURIComponent(userId)}/avatar`;
+  return avatarFileId ? `${base}?v=${encodeURIComponent(avatarFileId)}` : base;
 }
 
-/** Compatibility-only alias. Do not render; used for redirects/legacy. */
-export function legacyUserProfilePath(username: string): string {
-  const bare = stripHandlePrefix(username).toLowerCase();
-  return `/u/${encodeURIComponent(bare)}`;
+export function userBannerUrl(
+  userId: string,
+  bannerFileId?: string | null,
+): string {
+  const base = `/api/v1/users/${encodeURIComponent(userId)}/banner`;
+  return bannerFileId ? `${base}?v=${encodeURIComponent(bannerFileId)}` : base;
 }
 
-/** True when the identity is usable as a navigable account link. */
 export function isNavigableUserIdentity(
-  user: Pick<UserIdentityLike, "username"> | null | undefined,
-): user is UserIdentityLike & { username: string } {
+  user: Partial<UserIdentityLike> | null | undefined,
+): user is UserIdentityLike {
   if (!user) return false;
-  return stripHandlePrefix(user.username).length > 0;
+  return Boolean(
+    typeof user.id === "string" &&
+    user.id.trim().length > 0 &&
+    typeof user.displayName === "string" &&
+    user.displayName.trim().length > 0,
+  );
 }
 
-/** Display-name fallback for identity rendering (never a substitute link). */
 export function identityDisplayName(user: UserIdentityLike): string {
-  const display = (user.displayName ?? "").trim();
-  if (display.length > 0) return display;
-  return formatUserHandle(user.username);
+  const display = normalizeDisplayName(user.displayName);
+  return display || "Member";
 }
 
-/** Truncate hover-card bios. Card shows identity, not full profile text. */
 export const PROFILE_CARD_BIO_MAX = 140;
 
 export function truncateProfileCardBio(

@@ -1,7 +1,10 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseMentionOccurrences } from "../src/shared/mentions.js";
+import {
+  formatMentionToken,
+  parseMentionOccurrences,
+} from "../src/shared/mentions.js";
 import {
   FEDERATION_PROTOCOL_VERSION,
   federatedMediaRefSchema,
@@ -32,43 +35,51 @@ function collectTsFiles(dir: string): string[] {
 
 describe("Universal mentions parser", () => {
   it("parses Unicode-surrounded, multiple, and repeated mentions with exact UTF-16 offsets", () => {
-    const text = "Héllo 👋 @alice and @bob_2, cc @alice! Also email test@example.com";
+    const aliceId = "11111111-1111-4111-8111-111111111111";
+    const bobId = "22222222-2222-4222-8222-222222222222";
+    const aliceTok = formatMentionToken(aliceId);
+    const bobTok = formatMentionToken(bobId);
+    const text = `Héllo 👋 ${aliceTok} and ${bobTok}, cc ${aliceTok}! Also @plain and test@example.com`;
     const occ = parseMentionOccurrences(text);
     expect(occ).toHaveLength(3);
     expect(occ[0]).toMatchObject({
-      rawHandle: "@alice",
-      username: "alice",
+      rawHandle: aliceTok,
+      mentionedUserId: aliceId,
       remoteInstance: null,
     });
-    expect(text.slice(occ[0]!.startOffset, occ[0]!.endOffset)).toBe("@alice");
+    expect(text.slice(occ[0]!.startOffset, occ[0]!.endOffset)).toBe(aliceTok);
 
     expect(occ[1]).toMatchObject({
-      rawHandle: "@bob_2",
-      username: "bob_2",
+      rawHandle: bobTok,
+      mentionedUserId: bobId,
       remoteInstance: null,
     });
-    expect(text.slice(occ[1]!.startOffset, occ[1]!.endOffset)).toBe("@bob_2");
+    expect(text.slice(occ[1]!.startOffset, occ[1]!.endOffset)).toBe(bobTok);
 
     expect(occ[2]).toMatchObject({
-      rawHandle: "@alice",
-      username: "alice",
+      rawHandle: aliceTok,
+      mentionedUserId: aliceId,
       remoteInstance: null,
     });
-    expect(text.slice(occ[2]!.startOffset, occ[2]!.endOffset)).toBe("@alice");
+    expect(text.slice(occ[2]!.startOffset, occ[2]!.endOffset)).toBe(aliceTok);
   });
 
   it("recognizes qualified remote handles structurally without dropping local mentions", () => {
-    const text = "Hey @carol@feylore.example.org and @dave";
+    const carolId = "33333333-3333-4333-8333-333333333333";
+    const daveId = "44444444-4444-4444-8444-444444444444";
+    const carolTok = formatMentionToken(carolId, "feylore.example.org");
+    const daveTok = formatMentionToken(daveId);
+    const text = `Hey ${carolTok} and ${daveTok}`;
     const occ = parseMentionOccurrences(text);
     expect(occ).toHaveLength(2);
     expect(occ[0]).toMatchObject({
-      rawHandle: "@carol@feylore.example.org",
-      username: "carol",
+      rawHandle: carolTok,
+      mentionedUserId: carolId,
       remoteInstance: "feylore.example.org",
     });
     expect(occ[1]).toMatchObject({
-      rawHandle: "@dave",
-      username: "dave",
+      rawHandle: daveTok,
+      mentionedUserId: daveId,
       remoteInstance: null,
     });
   });
@@ -76,10 +87,18 @@ describe("Universal mentions parser", () => {
 
 describe("Federation v1 contracts & package boundary", () => {
   it("rejects non-HTTPS, localhost, and credentialed origins", () => {
-    expect(httpsOriginSchema.safeParse("http://example.com").success).toBe(false);
-    expect(httpsOriginSchema.safeParse("https://localhost").success).toBe(false);
-    expect(httpsOriginSchema.safeParse("https://127.0.0.1").success).toBe(false);
-    expect(httpsOriginSchema.safeParse("https://user@example.com").success).toBe(false);
+    expect(httpsOriginSchema.safeParse("http://example.com").success).toBe(
+      false,
+    );
+    expect(httpsOriginSchema.safeParse("https://localhost").success).toBe(
+      false,
+    );
+    expect(httpsOriginSchema.safeParse("https://127.0.0.1").success).toBe(
+      false,
+    );
+    expect(
+      httpsOriginSchema.safeParse("https://user@example.com").success,
+    ).toBe(false);
     const ok = httpsOriginSchema.safeParse("https://Library.Example.com");
     expect(ok.success).toBe(true);
     if (ok.success) expect(ok.data).toBe("https://library.example.com");
@@ -204,7 +223,9 @@ describe("Federation v1 contracts & package boundary", () => {
     expect(files.length).toBeGreaterThan(0);
     for (const file of files) {
       const content = readFileSync(file, "utf8");
-      expect(content).not.toMatch(/from\s+["'].*(?:server|web|drizzle|fastify|pg-boss|node:fs)/);
+      expect(content).not.toMatch(
+        /from\s+["'].*(?:server|web|drizzle|fastify|pg-boss|node:fs)/,
+      );
     }
   });
 });

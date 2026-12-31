@@ -64,20 +64,23 @@ export function registerVideoDomainRoutes(
     return { data };
   });
 
-  app.post("/api/v1/video/:workType/:workId/editions", async (request, reply) => {
-    const user = requireAuth(request);
-    const params = z
-      .object({ workType: videoWorkTypeParam, workId: z.string().min(1) })
-      .parse(request.params);
-    requireVideoWrite(user, params.workType);
-    const body = createVideoEditionSchema.parse(request.body);
-    const data = await ctx.videoDomain.createEdition(
-      params.workType,
-      params.workId,
-      body,
-    );
-    return reply.status(201).send({ data });
-  });
+  app.post(
+    "/api/v1/video/:workType/:workId/editions",
+    async (request, reply) => {
+      const user = requireAuth(request);
+      const params = z
+        .object({ workType: videoWorkTypeParam, workId: z.string().min(1) })
+        .parse(request.params);
+      requireVideoWrite(user, params.workType);
+      const body = createVideoEditionSchema.parse(request.body);
+      const data = await ctx.videoDomain.createEdition(
+        params.workType,
+        params.workId,
+        body,
+      );
+      return reply.status(201).send({ data });
+    },
+  );
 
   app.patch("/api/v1/video/editions/:editionId", async (request) => {
     const user = requireAuth(request);
@@ -156,31 +159,37 @@ export function registerVideoDomainRoutes(
     return { data };
   });
 
-  app.post("/api/v1/video/:workType/:workId/physical", async (request, reply) => {
-    const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
-    const params = z
-      .object({ workType: physicalWorkTypeParam, workId: z.string().min(1) })
-      .parse(request.params);
-    const body = createVideoPhysicalCopySchema.parse(request.body);
-    const data = await ctx.videoDomain.addPhysicalCopy(
-      user.id,
-      params.workType,
-      params.workId,
-      body,
-    );
-    return reply.status(201).send({ data });
-  });
+  app.post(
+    "/api/v1/video/:workType/:workId/physical",
+    async (request, reply) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
+      const params = z
+        .object({ workType: physicalWorkTypeParam, workId: z.string().min(1) })
+        .parse(request.params);
+      const body = createVideoPhysicalCopySchema.parse(request.body);
+      const data = await ctx.videoDomain.addPhysicalCopy(
+        user.id,
+        params.workType,
+        params.workId,
+        body,
+      );
+      return reply.status(201).send({ data });
+    },
+  );
 
-  app.delete("/api/v1/video/physical/copies/:copyId", async (request, reply) => {
-    const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
-    const { copyId } = z
-      .object({ copyId: z.string().uuid() })
-      .parse(request.params);
-    await ctx.videoDomain.deletePhysicalCopy(user.id, copyId);
-    return reply.status(204).send();
-  });
+  app.delete(
+    "/api/v1/video/physical/copies/:copyId",
+    async (request, reply) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
+      const { copyId } = z
+        .object({ copyId: z.string().uuid() })
+        .parse(request.params);
+      await ctx.videoDomain.deletePhysicalCopy(user.id, copyId);
+      return reply.status(204).send();
+    },
+  );
 
   // --- Named / Provider-Defined Alternate TV Episode Orders ---
 
@@ -245,12 +254,17 @@ export function registerVideoDomainRoutes(
         subjectType: z.string().min(1).max(40).optional(),
       })
       .parse(request.query);
-    if (query.subjectType === "comic") ctx.authz.require(user, PERMISSIONS.COMICS_READ);
+    if (query.subjectType === "comic")
+      ctx.authz.require(user, PERMISSIONS.COMICS_READ);
     let data = await ctx.videoDomain.listPlannedItems(user.id, query);
     if (!query.subjectType) {
-      const comicIds = data.filter((item) => item.subjectType === "comic").map((item) => item.subjectId);
+      const comicIds = data
+        .filter((item) => item.subjectType === "comic")
+        .map((item) => item.subjectId);
       const visible = await ctx.comics.visibleComicIds(user.id, comicIds);
-      data = data.filter((item) => item.subjectType !== "comic" || visible.has(item.subjectId));
+      data = data.filter(
+        (item) => item.subjectType !== "comic" || visible.has(item.subjectId),
+      );
     }
     return { data };
   });
@@ -507,7 +521,9 @@ export function registerVideoDomainRoutes(
       requireVideoWrite(user, params.subjectType);
       const parsed = createVideoMarkerSchema.safeParse(request.body);
       if (!parsed.success) {
-        throw new ValidationError(parsed.error.issues[0]?.message ?? "Invalid marker");
+        throw new ValidationError(
+          parsed.error.issues[0]?.message ?? "Invalid marker",
+        );
       }
       const data = await ctx.videoDomain.createMarker(
         params.subjectType,

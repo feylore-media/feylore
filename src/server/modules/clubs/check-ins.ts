@@ -93,7 +93,10 @@ export class ClubCheckInService {
     return !!row;
   }
 
-  async getSummary(user: AuthUser, clubId: string): Promise<ClubCheckInSummary> {
+  async getSummary(
+    user: AuthUser,
+    clubId: string,
+  ): Promise<ClubCheckInSummary> {
     await this.clubs.requireView(user, clubId);
     const view = await this.schedules.getScheduleView(user, clubId, {
       pastLimit: 20,
@@ -105,7 +108,9 @@ export class ClubCheckInService {
     let checkedInCount = 0;
     let viewerCheckedIn = false;
     if (resolved.displayOccurrenceId) {
-      checkedInCount = await this.getCheckedInCount(resolved.displayOccurrenceId);
+      checkedInCount = await this.getCheckedInCount(
+        resolved.displayOccurrenceId,
+      );
       viewerCheckedIn = await this.viewerHasCheckedIn(
         user.id,
         resolved.displayOccurrenceId,
@@ -127,7 +132,9 @@ export class ClubCheckInService {
   ) {
     const summary = await this.getSummary(user, clubId);
     if (!summary.target || summary.target.id !== occurrenceId) {
-      throw new ValidationError("Check-in is not available for this occurrence");
+      throw new ValidationError(
+        "Check-in is not available for this occurrence",
+      );
     }
     return summary.target;
   }

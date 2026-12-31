@@ -48,7 +48,9 @@ async function probeBinary(candidate: string): Promise<string | null> {
 }
 
 /** Cached detection of ffmpeg and ffprobe binaries (honors FFMPEG_PATH / FFPROBE_PATH). */
-export async function detectFfmpegTools(force = false): Promise<FfmpegToolsInfo> {
+export async function detectFfmpegTools(
+  force = false,
+): Promise<FfmpegToolsInfo> {
   if (cachedTools && !force) return cachedTools;
   const ffmpegCandidate = process.env.FFMPEG_PATH || "ffmpeg";
   const ffprobeCandidate = process.env.FFPROBE_PATH || "ffprobe";
@@ -80,7 +82,9 @@ function parseRationalFps(raw: unknown): number | null {
   return Number((num / den).toFixed(3));
 }
 
-function detectHdrFormat(stream: Record<string, unknown>): "none" | "hdr10" | "hlg" | "dovi" {
+function detectHdrFormat(
+  stream: Record<string, unknown>,
+): "none" | "hdr10" | "hlg" | "dovi" {
   const sideData = Array.isArray(stream.side_data_list)
     ? stream.side_data_list
     : [];
@@ -101,7 +105,10 @@ function detectHdrFormat(stream: Record<string, unknown>): "none" | "hdr10" | "h
   return "none";
 }
 
-function normalizeContainer(formatName: string | undefined, fullPath: string): string {
+function normalizeContainer(
+  formatName: string | undefined,
+  fullPath: string,
+): string {
   const ext = path.extname(fullPath).slice(1).toLowerCase();
   if (ext) {
     if (ext === "m4v") return "mp4";
@@ -208,12 +215,13 @@ export function normalizeFfprobeOutput(
     const codecType = String(s.codec_type ?? "");
     const index = Number(s.index ?? 0);
     const codec = String(s.codec_name ?? "unknown").toLowerCase();
-    const tags = (s.tags && typeof s.tags === "object"
-      ? s.tags
-      : {}) as Record<string, unknown>;
-    const disposition = (s.disposition && typeof s.disposition === "object"
-      ? s.disposition
-      : {}) as Record<string, unknown>;
+    const tags = (s.tags && typeof s.tags === "object" ? s.tags : {}) as Record<
+      string,
+      unknown
+    >;
+    const disposition = (
+      s.disposition && typeof s.disposition === "object" ? s.disposition : {}
+    ) as Record<string, unknown>;
     const isDefault = Number(disposition.default ?? 0) === 1;
     const isForced = Number(disposition.forced ?? 0) === 1;
 
@@ -294,7 +302,10 @@ export function normalizeFfprobeOutput(
       endSeconds: Number(ch.end_time ?? 0),
       title: ch.tags?.title?.trim() || `Chapter ${idx + 1}`,
     }))
-    .filter((ch) => Number.isFinite(ch.startSeconds) && ch.endSeconds >= ch.startSeconds);
+    .filter(
+      (ch) =>
+        Number.isFinite(ch.startSeconds) && ch.endSeconds >= ch.startSeconds,
+    );
 
   const primaryHdr =
     videoStreams.find((v) => v.hdrFormat !== "none")?.hdrFormat ?? "none";

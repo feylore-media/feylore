@@ -28,9 +28,7 @@ type ClubChallengeActivityItem = {
 };
 
 function displayNameOf(item: ClubChallengeActivityItem): string {
-  return (
-    item.displayName ?? item.username ?? item.actorUserId.slice(0, 8)
-  );
+  return item.displayName ?? item.username ?? item.actorUserId.slice(0, 8);
 }
 
 function activityText(

@@ -62,7 +62,9 @@ describe("Wave 5 Personal Connected Accounts, Credential Isolation, Letterboxd &
       await ctx.db.insert(schema.users).values({
         id,
         email,
-        username,
+        displayNameNormalized: "test user",
+        discriminator: "7014",
+        profileHandle: username,
         displayName: username,
         passwordHash: await hash("Password123!"),
         locale: "en",

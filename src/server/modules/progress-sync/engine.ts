@@ -11,10 +11,7 @@ import { generateId } from "../../security/crypto.js";
 import type { ConsumptionProgressService } from "../consumption-progress/service.js";
 
 export type SyncDirection =
-  | "disabled"
-  | "import_only"
-  | "export_only"
-  | "bidirectional";
+  "disabled" | "import_only" | "export_only" | "bidirectional";
 
 export type SyncCategory =
   | "progress"
@@ -37,7 +34,8 @@ export type SyncVerificationTier =
 export interface SyncAdapterDescriptor {
   key: string;
   name: string;
-  authMechanism: "session" | "app_credential" | "connected_account" | "manual_csv" | "none";
+  authMechanism:
+    "session" | "app_credential" | "connected_account" | "manual_csv" | "none";
   domains: string[];
   supportedDirections: SyncDirection[];
   capabilities: SyncCategory[];
@@ -50,7 +48,15 @@ export const SYNC_ADAPTER_REGISTRY: SyncAdapterDescriptor[] = [
     key: "feylore_native",
     name: "Feylore Web Readers & Players",
     authMechanism: "session",
-    domains: ["books", "comics", "audiobooks", "movies", "tv", "music", "podcasts"],
+    domains: [
+      "books",
+      "comics",
+      "audiobooks",
+      "movies",
+      "tv",
+      "music",
+      "podcasts",
+    ],
     supportedDirections: ["bidirectional"],
     capabilities: [
       "progress",
@@ -63,24 +69,36 @@ export const SYNC_ADAPTER_REGISTRY: SyncAdapterDescriptor[] = [
       "ratings",
     ],
     verificationTier: "live_verified",
-    notes: "Canonical Readium Locator + Storyteller URI fragment + offline reconciliation.",
+    notes:
+      "Canonical Readium Locator + Storyteller URI fragment + offline reconciliation.",
   },
   {
     key: "kosync",
     name: "KOReader (KOSync)",
     authMechanism: "app_credential",
     domains: ["books"],
-    supportedDirections: ["disabled", "import_only", "export_only", "bidirectional"],
+    supportedDirections: [
+      "disabled",
+      "import_only",
+      "export_only",
+      "bidirectional",
+    ],
     capabilities: ["progress"],
     verificationTier: "simulated_client_verified",
-    notes: "Revocable app credential; upstream util.partialMD5 match; XPointer <-> Readium CFI translation. Physical e-reader hardware unverified.",
+    notes:
+      "Revocable app credential; upstream util.partialMD5 match; XPointer <-> Readium CFI translation. Physical e-reader hardware unverified.",
   },
   {
     key: "opds_progression",
     name: "OPDS 2.0 Progression",
     authMechanism: "app_credential",
     domains: ["books", "comics"],
-    supportedDirections: ["disabled", "import_only", "export_only", "bidirectional"],
+    supportedDirections: [
+      "disabled",
+      "import_only",
+      "export_only",
+      "bidirectional",
+    ],
     capabilities: ["progress"],
     verificationTier: "simulated_client_verified",
     notes: "DIVINA page and Readium locator progression exchange.",
@@ -90,10 +108,16 @@ export const SYNC_ADAPTER_REGISTRY: SyncAdapterDescriptor[] = [
     name: "gPodder API v2",
     authMechanism: "app_credential",
     domains: ["podcasts"],
-    supportedDirections: ["disabled", "import_only", "export_only", "bidirectional"],
+    supportedDirections: [
+      "disabled",
+      "import_only",
+      "export_only",
+      "bidirectional",
+    ],
     capabilities: ["progress", "status", "sessions"],
     verificationTier: "simulated_client_verified",
-    notes: "Temporal episode actions; active duration recorded only with evidence.",
+    notes:
+      "Temporal episode actions; active duration recorded only with evidence.",
   },
   {
     key: "trakt",
@@ -103,7 +127,8 @@ export const SYNC_ADAPTER_REGISTRY: SyncAdapterDescriptor[] = [
     supportedDirections: ["disabled", "import_only"],
     capabilities: ["occurrences", "ratings"],
     verificationTier: "simulated_api_verified",
-    notes: "Consolidated import using IMDb/TMDB/Trakt ID matching + tombstones. Outbound export deferred.",
+    notes:
+      "Consolidated import using IMDb/TMDB/Trakt ID matching + tombstones. Outbound export deferred.",
   },
   {
     key: "listenbrainz",
@@ -133,7 +158,8 @@ export const SYNC_ADAPTER_REGISTRY: SyncAdapterDescriptor[] = [
     supportedDirections: ["disabled", "export_only"],
     capabilities: ["ratings"],
     verificationTier: "partial_review_only",
-    notes: "GraphQL review posting implemented. Work-level reading status/progress sync requires live API schema verification against an active user token.",
+    notes:
+      "GraphQL review posting implemented. Work-level reading status/progress sync requires live API schema verification against an active user token.",
   },
   {
     key: "goodreads",
@@ -163,7 +189,8 @@ export const SYNC_ADAPTER_REGISTRY: SyncAdapterDescriptor[] = [
     supportedDirections: ["disabled"],
     capabilities: [],
     verificationTier: "unimplemented",
-    notes: "See docs/audit/KOBO-PROTOCOL-FEASIBILITY.md for exact protocol constraints (KePub requirement, header buffers, selective upstream proxying).",
+    notes:
+      "See docs/audit/KOBO-PROTOCOL-FEASIBILITY.md for exact protocol constraints (KePub requirement, header buffers, selective upstream proxying).",
   },
 ];
 
@@ -374,7 +401,10 @@ export class ProgressSyncEngine {
         representationId: input.representationId,
         occurrenceId: result.occurrenceId,
         serverSnapshotJson: result.progress.locatorJson,
-        externalSnapshotJson: input.locator as unknown as Record<string, unknown>,
+        externalSnapshotJson: input.locator as unknown as Record<
+          string,
+          unknown
+        >,
         reason:
           result.outcome === "stale"
             ? "incoming_stale_or_approximate"

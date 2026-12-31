@@ -12,12 +12,12 @@ import type {
 } from "../../../shared/podcast-domain.js";
 
 import { assertSafeXmlInput } from "../subscriptions/feed.js";
-export { assertSafeXmlInput, MAX_FEED_BYTES as MAX_FEED_XML_BYTES } from "../subscriptions/feed.js";
+export {
+  assertSafeXmlInput,
+  MAX_FEED_BYTES as MAX_FEED_XML_BYTES,
+} from "../subscriptions/feed.js";
 
-const parser = new Parser<
-  Record<string, unknown>,
-  Record<string, unknown>
->({
+const parser = new Parser<Record<string, unknown>, Record<string, unknown>>({
   customFields: {
     feed: [
       ["itunes:type", "itunesType"],
@@ -100,7 +100,8 @@ function parseDuration(value: unknown): number | undefined {
   }
   if (typeof value !== "string" || !value.trim()) return undefined;
   const trimmed = value.trim();
-  if (/^\d+(\.\d+)?$/.test(trimmed)) return Math.round(Number.parseFloat(trimmed));
+  if (/^\d+(\.\d+)?$/.test(trimmed))
+    return Math.round(Number.parseFloat(trimmed));
   const parts = trimmed.split(":").map((p) => Number.parseFloat(p));
   if (parts.some((n) => Number.isNaN(n))) return undefined;
   if (parts.length === 3) {
@@ -116,11 +117,14 @@ function parseBooleanFlag(value: unknown): boolean {
   if (typeof value === "boolean") return value;
   if (typeof value !== "string") return false;
   const norm = value.trim().toLowerCase();
-  return norm === "yes" || norm === "true" || norm === "explicit" || norm === "1";
+  return (
+    norm === "yes" || norm === "true" || norm === "explicit" || norm === "1"
+  );
 }
 
 function parseIntSafe(value: unknown): number | undefined {
-  if (typeof value === "number" && Number.isFinite(value)) return Math.trunc(value);
+  if (typeof value === "number" && Number.isFinite(value))
+    return Math.trunc(value);
   if (typeof value === "object" && value !== null && "_" in value) {
     return parseIntSafe((value as { _?: unknown })._);
   }
@@ -172,8 +176,12 @@ function parsePersons(nodes: unknown[] | undefined): PodcastPerson[] {
       name,
       ...(attrs.role ? { role: attrs.role.trim() } : {}),
       ...(attrs.group ? { group: attrs.group.trim() } : {}),
-      ...(safeHttpsOrHttpUrl(attrs.img) ? { img: safeHttpsOrHttpUrl(attrs.img) } : {}),
-      ...(safeHttpsOrHttpUrl(attrs.href) ? { href: safeHttpsOrHttpUrl(attrs.href) } : {}),
+      ...(safeHttpsOrHttpUrl(attrs.img)
+        ? { img: safeHttpsOrHttpUrl(attrs.img) }
+        : {}),
+      ...(safeHttpsOrHttpUrl(attrs.href)
+        ? { href: safeHttpsOrHttpUrl(attrs.href) }
+        : {}),
     });
   }
   return out;
@@ -192,7 +200,9 @@ function parseFunding(nodes: unknown[] | undefined): PodcastFundingLink[] {
   return out;
 }
 
-function parseTranscripts(nodes: unknown[] | undefined): PodcastTranscriptLink[] {
+function parseTranscripts(
+  nodes: unknown[] | undefined,
+): PodcastTranscriptLink[] {
   if (!Array.isArray(nodes)) return [];
   const out: PodcastTranscriptLink[] = [];
   for (const n of nodes) {
@@ -233,8 +243,12 @@ function parseAlternateEnclosures(
       out.push({
         type,
         url,
-        ...(parseIntSafe(attrs.length) ? { length: parseIntSafe(attrs.length) } : {}),
-        ...(parseIntSafe(attrs.bitrate) ? { bitrate: parseIntSafe(attrs.bitrate) } : {}),
+        ...(parseIntSafe(attrs.length)
+          ? { length: parseIntSafe(attrs.length) }
+          : {}),
+        ...(parseIntSafe(attrs.bitrate)
+          ? { bitrate: parseIntSafe(attrs.bitrate) }
+          : {}),
         ...(attrs.title ? { title: attrs.title.trim() } : {}),
         ...(attrs.default === "true" ? { isDefault: true } : {}),
       });
@@ -250,7 +264,11 @@ function parseSoundbites(nodes: unknown[] | undefined): PodcastSoundbite[] {
     const attrs = attrsOf(n);
     const startTime = Number.parseFloat(attrs.startTime ?? "");
     const duration = Number.parseFloat(attrs.duration ?? "");
-    if (!Number.isFinite(startTime) || !Number.isFinite(duration) || duration <= 0) {
+    if (
+      !Number.isFinite(startTime) ||
+      !Number.isFinite(duration) ||
+      duration <= 0
+    ) {
       continue;
     }
     out.push({
@@ -329,7 +347,9 @@ function parseLiveItems(nodes: unknown[] | undefined): ParsedPodcastEpisode[] {
       title,
       description: desc ? plainTextFromHtml(desc) : undefined,
       publishedAt:
-        startDate && !Number.isNaN(startDate.getTime()) ? startDate : new Date(),
+        startDate && !Number.isNaN(startDate.getTime())
+          ? startDate
+          : new Date(),
       episodeType: "full",
       enclosureUrl: safeHttpsOrHttpUrl(encAttrs.url ?? contentHref),
       enclosureMime: encAttrs.type,
@@ -351,7 +371,9 @@ function parseLiveItems(nodes: unknown[] | undefined): ParsedPodcastEpisode[] {
   return out;
 }
 
-export async function parsePodcastFeed(xml: string): Promise<ParsedPodcastFeed> {
+export async function parsePodcastFeed(
+  xml: string,
+): Promise<ParsedPodcastFeed> {
   assertSafeXmlInput(xml);
   const feed = (await parser.parseString(xml)) as Parser.Output<Parser.Item> & {
     language?: string;
@@ -368,8 +390,8 @@ export async function parsePodcastFeed(xml: string): Promise<ParsedPodcastFeed> 
   const imageUrl =
     typeof feed.itunes?.image === "string"
       ? feed.itunes.image
-      : (feed.itunes?.image as { href?: string } | undefined)?.href ??
-        feed.image?.url;
+      : ((feed.itunes?.image as { href?: string } | undefined)?.href ??
+        feed.image?.url);
 
   const rawShowType = (feed.itunesType ?? "").trim().toLowerCase();
   const showType: PodcastShowType =
@@ -396,9 +418,19 @@ export async function parsePodcastFeed(xml: string): Promise<ParsedPodcastFeed> 
         };
       };
 
-      const atomLinks = (raw as {atomLinks?:Array<{$?:{rel?:string;href?:string;type?:string;length?:string}}>}).atomLinks;
-      const audio = atomLinks?.find(link=>link.$?.rel==="enclosure")?.$;
-      const enclosure = raw.enclosure ?? (audio?.href ? {url:audio.href,type:audio.type,length:audio.length} : undefined);
+      const atomLinks = (
+        raw as {
+          atomLinks?: Array<{
+            $?: { rel?: string; href?: string; type?: string; length?: string };
+          }>;
+        }
+      ).atomLinks;
+      const audio = atomLinks?.find((link) => link.$?.rel === "enclosure")?.$;
+      const enclosure =
+        raw.enclosure ??
+        (audio?.href
+          ? { url: audio.href, type: audio.type, length: audio.length }
+          : undefined);
       const itemImage =
         typeof raw.itunes?.image === "string"
           ? raw.itunes.image

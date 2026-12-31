@@ -62,18 +62,18 @@ describe("Goodreads import service", () => {
       .select()
       .from(schema.permissions)
       .where(
-        and(
-          eq(schema.permissions.key, PERMISSIONS.MEDIA_IMPORT_COLLECTION),
-        ),
+        and(eq(schema.permissions.key, PERMISSIONS.MEDIA_IMPORT_COLLECTION)),
       );
     const referencePermission = await db.query.permissions.findFirst({
       where: eq(schema.permissions.key, PERMISSIONS.MEDIA_REFERENCE_CREATE),
     });
-    await db.insert(schema.rolePermissions).values(
-      [permissionRows[0]?.id, referencePermission?.id]
-        .filter((id): id is string => Boolean(id))
-        .map((permissionId) => ({ roleId: limitedRoleId, permissionId })),
-    );
+    await db
+      .insert(schema.rolePermissions)
+      .values(
+        [permissionRows[0]?.id, referencePermission?.id]
+          .filter((id): id is string => Boolean(id))
+          .map((permissionId) => ({ roleId: limitedRoleId, permissionId })),
+      );
     limitedUserId = await createUser("goodreads-limited", limitedRoleId);
   }, 60_000);
 
@@ -82,7 +82,9 @@ describe("Goodreads import service", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: `${username}@test.local`,
-      username,
+      displayNameNormalized: "test user",
+      discriminator: "7016",
+      profileHandle: username,
       displayName: username,
       passwordHash: await hash("password123"),
     });
@@ -93,8 +95,7 @@ describe("Goodreads import service", () => {
 
   afterAll(async () => {
     await pool?.end();
-    if (storageRoot)
-      await fs.rm(storageRoot, { recursive: true, force: true });
+    if (storageRoot) await fs.rm(storageRoot, { recursive: true, force: true });
   });
 
   it("imports personal data and is idempotent on repeated CSV records", async () => {
@@ -105,14 +106,12 @@ describe("Goodreads import service", () => {
     const manifestation = await db.query.creativeWorkManifestations.findFirst({
       where: eq(
         schema.creativeWorkManifestations.expressionId,
-        (
-          await db.query.creativeWorkExpressions.findFirst({
-            where: and(
-              eq(schema.creativeWorkExpressions.workType, "book"),
-              eq(schema.creativeWorkExpressions.workId, workId),
-            ),
-          })
-        )!.id,
+        (await db.query.creativeWorkExpressions.findFirst({
+          where: and(
+            eq(schema.creativeWorkExpressions.workType, "book"),
+            eq(schema.creativeWorkExpressions.workId, workId),
+          ),
+        }))!.id,
       ),
     });
     if (!manifestation) throw new Error("Book manifestation was not created");
@@ -168,9 +167,9 @@ describe("Goodreads import service", () => {
 
     expect((await ctx.books.getBook(workId)).title).toBe("Imported Book Title");
     expect(await ctx.userState.getRating(adminId, "book", workId)).toBe(4);
-    expect(
-      (await ctx.reviews.getReview(adminId, workId))?.review,
-    ).toBe("A private imported review");
+    expect((await ctx.reviews.getReview(adminId, workId))?.review).toBe(
+      "A private imported review",
+    );
     const history = await ctx.readingHistory.getHistory(
       adminId,
       "book",

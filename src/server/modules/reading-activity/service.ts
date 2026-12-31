@@ -66,11 +66,8 @@ export class ReadingActivityService {
           activityId: existing[0].interval.id,
           sessionId: existing[0].session.id,
           sessionStatus: existing[0].session.status as
-            | "pending"
-            | "qualified"
-            | "ended",
-          sessionActiveDuration:
-            existing[0].session.activeDurationSeconds ?? 0,
+            "pending" | "qualified" | "ended",
+          sessionActiveDuration: existing[0].session.activeDurationSeconds ?? 0,
         };
       }
     }

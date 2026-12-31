@@ -84,7 +84,9 @@ export function registerPluginAdministrationRoutes(
 
   app.put("/api/v1/admin/integration-catalog/:key", async (request) => {
     const user = authorize(request, true);
-    const { key } = z.object({ key: z.string().max(100) }).parse(request.params);
+    const { key } = z
+      .object({ key: z.string().max(100) })
+      .parse(request.params);
     const { enabled } = z
       .object({ enabled: z.boolean() })
       .strict()

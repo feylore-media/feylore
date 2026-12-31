@@ -1,9 +1,8 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
 import path from "node:path";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import {
-  ConflictError,
   ForbiddenError,
   NotFoundError,
   ValidationError,
@@ -18,18 +17,14 @@ import {
   type PublicUserProfile,
 } from "../../../shared/profile.js";
 import {
-  normalizeUsername,
-  usernameSchema,
-  validateUsername,
-} from "../../../shared/username.js";
-import {
   normalizeProfileCosmetics,
   type ProfileCosmetics,
 } from "../../../shared/profile-cosmetics.js";
 import type { FileService } from "../files/service.js";
 import { generateId } from "../../security/crypto.js";
+import { allocateUserIdentity } from "./identity-allocation.js";
+import { setUserPreferenceJsonKey } from "../settings/user-preference-json.js";
 
-const USERNAME_CHANGE_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
 const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
 const AVATAR_MAX_DIMENSION = 2048;
 
@@ -39,31 +34,59 @@ export class ProfileService {
     private readonly files: FileService,
   ) {}
 
-  async findByUsername(username: string) {
-    const normalized = normalizeUsername(username);
+  async findById(userId: string) {
     return this.db.query.users.findFirst({
-      where: sql`lower(${schema.users.username}) = ${normalized}`,
+      where: eq(schema.users.id, userId),
     });
   }
 
-  async usersShareClub(userIdA: string, userIdB: string): Promise<boolean> {
-    const membershipsA = await this.db
-      .select({ clubId: schema.clubMembers.clubId })
-      .from(schema.clubMembers)
-      .where(eq(schema.clubMembers.userId, userIdA));
-    if (membershipsA.length === 0) return false;
+  /**
+   * Deterministic O(1) profile handle resolution via `profile_handle_claims`.
+   * Never reassigns handles across users or silently misidentifies a renamed/deleted user.
+   */
+  async resolveProfileHandle(handle: string): Promise<{
+    user: typeof schema.users.$inferSelect;
+    canonicalHandle: string;
+    redirected: boolean;
+  } | null> {
+    const normalized = handle.trim().toLowerCase();
+    if (!normalized) return null;
+    const claim = await this.db.query.profileHandleClaims.findFirst({
+      where: eq(schema.profileHandleClaims.handle, normalized),
+    });
+    if (!claim || !claim.claimantUserId) return null;
+    const user = await this.findById(claim.claimantUserId);
+    if (!user) return null;
+    return {
+      user,
+      canonicalHandle: user.profileHandle,
+      redirected: !claim.isActive && user.profileHandle !== normalized,
+    };
+  }
 
-    const clubIds = membershipsA.map((m) => m.clubId);
-    const [row] = await this.db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(schema.clubMembers)
-      .where(
+  async isBlockedBetween(userA: string, userB: string): Promise<boolean> {
+    if (userA === userB) return false;
+    const block = await this.db.query.userBlocks.findFirst({
+      where: or(
         and(
-          eq(schema.clubMembers.userId, userIdB),
-          inArray(schema.clubMembers.clubId, clubIds),
+          eq(schema.userBlocks.blockerUserId, userA),
+          eq(schema.userBlocks.blockedUserId, userB),
         ),
-      );
-    return (row?.count ?? 0) > 0;
+        and(
+          eq(schema.userBlocks.blockerUserId, userB),
+          eq(schema.userBlocks.blockedUserId, userA),
+        ),
+      ),
+      columns: { blockerUserId: true },
+    });
+    return Boolean(block);
+  }
+
+  async usersShareClub(userIdA: string, userIdB: string): Promise<boolean> {
+    const rows = await this.db.execute(
+      sql`SELECT 1 FROM club_members a INNER JOIN club_members b ON a.club_id = b.club_id WHERE a.user_id = ${userIdA}::uuid AND b.user_id = ${userIdB}::uuid LIMIT 1`,
+    );
+    return rows.rows.length > 0;
   }
 
   async canViewProfileAsync(
@@ -74,22 +97,27 @@ export class ProfileService {
     if (subject.disabledAt) return false;
     if (subject.profileVisibility === PROFILE_VISIBILITY.PRIVATE) return false;
     if (!viewerId) return false;
-    if (subject.profileVisibility === PROFILE_VISIBILITY.PUBLIC) return true;
-    if (subject.profileVisibility === PROFILE_VISIBILITY.MEMBERS) {
-      return this.usersShareClub(viewerId, subject.id);
+    if (await this.isBlockedBetween(subject.id, viewerId)) return false;
+    if (subject.profileVisibility === PROFILE_VISIBILITY.APP) return true;
+    if (subject.profileVisibility === PROFILE_VISIBILITY.FOLLOWERS) {
+      const follow = await this.db.query.userFollows.findFirst({
+        where: and(
+          eq(schema.userFollows.followerUserId, viewerId),
+          eq(schema.userFollows.followedUserId, subject.id),
+        ),
+        columns: { followedUserId: true },
+      });
+      return Boolean(follow);
     }
     return false;
   }
 
   avatarUrl(
     avatarFileId: string | null | undefined,
-    username?: string,
+    userId?: string,
   ): string | undefined {
-    if (!avatarFileId) return undefined;
-    if (username) {
-      return `/api/v1/profiles/${encodeURIComponent(username)}/avatar?v=${encodeURIComponent(avatarFileId)}`;
-    }
-    return `/api/v1/files/${avatarFileId}/content`;
+    if (!avatarFileId || !userId) return undefined;
+    return `/api/v1/users/${encodeURIComponent(userId)}/avatar?v=${encodeURIComponent(avatarFileId)}`;
   }
 
   selfAvatarUrl(avatarFileId: string | null | undefined): string | undefined {
@@ -99,23 +127,25 @@ export class ProfileService {
 
   toPublicProfile(
     user: typeof schema.users.$inferSelect,
-    viewerId: string | null,
+    _viewerId: string | null,
     isOwner: boolean,
   ): PublicUserProfile {
     return {
-      username: user.username,
+      id: user.id,
       displayName: user.displayName,
+      discriminator: user.discriminator,
+      profileHandle: user.profileHandle,
       avatarUrl: isOwner
         ? this.selfAvatarUrl(user.avatarFileId)
-        : this.avatarUrl(user.avatarFileId, user.username),
+        : this.avatarUrl(user.avatarFileId, user.id),
       bio: user.bio,
       profileVisibility: user.profileVisibility as ProfileVisibility,
       isOwner,
     };
   }
 
-  async getPublicProfile(username: string, viewerId: string | null) {
-    const user = await this.findByUsername(username);
+  async getPublicProfile(userId: string, viewerId: string | null) {
+    const user = await this.findById(userId);
     if (!user) throw new NotFoundError("Profile not found");
 
     const isOwner = viewerId === user.id;
@@ -156,9 +186,27 @@ export class ProfileService {
     const updates: Partial<typeof schema.users.$inferInsert> = {
       updatedAt: new Date(),
     };
-    if (input.displayName !== undefined)
-      updates.displayName = input.displayName;
-    if (input.locale !== undefined) updates.locale = input.locale;
+    if (input.displayName !== undefined) {
+      const ident = await allocateUserIdentity(this.db, {
+        userId,
+        displayName: input.displayName,
+        currentDiscriminator: existing.discriminator,
+        currentProfileHandle: existing.profileHandle,
+      });
+      updates.displayName = ident.displayName;
+      updates.displayNameNormalized = ident.displayNameNormalized;
+      updates.discriminator = ident.discriminator;
+      updates.profileHandle = ident.profileHandle;
+    }
+    if (input.locale !== undefined) {
+      updates.locale = input.locale;
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "followInstanceLocale",
+        false,
+      );
+    }
     if (input.bio !== undefined) updates.bio = input.bio;
     if (input.profileVisibility !== undefined) {
       updates.profileVisibility = input.profileVisibility;
@@ -214,42 +262,6 @@ export class ProfileService {
     if (supersededAvatarFileId) {
       await this.deleteManagedFileBestEffort(supersededAvatarFileId);
     }
-
-    return this.db.query.users.findFirst({
-      where: eq(schema.users.id, userId),
-    });
-  }
-
-  async changeUsername(userId: string, newUsername: string) {
-    const parsed = usernameSchema.parse(newUsername);
-    const user = await this.db.query.users.findFirst({
-      where: eq(schema.users.id, userId),
-    });
-    if (!user) throw new NotFoundError("User not found");
-    if (user.username === parsed) return user;
-
-    if (user.usernameChangedAt) {
-      const elapsed = Date.now() - user.usernameChangedAt.getTime();
-      if (elapsed < USERNAME_CHANGE_COOLDOWN_MS) {
-        throw new ValidationError(
-          "Username can only be changed once every 30 days",
-        );
-      }
-    }
-
-    const existing = await this.findByUsername(parsed);
-    if (existing && existing.id !== userId) {
-      throw new ConflictError("Username is already taken");
-    }
-
-    await this.db
-      .update(schema.users)
-      .set({
-        username: parsed,
-        usernameChangedAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(schema.users.id, userId));
 
     return this.db.query.users.findFirst({
       where: eq(schema.users.id, userId),
@@ -317,11 +329,5 @@ export class ProfileService {
       profileJson: user.profileJson ?? {},
       cosmetics: normalizeProfileCosmetics(extended?.cosmetics),
     };
-  }
-
-  validateUsernameForCreate(username: string): string {
-    const error = validateUsername(normalizeUsername(username));
-    if (error) throw new ValidationError(error);
-    return usernameSchema.parse(username);
   }
 }

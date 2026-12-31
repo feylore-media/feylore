@@ -108,11 +108,16 @@ describe("outboundFetchBuffer redirects", () => {
 
   it("allows private HTTP OIDC issuers only when allowPrivateIssuer is true", async () => {
     await expect(
-      issuerBoundFetch("http://192.168.1.10:8080/.well-known/openid-configuration", {
-        issuerOrigin: "http://192.168.1.10:8080",
-        allowPrivateIssuer: false,
-      }),
-    ).rejects.toMatchObject({ code: "scheme" } satisfies Partial<OidcIssuerFetchError>);
+      issuerBoundFetch(
+        "http://192.168.1.10:8080/.well-known/openid-configuration",
+        {
+          issuerOrigin: "http://192.168.1.10:8080",
+          allowPrivateIssuer: false,
+        },
+      ),
+    ).rejects.toMatchObject({
+      code: "scheme",
+    } satisfies Partial<OidcIssuerFetchError>);
 
     const okRes = await issuerBoundFetch(
       "http://192.168.1.10:8080/.well-known/openid-configuration",
@@ -160,12 +165,16 @@ describe("outboundFetchBuffer redirects", () => {
         issuerOrigin: "https://93.184.216.34",
         allowPrivateIssuer: false,
       }),
-    ).rejects.toMatchObject({ code: "origin" } satisfies Partial<OidcIssuerFetchError>);
+    ).rejects.toMatchObject({
+      code: "origin",
+    } satisfies Partial<OidcIssuerFetchError>);
   });
 
   it("maps aborted OIDC requests to timeout errors", async () => {
     vi.mocked(fetch).mockRejectedValueOnce(
-      Object.assign(new Error("The operation was aborted"), { name: "AbortError" }),
+      Object.assign(new Error("The operation was aborted"), {
+        name: "AbortError",
+      }),
     );
     await expect(
       issuerBoundFetch("https://93.184.216.34/token", {
@@ -173,6 +182,8 @@ describe("outboundFetchBuffer redirects", () => {
         allowPrivateIssuer: false,
         timeoutMs: 50,
       }),
-    ).rejects.toMatchObject({ code: "timeout" } satisfies Partial<OidcIssuerFetchError>);
+    ).rejects.toMatchObject({
+      code: "timeout",
+    } satisfies Partial<OidcIssuerFetchError>);
   });
 });

@@ -95,8 +95,7 @@ export function VideoPersonalStateBar({
   const togglePlanned = async (intent: "planned" | "acquisition_wishlist") => {
     setBusy(true);
     setStatusMessage(null);
-    const active =
-      intent === "planned" ? inWatchlist : inAcquisitionWishlist;
+    const active = intent === "planned" ? inWatchlist : inAcquisitionWishlist;
     try {
       if (active) {
         await api(`/planned/${subjectType}/${subjectId}?intent=${intent}`, {
@@ -192,7 +191,11 @@ export function VideoPersonalStateBar({
 
         {(subjectType === "movie" || subjectType === "tv_episode") && (
           <>
-            <Button type="button" disabled={busy} onClick={() => void logWatch()}>
+            <Button
+              type="button"
+              disabled={busy}
+              onClick={() => void logWatch()}
+            >
               {watches.length > 0 ? "Log Rewatch" : "Mark Watched"}
             </Button>
             <Button
@@ -203,9 +206,7 @@ export function VideoPersonalStateBar({
               Reset Progress
             </Button>
             {watches.length > 0 && (
-              <span className={styles.badge}>
-                Watched {watches.length}×
-              </span>
+              <span className={styles.badge}>Watched {watches.length}×</span>
             )}
           </>
         )}
@@ -247,8 +248,8 @@ export function VideoPersonalStateBar({
                   {ed.releaseYear ? ` (${ed.releaseYear})` : ""}
                 </span>
                 <span className={styles.metaText}>
-                  {ed.editionKind.replace(/_/g, " ")} ·{" "}
-                  {ed.representationCount} file(s)
+                  {ed.editionKind.replace(/_/g, " ")} · {ed.representationCount}{" "}
+                  file(s)
                 </span>
               </li>
             ))}

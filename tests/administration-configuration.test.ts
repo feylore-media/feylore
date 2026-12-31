@@ -8,7 +8,10 @@ import {
   resourcePolicySchema,
 } from "../src/shared/resource-policy";
 import { ADMIN_NAV_GROUPS } from "../src/shared/admin-sections";
-import { DEFAULT_INTAKE_PRESETS, intakePresetSchema } from "../src/shared/intake";
+import {
+  DEFAULT_INTAKE_PRESETS,
+  intakePresetSchema,
+} from "../src/shared/intake";
 
 describe("administration configuration contracts", () => {
   it("keeps streamlined administration destinations in seven focused groups without legacy pipeline stages", () => {

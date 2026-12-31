@@ -176,8 +176,8 @@ export function AdminConversionSettings() {
             <ul className={styles.list}>
               {presets.map((p) => (
                 <li key={p.id}>
-                  <strong>{p.name}</strong> ({p.builtIn ? "Built-in" : "Custom"})
-                  —{" "}
+                  <strong>{p.name}</strong> ({p.builtIn ? "Built-in" : "Custom"}
+                  ) —{" "}
                   {p.description ??
                     `${p.options.storageMode}, ${p.options.metadataMode}`}
                 </li>

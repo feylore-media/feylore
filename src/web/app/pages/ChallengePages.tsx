@@ -140,9 +140,12 @@ export function ChallengesPage() {
   async function respond(inviteId: string, accept: boolean) {
     setBusyInvite(inviteId);
     try {
-      await api(`/challenges/invites/${inviteId}/${accept ? "accept" : "decline"}`, {
-        method: "POST",
-      });
+      await api(
+        `/challenges/invites/${inviteId}/${accept ? "accept" : "decline"}`,
+        {
+          method: "POST",
+        },
+      );
       await load();
     } finally {
       setBusyInvite(null);
@@ -205,10 +208,7 @@ export function ChallengesPage() {
                   {invite && (
                     <p className={styles.cardMeta}>
                       {t("invitedBy", {
-                        name:
-                          invite.inviterDisplayName ??
-                          invite.inviterUsername ??
-                          "",
+                        name: invite.inviterDisplayName ?? "",
                       })}
                     </p>
                   )}
@@ -982,8 +982,7 @@ export function ChallengeDetailPage() {
                   · {node.kind}
                   {node.optional ? ` · ${t("nodeOptional")}` : ""} ·{" "}
                   {node.state}
-                  {node.objective &&
-                    ` · ${objectiveSummary(node.objective)}`}
+                  {node.objective && ` · ${objectiveSummary(node.objective)}`}
                 </span>
               </li>
             ))}
@@ -1008,9 +1007,7 @@ export function ChallengeDetailPage() {
             {participants.map((participant) => (
               <li className={styles.ruleItem} key={participant.userId}>
                 <strong>
-                  {participant.displayName ??
-                    participant.username ??
-                    participant.userId.slice(0, 8)}
+                  {participant.displayName ?? participant.userId.slice(0, 8)}
                 </strong>
                 <span className={styles.detailMeta}>
                   {" "}
@@ -1049,12 +1046,8 @@ export function ChallengeDetailPage() {
             <ul className={styles.ruleList}>
               {inviteResults.map((result) => (
                 <li className={styles.ruleItem} key={result.id}>
-                  <strong>
-                    {result.displayName ?? result.username}
-                  </strong>{" "}
-                  <span className={styles.detailMeta}>
-                    @{result.username}
-                  </span>{" "}
+                  <strong>{result.displayName ?? result.username}</strong>{" "}
+                  <span className={styles.detailMeta}>@{result.username}</span>{" "}
                   <Button
                     disabled={busy}
                     onClick={() => void inviteUser(result.id)}
@@ -1073,13 +1066,11 @@ export function ChallengeDetailPage() {
                   <li className={styles.ruleItem} key={invite.id}>
                     <strong>
                       {invite.inviteeDisplayName ??
-                        invite.inviteeUsername ??
                         invite.inviteeUserId.slice(0, 8)}
                     </strong>
                     <span className={styles.detailMeta}>
                       {" "}
-                      · {invite.state} ·{" "}
-                      {displayDate(invite.createdAt)}
+                      · {invite.state} · {displayDate(invite.createdAt)}
                     </span>
                   </li>
                 ))}
@@ -1116,7 +1107,7 @@ function ParticipantSummaryLine({
   );
 }
 
-export function ChallengeProfileSection({ username }: { username: string }) {
+export function ChallengeProfileSection({ userId }: { userId: string }) {
   const { t } = useTranslation("challenges");
   const [data, setData] = useState<{
     active: ChallengeRecord[];
@@ -1127,7 +1118,7 @@ export function ChallengeProfileSection({ username }: { username: string }) {
     let live = true;
     void api<{
       data: { active: ChallengeRecord[]; completed: ChallengeRecord[] };
-    }>(`/profiles/${encodeURIComponent(username)}/challenges`)
+    }>(`/users/${encodeURIComponent(userId)}/challenges`)
       .then((response) => {
         if (live) setData(response.data);
       })
@@ -1137,7 +1128,7 @@ export function ChallengeProfileSection({ username }: { username: string }) {
     return () => {
       live = false;
     };
-  }, [username]);
+  }, [userId]);
 
   if (!data || (data.active.length === 0 && data.completed.length === 0)) {
     return null;

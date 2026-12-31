@@ -1,9 +1,5 @@
 export type DownloadStatus =
-  | "queued"
-  | "in_progress"
-  | "available"
-  | "failed"
-  | "removed";
+  "queued" | "in_progress" | "available" | "failed" | "removed";
 
 export interface DownloadPreparePayload {
   representationId?: string;

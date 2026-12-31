@@ -47,7 +47,15 @@ export const podcastEpisodeListQuerySchema = z.object({
   cursor: z.string().optional(),
   limit: z.coerce.number().min(1).max(100).default(50),
   filter: z
-    .enum(["all", "unplayed", "in_progress", "played", "saved", "downloaded", "archived"])
+    .enum([
+      "all",
+      "unplayed",
+      "in_progress",
+      "played",
+      "saved",
+      "downloaded",
+      "archived",
+    ])
     .optional(),
   sort: z.enum(["newest", "oldest"]).optional(),
 });

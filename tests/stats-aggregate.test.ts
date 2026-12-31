@@ -124,12 +124,36 @@ describe("aggregateFacts headline", () => {
   });
 
   it("keeps comic occurrence counts separate from unique publication completions", () => {
-    const result = aggregateFacts([
-      row({ kind: "completed", mediaType: "comics", subjectType: "comic", subjectId: "comic-a" }),
-      row({ kind: "completed", mediaType: "comics", subjectType: "comic", subjectId: "comic-a", occurredAt: new Date("2026-03-11T12:00:00.000Z") }),
-      row({ kind: "completed", mediaType: "comics", subjectType: "comic", subjectId: "comic-b", snapshot: { derivedCoverage: true } }),
-    ], RANGE);
-    expect(result.headline.domainCounts).toContainEqual({ mediaType: "comics", count: 3, uniqueCount: 2 });
+    const result = aggregateFacts(
+      [
+        row({
+          kind: "completed",
+          mediaType: "comics",
+          subjectType: "comic",
+          subjectId: "comic-a",
+        }),
+        row({
+          kind: "completed",
+          mediaType: "comics",
+          subjectType: "comic",
+          subjectId: "comic-a",
+          occurredAt: new Date("2026-03-11T12:00:00.000Z"),
+        }),
+        row({
+          kind: "completed",
+          mediaType: "comics",
+          subjectType: "comic",
+          subjectId: "comic-b",
+          snapshot: { derivedCoverage: true },
+        }),
+      ],
+      RANGE,
+    );
+    expect(result.headline.domainCounts).toContainEqual({
+      mediaType: "comics",
+      count: 3,
+      uniqueCount: 2,
+    });
   });
 
   it("lists only media types that have facts", () => {
@@ -190,7 +214,9 @@ describe("aggregateFacts rating", () => {
       row({
         kind: "rated",
         subjectId: `book-${i}`,
-        occurredAt: new Date(`2026-02-${String(i + 1).padStart(2, "0")}T10:00:00.000Z`),
+        occurredAt: new Date(
+          `2026-02-${String(i + 1).padStart(2, "0")}T10:00:00.000Z`,
+        ),
         value: i + 1 > 5 ? 5 : i + 1,
         unit: "stars",
         ratingScale: 5,

@@ -79,8 +79,13 @@ export function registerEntityRelationshipRoutes(
     ) => Promise<string>;
   },
 ) {
-  const { prefix, entityType, readPermission, writePermission, resolveEntityId } =
-    options;
+  const {
+    prefix,
+    entityType,
+    readPermission,
+    writePermission,
+    resolveEntityId,
+  } = options;
 
   app.get(`${prefix}/related`, async (request) => {
     const user = requireAuth(request);

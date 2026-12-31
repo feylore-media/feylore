@@ -71,14 +71,9 @@ export async function registerGoodreadsImportRoutes(
         throw error;
       }
       const options = goodreadsImportOptionsSchema.parse(rawOptions);
-      if (
-        options.unmatchedHandling !== "skip"
-      )
+      if (options.unmatchedHandling !== "skip")
         ctx.authz.require(user, PERMISSIONS.MEDIA_REFERENCE_CREATE);
-      if (
-        (options.physicalOwnership ||
-          options.unmatchedHandling === "physical")
-      )
+      if (options.physicalOwnership || options.unmatchedHandling === "physical")
         ctx.authz.require(user, PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
 
       await ctx.db

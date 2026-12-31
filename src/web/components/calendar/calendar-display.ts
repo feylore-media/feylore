@@ -37,7 +37,12 @@ export function buildAgendaSections(
 ): CalendarSection[] {
   const grouped = new Map<
     string,
-    { title: string; date: string | null; isPartial: boolean; events: UpcomingEvent[] }
+    {
+      title: string;
+      date: string | null;
+      isPartial: boolean;
+      events: UpcomingEvent[];
+    }
   >();
   for (const event of events) {
     const day = eventDay(event);
@@ -88,10 +93,7 @@ export function domainLabel(
   return t(`domain_${domain}`);
 }
 
-export function kindLabel(
-  t: (key: string) => string,
-  kind: string,
-): string {
+export function kindLabel(t: (key: string) => string, kind: string): string {
   const key = `kind_${kind}`;
   const label = t(key);
   return label === key ? kind : label;

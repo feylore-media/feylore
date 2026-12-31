@@ -66,7 +66,9 @@ describe("parseStatsDate", () => {
 
 describe("toStatsDate", () => {
   it("round-trips through parseStatsDate", () => {
-    expect(toStatsDate(new Date("2026-09-22T12:00:00.000Z"))).toBe("2026-09-22");
+    expect(toStatsDate(new Date("2026-09-22T12:00:00.000Z"))).toBe(
+      "2026-09-22",
+    );
     expect(parseStatsDate(toStatsDate(NOW))?.getTime()).toBe(
       Date.UTC(2026, 8, 22),
     );

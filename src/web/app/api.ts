@@ -108,8 +108,9 @@ export async function apiText(path: string): Promise<string> {
 export interface User {
   id: string;
   email: string;
-  username: string;
   displayName: string;
+  discriminator: string;
+  profileHandle: string;
   locale?: string;
   theme?: "light" | "dark" | "system";
   permissions: string[];
@@ -118,11 +119,13 @@ export interface User {
 }
 
 export interface SelfUserProfile {
-  username: string;
+  id: string;
   displayName: string;
+  discriminator: string;
+  profileHandle: string;
   avatarUrl?: string;
   bio?: string | null;
-  profileVisibility: "public" | "members" | "private";
+  profileVisibility: "app" | "followers" | "private";
   isOwner?: boolean;
   email: string;
   locale: string;

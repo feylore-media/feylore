@@ -28,7 +28,9 @@ describe("Wave 6 Shared Rating System (User-Owned, Canonical Fractional, Advance
     process.env.DATABASE_URL = DATABASE_URL;
     process.env.NODE_ENV = "test";
     process.env.SESSION_SECRET = "test-session-secret-min-16-chars";
-    storageDir = await fs.mkdtemp(path.join(os.tmpdir(), "feylore-ratings-w6-"));
+    storageDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), "feylore-ratings-w6-"),
+    );
     process.env.STORAGE_ROOT = storageDir;
 
     const initPool = createPool(DATABASE_URL);
@@ -51,7 +53,9 @@ describe("Wave 6 Shared Rating System (User-Owned, Canonical Fractional, Advance
       await ctx.db.insert(schema.users).values({
         id,
         email,
-        username,
+        displayNameNormalized: "test user",
+        discriminator: "7027",
+        profileHandle: username,
         displayName: username,
         passwordHash: await hash("Password123!"),
         locale: "en",
@@ -133,7 +137,9 @@ describe("Wave 6 Shared Rating System (User-Owned, Canonical Fractional, Advance
     });
     expect(userAPref.statusCode).toBe(200);
     expect(userAPref.json().data.simpleScale).toBe("5_star_half");
-    expect(userAPref.json().data.moduleOverrides.tv.simpleScale).toBe("10_point");
+    expect(userAPref.json().data.moduleOverrides.tv.simpleScale).toBe(
+      "10_point",
+    );
 
     const movieId = await ctx.movies.createMovie({ title: "Past Lives" });
 
@@ -186,7 +192,9 @@ describe("Wave 6 Shared Rating System (User-Owned, Canonical Fractional, Advance
       headers: { cookie: userACookie },
     });
     expect(builtIns.statusCode).toBe(200);
-    expect(builtIns.json().data.some((t: { isBuiltIn: boolean }) => t.isBuiltIn)).toBe(true);
+    expect(
+      builtIns.json().data.some((t: { isBuiltIn: boolean }) => t.isBuiltIn),
+    ).toBe(true);
 
     // User A creates a custom weighted film template
     const createTpl = await app.inject({
@@ -197,9 +205,30 @@ describe("Wave 6 Shared Rating System (User-Owned, Canonical Fractional, Advance
         moduleId: "movies",
         name: "My Cinema Rubric",
         criteria: [
-          { key: "story", name: "Story", weight: 2, minScore: 1, maxScore: 10, displayOrder: 0 },
-          { key: "visuals", name: "Visuals", weight: 1, minScore: 1, maxScore: 10, displayOrder: 1 },
-          { key: "sound", name: "Sound", weight: 1, minScore: 1, maxScore: 10, displayOrder: 2 },
+          {
+            key: "story",
+            name: "Story",
+            weight: 2,
+            minScore: 1,
+            maxScore: 10,
+            displayOrder: 0,
+          },
+          {
+            key: "visuals",
+            name: "Visuals",
+            weight: 1,
+            minScore: 1,
+            maxScore: 10,
+            displayOrder: 1,
+          },
+          {
+            key: "sound",
+            name: "Sound",
+            weight: 1,
+            minScore: 1,
+            maxScore: 10,
+            displayOrder: 2,
+          },
         ],
       },
     });
@@ -231,7 +260,9 @@ describe("Wave 6 Shared Rating System (User-Owned, Canonical Fractional, Advance
     });
     expect(advSave.statusCode, advSave.body).toBe(200);
     expect(advSave.json().data.userRating.canonicalScore).toBe(87.5);
-    expect(advSave.json().data.userRating.advanced.templateRevisionId).toBe(rev1Id);
+    expect(advSave.json().data.userRating.advanced.templateRevisionId).toBe(
+      rev1Id,
+    );
     expect(advSave.json().data.userRating.advanced.criteria).toHaveLength(3);
 
     // User A edits template to add a 4th criterion -> creates v2 revision!
@@ -241,10 +272,38 @@ describe("Wave 6 Shared Rating System (User-Owned, Canonical Fractional, Advance
       headers: { cookie: userACookie },
       payload: {
         criteria: [
-          { key: "story", name: "Story", weight: 1, minScore: 1, maxScore: 10, displayOrder: 0 },
-          { key: "visuals", name: "Visuals", weight: 1, minScore: 1, maxScore: 10, displayOrder: 1 },
-          { key: "sound", name: "Sound", weight: 1, minScore: 1, maxScore: 10, displayOrder: 2 },
-          { key: "acting", name: "Acting", weight: 1, minScore: 1, maxScore: 10, displayOrder: 3 },
+          {
+            key: "story",
+            name: "Story",
+            weight: 1,
+            minScore: 1,
+            maxScore: 10,
+            displayOrder: 0,
+          },
+          {
+            key: "visuals",
+            name: "Visuals",
+            weight: 1,
+            minScore: 1,
+            maxScore: 10,
+            displayOrder: 1,
+          },
+          {
+            key: "sound",
+            name: "Sound",
+            weight: 1,
+            minScore: 1,
+            maxScore: 10,
+            displayOrder: 2,
+          },
+          {
+            key: "acting",
+            name: "Acting",
+            weight: 1,
+            minScore: 1,
+            maxScore: 10,
+            displayOrder: 3,
+          },
         ],
       },
     });
@@ -258,7 +317,9 @@ describe("Wave 6 Shared Rating System (User-Owned, Canonical Fractional, Advance
       headers: { cookie: userACookie },
     });
     expect(historical.json().data.userRating.canonicalScore).toBe(87.5);
-    expect(historical.json().data.userRating.advanced.templateVersionNumber).toBe(1);
+    expect(
+      historical.json().data.userRating.advanced.templateVersionNumber,
+    ).toBe(1);
     expect(historical.json().data.userRating.advanced.criteria).toHaveLength(3);
 
     // External sync precision preservation: incoming Trakt integer 9/10 (rounded equivalent of 8.75)

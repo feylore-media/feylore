@@ -62,8 +62,9 @@ export interface ShelfWorkSummary {
 
 export interface ShelfEditorPublic {
   userId: string;
-  username: string;
   displayName: string;
+  discriminator?: string | null;
+  profileHandle?: string | null;
   cosmetics?: ProfileCosmetics | null;
 }
 

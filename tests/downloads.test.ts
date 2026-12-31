@@ -91,7 +91,9 @@ describe("Downloads API", () => {
       .values({
         id: userId,
         email: "downloads@test.local",
-        username: "downloads",
+        displayNameNormalized: "test user",
+        discriminator: "4003",
+        profileHandle: "downloads",
         displayName: "Downloads User",
         passwordHash: await hash("password123"),
       });

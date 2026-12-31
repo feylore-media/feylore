@@ -151,8 +151,10 @@ export function ClubTopicDetailPage() {
         <p>
           <UserIdentity
             user={{
-              username: topic.authorUsername,
+              id: topic.authorUserId,
               displayName: topic.authorDisplayName,
+              discriminator: topic.authorDiscriminator ?? null,
+              profileHandle: topic.authorProfileHandle ?? null,
               cosmetics: topic.authorCosmetics ?? null,
             }}
             variant="full"

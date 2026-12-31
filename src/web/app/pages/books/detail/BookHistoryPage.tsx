@@ -196,8 +196,7 @@ export function BookHistoryPage() {
           mediaType="books"
           representationId={book.representations?.[0]?.id ?? null}
           initialPercent={
-            pct ??
-            (book.readingState.status === "finished" ? 100 : 0)
+            pct ?? (book.readingState.status === "finished" ? 100 : 0)
           }
           initialStatus={
             book.readingState.status === "finished"

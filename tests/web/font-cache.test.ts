@@ -33,7 +33,9 @@ const mockStorage = {
   setItem: (key: string, value: string) => storageMap.set(key, value),
   removeItem: (key: string) => storageMap.delete(key),
   clear: () => storageMap.clear(),
-  get length() { return storageMap.size; },
+  get length() {
+    return storageMap.size;
+  },
   key: (_index: number) => null as string | null,
 };
 
@@ -54,9 +56,7 @@ afterAll(() => {
   }
 });
 
-function getCachedFontDescriptor(
-  userId: string,
-): CachedFontDescriptor | null {
+function getCachedFontDescriptor(userId: string): CachedFontDescriptor | null {
   try {
     const raw = localStorage.getItem(APP_FONT_KEY);
     if (!raw) return null;

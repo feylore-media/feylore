@@ -38,10 +38,16 @@ export function ClubContextSelect({
       ? ["audiobook" as const]
       : []),
     "video",
-    ...(isModuleEnabled("music") || value === "music" ? ["music" as const] : []),
+    ...(isModuleEnabled("music") || value === "music"
+      ? ["music" as const]
+      : []),
     "podcast",
-    ...(isModuleEnabled("ttrpg") || value === "ttrpg" ? ["ttrpg" as const] : []),
-    ...(isModuleEnabled("comics") || value === "comics" ? ["comics" as const] : []),
+    ...(isModuleEnabled("ttrpg") || value === "ttrpg"
+      ? ["ttrpg" as const]
+      : []),
+    ...(isModuleEnabled("comics") || value === "comics"
+      ? ["comics" as const]
+      : []),
   ];
   return (
     <Select

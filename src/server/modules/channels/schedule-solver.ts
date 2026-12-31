@@ -154,7 +154,9 @@ function buildCycleItems(
     for (let i = 1; i < shuffled.length; i++) {
       const recentIds = new Set<string>();
       for (let back = 1; back <= avoidCount && i - back >= 0; back++) {
-        recentIds.add(`${shuffled[i - back]!.workType}:${shuffled[i - back]!.workId}`);
+        recentIds.add(
+          `${shuffled[i - back]!.workType}:${shuffled[i - back]!.workId}`,
+        );
       }
       const curKey = `${shuffled[i]!.workType}:${shuffled[i]!.workId}`;
       if (recentIds.has(curKey)) {
@@ -181,9 +183,7 @@ function buildCycleItems(
         false,
       );
       const tailIds = new Set(
-        prev
-          .slice(-avoidCount)
-          .map((it) => `${it.workType}:${it.workId}`),
+        prev.slice(-avoidCount).map((it) => `${it.workType}:${it.workId}`),
       );
       const headKey = `${shuffled[0]!.workType}:${shuffled[0]!.workId}`;
       if (tailIds.has(headKey)) {
@@ -362,7 +362,8 @@ function collectScheduledWindows(
       const startHm = parseHhMm(block.scheduleRule.startTimeLocal);
       if (!startHm) continue;
       const daysFilter =
-        block.scheduleRule.daysOfWeek && block.scheduleRule.daysOfWeek.length > 0
+        block.scheduleRule.daysOfWeek &&
+        block.scheduleRule.daysOfWeek.length > 0
           ? new Set(block.scheduleRule.daysOfWeek)
           : null;
 
@@ -373,7 +374,11 @@ function collectScheduledWindows(
         Math.ceil((rangeEndMs + 24 * 3600_000) / 86_400_000) * 86_400_000;
 
       const seenLocalDates = new Set<string>();
-      for (let cursor = startDayUtc; cursor <= endDayUtc; cursor += 12 * 3600_000) {
+      for (
+        let cursor = startDayUtc;
+        cursor <= endDayUtc;
+        cursor += 12 * 3600_000
+      ) {
         const lp = getLocalParts(cursor, tz);
         const dateKey = `${lp.year}-${lp.month}-${lp.day}`;
         if (seenLocalDates.has(dateKey)) continue;
@@ -781,8 +786,7 @@ function solveContinuousRotationSpan(input: {
   );
 
   if (activeRotation.length === 0) {
-    const stepMs =
-      Math.max(60, input.defaultFillerDurationSeconds) * 1000;
+    const stepMs = Math.max(60, input.defaultFillerDurationSeconds) * 1000;
     const firstIdx = Math.floor((effectiveStart - input.anchorMs) / stepMs);
     let cursor = input.anchorMs + firstIdx * stepMs;
     const slots: AuthoritativeResolvedSlot[] = [];
@@ -952,7 +956,8 @@ export function resolveAuthoritativeTimeline(input: {
   const tz = normalizeTimeZone(input.timezone);
 
   const sortedRevs = [...input.revisions].sort(
-    (a, b) => a.effectiveAtMs - b.effectiveAtMs || a.revisionNumber - b.revisionNumber,
+    (a, b) =>
+      a.effectiveAtMs - b.effectiveAtMs || a.revisionNumber - b.revisionNumber,
   );
   if (sortedRevs.length === 0) {
     return [
@@ -973,7 +978,10 @@ export function resolveAuthoritativeTimeline(input: {
 
   for (let rIdx = 0; rIdx < sortedRevs.length; rIdx++) {
     const rev = sortedRevs[rIdx]!;
-    const revStartMs = rIdx === 0 ? Math.min(input.epochAtMs, rev.effectiveAtMs) : rev.effectiveAtMs;
+    const revStartMs =
+      rIdx === 0
+        ? Math.min(input.epochAtMs, rev.effectiveAtMs)
+        : rev.effectiveAtMs;
     const revEndMs =
       rIdx + 1 < sortedRevs.length
         ? sortedRevs[rIdx + 1]!.effectiveAtMs

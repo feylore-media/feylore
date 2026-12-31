@@ -106,7 +106,8 @@ export const NOTIFICATION_TYPE_CATALOG: Record<
     labelKey: "typeWatchPartyStarted",
     nameKey: "typeWatchPartyStartedName",
     category: "club",
-    description: "A scheduled watch party you joined or were invited to has started.",
+    description:
+      "A scheduled watch party you joined or were invited to has started.",
     defaultEnabled: true,
   },
   [NOTIFICATION_TYPES.WATCH_PARTY_REMINDER]: {

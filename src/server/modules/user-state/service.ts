@@ -211,11 +211,15 @@ export class UserStateService {
       .limit(1);
     if (!row) return null;
     const raw = row.locatorJson as Record<string, unknown>;
-    const prov = row.nativeProvenanceJson as { rawValue?: Record<string, unknown> } | null;
+    const prov = row.nativeProvenanceJson as {
+      rawValue?: Record<string, unknown>;
+    } | null;
     const locatorInput =
       raw.kind === "playback" || raw.kind === "reading"
         ? raw
-        : prov?.rawValue && (prov.rawValue.kind === "playback" || prov.rawValue.kind === "reading")
+        : prov?.rawValue &&
+            (prov.rawValue.kind === "playback" ||
+              prov.rawValue.kind === "reading")
           ? prov.rawValue
           : raw;
     return {

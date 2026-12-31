@@ -16,9 +16,7 @@ describe("Zod v4 patch schemas", () => {
     expect(goalUpdateSchema.parse({ title: "My goal" })).toEqual({
       title: "My goal",
     });
-    expect(
-      updateWatchRootSchema.parse({ mode: "scan" }),
-    ).toEqual({
+    expect(updateWatchRootSchema.parse({ mode: "scan" })).toEqual({
       mode: "scan",
     });
     expect(updateMatchingRulesSchema.parse({})).toEqual({});

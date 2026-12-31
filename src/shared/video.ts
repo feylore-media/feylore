@@ -96,7 +96,9 @@ export type VideoTechnicalProfile = z.infer<typeof videoTechnicalProfileSchema>;
 export const videoClientCapabilitiesSchema = z.object({
   containers: z.array(z.string()).default(["mp4", "webm", "mov"]),
   videoCodecs: z.array(z.string()).default(["h264", "vp8", "vp9", "av1"]),
-  audioCodecs: z.array(z.string()).default(["aac", "opus", "mp3", "flac", "vorbis"]),
+  audioCodecs: z
+    .array(z.string())
+    .default(["aac", "opus", "mp3", "flac", "vorbis"]),
   maxHeight: z.number().int().positive().optional(),
   supportsHdr: z.boolean().default(false),
   supportsHls: z.boolean().default(true),
@@ -121,7 +123,9 @@ export const videoTranscodeSettingsSchema = z.object({
     .max(100 * 1024 ** 3)
     .default(4 * 1024 ** 3),
 });
-export type VideoTranscodeSettings = z.infer<typeof videoTranscodeSettingsSchema>;
+export type VideoTranscodeSettings = z.infer<
+  typeof videoTranscodeSettingsSchema
+>;
 
 export const DEFAULT_VIDEO_TRANSCODE_SETTINGS: VideoTranscodeSettings =
   videoTranscodeSettingsSchema.parse({});

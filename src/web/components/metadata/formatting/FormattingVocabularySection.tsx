@@ -15,10 +15,7 @@ import { Button, TextField } from "../../primitives";
 import styles from "../metadata-settings.module.css";
 import fmtStyles from "./formatting.module.css";
 import { VocabularyTree } from "./VocabularyTree";
-import {
-  TermDialogMode,
-  VocabularyTermDialog,
-} from "./VocabularyTermDialog";
+import { TermDialogMode, VocabularyTermDialog } from "./VocabularyTermDialog";
 import { SuggestionsPanel } from "./SuggestionsPanel";
 import { VocabularySafetyPanel } from "./VocabularySafetyPanel";
 import {
@@ -44,7 +41,9 @@ export function FormattingVocabularySection({
   const [terms, setTerms] = useState<VocabularyTermDto[] | null>(null);
   const [suggestions, setSuggestions] = useState<FormattingSuggestionDto[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchMatches, setSearchMatches] = useState<VocabularySearchMatchDto[]>([]);
+  const [searchMatches, setSearchMatches] = useState<
+    VocabularySearchMatchDto[]
+  >([]);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogMode, setDialogMode] = useState<TermDialogMode>("create");
   const [activeTerm, setActiveTerm] = useState<VocabularyTermDto | null>(null);
@@ -66,7 +65,9 @@ export function FormattingVocabularySection({
   }, [kind, mediaFilter]);
 
   useEffect(() => {
-    void load().catch(() => setMessage({ type: "err", text: t("formattingLoadError") }));
+    void load().catch(() =>
+      setMessage({ type: "err", text: t("formattingLoadError") }),
+    );
   }, [load, setMessage, t]);
 
   useEffect(() => {
@@ -162,7 +163,9 @@ export function FormattingVocabularySection({
   async function confirmDelete() {
     if (!deleteTerm) return;
     try {
-      await api(`/metadata/formatting/terms/${deleteTerm.id}`, { method: "DELETE" });
+      await api(`/metadata/formatting/terms/${deleteTerm.id}`, {
+        method: "DELETE",
+      });
       setDeleteTerm(null);
       await load();
       setMessage({ type: "ok", text: t("formattingDeleteSuccess") });
@@ -177,7 +180,9 @@ export function FormattingVocabularySection({
     <section className={fmtStyles.vocabularySection}>
       <div className={styles.section}>
         <h3 className={styles.sectionTitle}>
-          {kind === "genre" ? t("formattingGenresTitle") : t("formattingTagsTitle")}
+          {kind === "genre"
+            ? t("formattingGenresTitle")
+            : t("formattingTagsTitle")}
         </h3>
         <p className={styles.sectionLead}>
           {kind === "genre"
@@ -187,7 +192,9 @@ export function FormattingVocabularySection({
         {message && (
           <p
             className={
-              message.type === "ok" ? fmtStyles.messageSuccess : fmtStyles.messageError
+              message.type === "ok"
+                ? fmtStyles.messageSuccess
+                : fmtStyles.messageError
             }
             role="status"
           >
@@ -204,10 +211,18 @@ export function FormattingVocabularySection({
           {kind === "genre" && (
             <label htmlFor="formatting-media-filter">
               {t("formattingMediaFilter")}
-              <select id="formatting-media-filter" value={mediaFilter} onChange={(event) => setMediaFilter(event.target.value as GenreMediaType | "all")}>
+              <select
+                id="formatting-media-filter"
+                value={mediaFilter}
+                onChange={(event) =>
+                  setMediaFilter(event.target.value as GenreMediaType | "all")
+                }
+              >
                 <option value="all">{t("formattingMediaAll")}</option>
                 {GENRE_MEDIA_TYPES.map((mediaType) => (
-                  <option key={mediaType} value={mediaType}>{t(`formattingMedia_${mediaType}`)}</option>
+                  <option key={mediaType} value={mediaType}>
+                    {t(`formattingMedia_${mediaType}`)}
+                  </option>
                 ))}
               </select>
             </label>
@@ -244,13 +259,18 @@ export function FormattingVocabularySection({
         onClose={() => setDialogOpen(false)}
         onSave={handleSave}
       />
-      <Dialog open={!!deleteTerm} onOpenChange={(open) => !open && setDeleteTerm(null)}>
+      <Dialog
+        open={!!deleteTerm}
+        onOpenChange={(open) => !open && setDeleteTerm(null)}
+      >
         <DialogContent aria-label={t("formattingDeleteConfirmTitle")}>
           <DialogHeader>
             <DialogTitle>{t("formattingDeleteConfirmTitle")}</DialogTitle>
           </DialogHeader>
           <DialogBody>
-            <p>{t("formattingDeleteConfirmBody", { name: deleteTerm?.name })}</p>
+            <p>
+              {t("formattingDeleteConfirmBody", { name: deleteTerm?.name })}
+            </p>
             <p>
               {t("metadata:waveB.termImpact", {
                 usage: deleteTerm?.usageCount ?? 0,

@@ -47,7 +47,9 @@ export function MoviePersonPage() {
                 key={`${credit.movieId}-${credit.role}-${index}`}
                 className={styles.creditRow}
               >
-                <Link to={moviePath(credit.movieSlug)}>{credit.movieTitle}</Link>
+                <Link to={moviePath(credit.movieSlug)}>
+                  {credit.movieTitle}
+                </Link>
                 <span className={styles.creditRole}>
                   {" "}
                   — {credit.role}

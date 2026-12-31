@@ -49,7 +49,9 @@ describe("Reading progress sync preference", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "reading-sync@test.local",
-      username: "readingsync",
+      displayNameNormalized: "test user",
+      discriminator: "2088",
+      profileHandle: "readingsync",
       displayName: "Reading Sync",
       passwordHash: await hash("password123"),
     });
@@ -172,7 +174,9 @@ describe("Reading progress idempotency", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "reading-idem@test.local",
-      username: "readingidem",
+      displayNameNormalized: "test user",
+      discriminator: "2089",
+      profileHandle: "readingidem",
       displayName: "Reading Idem",
       passwordHash: await hash("password123"),
     });

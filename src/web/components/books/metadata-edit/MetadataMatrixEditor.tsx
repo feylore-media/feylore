@@ -63,8 +63,12 @@ export function MetadataMatrixEditor({
         )}
 
         <div className={styles.matrixSubHeader} style={gridStyle}>
-          <div className={styles.matrixHeaderCell}>{t("metadataColumnField")}</div>
-          <div className={`${styles.matrixHeaderCell} ${styles.matrixHeaderFeylore}`}>
+          <div className={styles.matrixHeaderCell}>
+            {t("metadataColumnField")}
+          </div>
+          <div
+            className={`${styles.matrixHeaderCell} ${styles.matrixHeaderFeylore}`}
+          >
             {t("metadataColumnFeylore")}
           </div>
           {providerSources.map((source) => (

@@ -161,7 +161,9 @@ export async function registerIntakeRoutes(
         throw new ValidationError("At least one file is required");
       }
 
-      const parsedOptions = intakeOptionsSchema.partial().parse(optionsOverride);
+      const parsedOptions = intakeOptionsSchema
+        .partial()
+        .parse(optionsOverride);
       const results = [];
       for (const file of uploaded) {
         const res = await ctx.intake.registerFile({
@@ -279,7 +281,9 @@ export async function registerIntakeRoutes(
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
     const body = createWatchRootSchema.parse(request.body);
-    const rel = body.relativePath ? normalizeRelativePath(body.relativePath) : "";
+    const rel = body.relativePath
+      ? normalizeRelativePath(body.relativePath)
+      : "";
     const id = randomUUID();
     await ctx.db.$client.query(
       `INSERT INTO library_watch_roots(
@@ -390,7 +394,11 @@ export async function registerIntakeRoutes(
     ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_WRITE);
     const body = z
       .object({
-        maxFileBytes: z.number().int().min(1024 * 1024).max(10 * 1024 ** 3),
+        maxFileBytes: z
+          .number()
+          .int()
+          .min(1024 * 1024)
+          .max(10 * 1024 ** 3),
         maxFilesPerRequest: z.number().int().min(1).max(200),
       })
       .parse(request.body);

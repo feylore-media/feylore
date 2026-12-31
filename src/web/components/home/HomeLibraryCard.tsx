@@ -26,10 +26,20 @@ export function HomeLibraryCard({ entry }: HomeLibraryCardProps) {
   if (entry.domain === "show") return <ShowCard show={entry.item} />;
   return (
     <article className={styles.comicHomeCard}>
-      <Link to={`/comics/${entry.item.slug}`} className={styles.comicHomeCardLink}>
-        <BookCover coverFileId={entry.item.coverFileId} title={entry.item.title} />
+      <Link
+        to={`/comics/${entry.item.slug}`}
+        className={styles.comicHomeCardLink}
+      >
+        <BookCover
+          coverFileId={entry.item.coverFileId}
+          title={entry.item.title}
+        />
         <strong>{entry.item.title}</strong>
-        {entry.item.issueNumberText ? <span>{t("issueNumberLabel", { number: entry.item.issueNumberText })}</span> : null}
+        {entry.item.issueNumberText ? (
+          <span>
+            {t("issueNumberLabel", { number: entry.item.issueNumberText })}
+          </span>
+        ) : null}
       </Link>
     </article>
   );

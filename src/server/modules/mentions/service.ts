@@ -21,8 +21,9 @@ type DbExecutor = Pick<Database, "delete" | "insert" | "select" | "query">;
 
 export interface PersistMentionsInput {
   authorUserId: string;
-  authorUsername: string;
   authorDisplayName: string;
+  authorDiscriminator?: string | null;
+  authorProfileHandle?: string | null;
   sourceType: MentionSourceType;
   sourceId: string;
   contextType: MentionContextType;
@@ -109,16 +110,62 @@ export class MentionService {
     );
 
     const limit = Math.min(Math.max(params.limit ?? 8, 1), 10);
-    const query = params.q.trim().replace(/^@+/, "").toLowerCase();
-    const pattern = query ? `${query}%` : "%";
+    const rawQuery = params.q.trim().replace(/^@+/, "").toLowerCase();
+    const hashIdx = rawQuery.lastIndexOf("#");
+    const namePart =
+      hashIdx >= 0 ? rawQuery.slice(0, hashIdx).trim() : rawQuery;
+    const discPart =
+      hashIdx >= 0 && /^\d{1,4}$/.test(rawQuery.slice(hashIdx + 1).trim())
+        ? rawQuery.slice(hashIdx + 1).trim()
+        : null;
+    const pattern = namePart ? `${namePart}%` : "%";
+    const discPattern = discPart ? `${discPart}%` : null;
     const blockedIds = await this.blocks.getBlockedPartnerIds(viewer.id);
+
+    const searchPredicate =
+      namePart || discPattern
+        ? and(
+            namePart
+              ? or(
+                  ilike(schema.users.displayNameNormalized, pattern),
+                  ilike(schema.users.displayName, pattern),
+                  ilike(schema.users.profileHandle, pattern),
+                )
+              : undefined,
+            discPattern
+              ? ilike(schema.users.discriminator, discPattern)
+              : undefined,
+          )
+        : undefined;
+
+    const toCandidate = (r: {
+      userId: string;
+      displayName: string;
+      discriminator: string;
+      profileHandle: string;
+      pronouns: string | null;
+      avatarFileId: string | null;
+      cosmetics: unknown;
+    }): MentionCandidate => ({
+      userId: r.userId,
+      displayName: r.displayName,
+      discriminator: r.discriminator,
+      profileHandle: r.profileHandle,
+      pronouns: r.pronouns,
+      avatarUrl: r.avatarFileId
+        ? `/api/v1/users/${encodeURIComponent(r.userId)}/avatar?v=${encodeURIComponent(r.avatarFileId)}`
+        : null,
+      cosmetics: normalizeProfileCosmetics(r.cosmetics),
+    });
 
     if (params.contextType === "club") {
       const rows = await this.db
         .select({
           userId: schema.users.id,
-          username: schema.users.username,
           displayName: schema.users.displayName,
+          discriminator: schema.users.discriminator,
+          profileHandle: schema.users.profileHandle,
+          pronouns: schema.userProfiles.pronouns,
           avatarFileId: schema.users.avatarFileId,
           cosmetics: schema.userProfiles.cosmetics,
         })
@@ -132,37 +179,29 @@ export class MentionService {
           and(
             eq(schema.clubMembers.clubId, params.contextId),
             isNull(schema.users.disabledAt),
-            query
-              ? or(
-                  ilike(schema.users.username, pattern),
-                  ilike(schema.users.displayName, pattern),
-                )
-              : undefined,
+            searchPredicate,
           ),
         )
-        .orderBy(asc(schema.users.username))
+        .orderBy(
+          asc(schema.users.displayNameNormalized),
+          asc(schema.users.discriminator),
+        )
         .limit(limit + blockedIds.size);
 
       return rows
         .filter((r) => !blockedIds.has(r.userId))
         .slice(0, limit)
-        .map((r) => ({
-          userId: r.userId,
-          username: r.username,
-          displayName: r.displayName,
-          avatarUrl: r.avatarFileId
-            ? `/api/v1/profiles/${encodeURIComponent(r.username)}/avatar?v=${encodeURIComponent(r.avatarFileId)}`
-            : null,
-          cosmetics: normalizeProfileCosmetics(r.cosmetics),
-        }));
+        .map(toCandidate);
     }
 
     if (params.contextType === "universe") {
       const rows = await this.db
         .select({
           userId: schema.users.id,
-          username: schema.users.username,
           displayName: schema.users.displayName,
+          discriminator: schema.users.discriminator,
+          profileHandle: schema.users.profileHandle,
+          pronouns: schema.userProfiles.pronouns,
           avatarFileId: schema.users.avatarFileId,
           cosmetics: schema.userProfiles.cosmetics,
         })
@@ -175,29 +214,19 @@ export class MentionService {
           and(
             isNull(schema.users.disabledAt),
             ne(schema.users.profileVisibility, "private"),
-            query
-              ? or(
-                  ilike(schema.users.username, pattern),
-                  ilike(schema.users.displayName, pattern),
-                )
-              : undefined,
+            searchPredicate,
           ),
         )
-        .orderBy(asc(schema.users.username))
+        .orderBy(
+          asc(schema.users.displayNameNormalized),
+          asc(schema.users.discriminator),
+        )
         .limit(limit + blockedIds.size);
 
       return rows
         .filter((r) => !blockedIds.has(r.userId))
         .slice(0, limit)
-        .map((r) => ({
-          userId: r.userId,
-          username: r.username,
-          displayName: r.displayName,
-          avatarUrl: r.avatarFileId
-            ? `/api/v1/profiles/${encodeURIComponent(r.username)}/avatar?v=${encodeURIComponent(r.avatarFileId)}`
-            : null,
-          cosmetics: normalizeProfileCosmetics(r.cosmetics),
-        }));
+        .map(toCandidate);
     }
 
     if (params.contextType === "playback_party") {
@@ -210,8 +239,10 @@ export class MentionService {
         ? await this.db
             .select({
               userId: schema.users.id,
-              username: schema.users.username,
               displayName: schema.users.displayName,
+              discriminator: schema.users.discriminator,
+              profileHandle: schema.users.profileHandle,
+              pronouns: schema.userProfiles.pronouns,
               avatarFileId: schema.users.avatarFileId,
               cosmetics: schema.userProfiles.cosmetics,
             })
@@ -228,21 +259,21 @@ export class MentionService {
               and(
                 eq(schema.clubMembers.clubId, party.clubId),
                 isNull(schema.users.disabledAt),
-                query
-                  ? or(
-                      ilike(schema.users.username, pattern),
-                      ilike(schema.users.displayName, pattern),
-                    )
-                  : undefined,
+                searchPredicate,
               ),
             )
-            .orderBy(asc(schema.users.username))
+            .orderBy(
+              asc(schema.users.displayNameNormalized),
+              asc(schema.users.discriminator),
+            )
             .limit(limit + blockedIds.size)
         : await this.db
             .select({
               userId: schema.users.id,
-              username: schema.users.username,
               displayName: schema.users.displayName,
+              discriminator: schema.users.discriminator,
+              profileHandle: schema.users.profileHandle,
+              pronouns: schema.userProfiles.pronouns,
               avatarFileId: schema.users.avatarFileId,
               cosmetics: schema.userProfiles.cosmetics,
             })
@@ -259,29 +290,19 @@ export class MentionService {
               and(
                 eq(schema.playbackPartyParticipants.partyId, params.contextId),
                 isNull(schema.users.disabledAt),
-                query
-                  ? or(
-                      ilike(schema.users.username, pattern),
-                      ilike(schema.users.displayName, pattern),
-                    )
-                  : undefined,
+                searchPredicate,
               ),
             )
-            .orderBy(asc(schema.users.username))
+            .orderBy(
+              asc(schema.users.displayNameNormalized),
+              asc(schema.users.discriminator),
+            )
             .limit(limit + blockedIds.size);
 
       return rows
         .filter((r) => !blockedIds.has(r.userId))
         .slice(0, limit)
-        .map((r) => ({
-          userId: r.userId,
-          username: r.username,
-          displayName: r.displayName,
-          avatarUrl: r.avatarFileId
-            ? `/api/v1/profiles/${encodeURIComponent(r.username)}/avatar?v=${encodeURIComponent(r.avatarFileId)}`
-            : null,
-          cosmetics: normalizeProfileCosmetics(r.cosmetics),
-        }));
+        .map(toCandidate);
     }
 
     return [];
@@ -307,15 +328,17 @@ export class MentionService {
       return { mentions: [], notifyUserIds: [] };
     }
 
-    const candidateUsernames = [
-      ...new Set(localOccurrences.map((o) => o.username)),
+    const candidateUserIds = [
+      ...new Set(localOccurrences.map((o) => o.mentionedUserId)),
     ];
 
     const userRows = await executor
       .select({
         userId: schema.users.id,
-        username: schema.users.username,
         displayName: schema.users.displayName,
+        discriminator: schema.users.discriminator,
+        profileHandle: schema.users.profileHandle,
+        avatarFileId: schema.users.avatarFileId,
         profileVisibility: schema.users.profileVisibility,
         cosmetics: schema.userProfiles.cosmetics,
       })
@@ -326,7 +349,7 @@ export class MentionService {
       )
       .where(
         and(
-          inArray(schema.users.username, candidateUsernames),
+          inArray(schema.users.id, candidateUserIds),
           isNull(schema.users.disabledAt),
         ),
       );
@@ -442,12 +465,12 @@ export class MentionService {
       eligibleUserIds = new Set();
     }
 
-    const byUsername = new Map(
+    const byUserId = new Map(
       userRows
         .filter(
           (u) => eligibleUserIds.has(u.userId) && !blockedIds.has(u.userId),
         )
-        .map((u) => [u.username.toLowerCase(), u]),
+        .map((u) => [u.userId.toLowerCase(), u]),
     );
 
     const toInsert: Array<{
@@ -467,7 +490,7 @@ export class MentionService {
     const notifySet = new Set<string>();
 
     for (const occ of localOccurrences) {
-      const target = byUsername.get(occ.username);
+      const target = byUserId.get(occ.mentionedUserId);
       if (!target) continue;
       const id = generateId();
       toInsert.push({
@@ -486,8 +509,12 @@ export class MentionService {
       mentions.push({
         id,
         userId: target.userId,
-        username: target.username,
         displayName: target.displayName,
+        discriminator: target.discriminator,
+        profileHandle: target.profileHandle,
+        avatarUrl: target.avatarFileId
+          ? `/api/v1/users/${encodeURIComponent(target.userId)}/avatar?v=${encodeURIComponent(target.avatarFileId)}`
+          : null,
         rawHandle: occ.rawHandle,
         startOffset: occ.startOffset,
         endOffset: occ.endOffset,
@@ -522,8 +549,9 @@ export class MentionService {
         contextType: input.contextType,
         contextId: input.contextId,
         mentionedUserIds: notifyUserIds,
-        actorUsername: input.authorUsername,
         actorDisplayName: input.authorDisplayName,
+        actorDiscriminator: input.authorDiscriminator ?? null,
+        actorProfileHandle: input.authorProfileHandle ?? null,
         href: input.href,
         spoilerProtected: Boolean(input.spoilerProtected),
         contextLabel: input.contextLabel ?? null,
@@ -562,8 +590,10 @@ export class MentionService {
         id: schema.userMentions.id,
         sourceId: schema.userMentions.sourceId,
         userId: schema.users.id,
-        username: schema.users.username,
         displayName: schema.users.displayName,
+        discriminator: schema.users.discriminator,
+        profileHandle: schema.users.profileHandle,
+        avatarFileId: schema.users.avatarFileId,
         rawHandle: schema.userMentions.rawHandle,
         startOffset: schema.userMentions.startOffset,
         endOffset: schema.userMentions.endOffset,
@@ -593,8 +623,12 @@ export class MentionService {
       list.push({
         id: row.id,
         userId: row.userId,
-        username: row.username,
         displayName: row.displayName,
+        discriminator: row.discriminator,
+        profileHandle: row.profileHandle,
+        avatarUrl: row.avatarFileId
+          ? `/api/v1/users/${encodeURIComponent(row.userId)}/avatar?v=${encodeURIComponent(row.avatarFileId)}`
+          : null,
         rawHandle: row.rawHandle,
         startOffset: row.startOffset,
         endOffset: row.endOffset,

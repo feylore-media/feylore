@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
 import JSZip from "jszip";
-import { parseOpf, readEpubContainer, toBibliographic } from "../src/server/modules/metadata/extractors/epub-opf.js";
+import {
+  parseOpf,
+  readEpubContainer,
+  toBibliographic,
+} from "../src/server/modules/metadata/extractors/epub-opf.js";
 import {
   applyBibliographicToOpf,
   canonicalFieldsToBibliographic,
@@ -47,7 +51,9 @@ describe("epub OPF write", () => {
     expect(bibliographic.publisher).toBe("Feylore Press");
     expect(bibliographic.date).toBe("2024-01-01");
     expect(
-      bibliographic.identifiers.some((id) => id.value.includes("9781234567897")),
+      bibliographic.identifiers.some((id) =>
+        id.value.includes("9781234567897"),
+      ),
     ).toBe(true);
 
     expect(parsed.title).toBe("Original Title");

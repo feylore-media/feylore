@@ -13,7 +13,7 @@ import { DEFAULT_PRESENCE_PREFERENCES } from "../src/shared/presence.js";
 import { PresenceService } from "../src/server/modules/presence/service.js";
 import { sanitizeReturnTo } from "../src/server/http/auth-routes.js";
 import { isPrivateIp } from "../src/server/modules/auth/oidc/issuer-fetch.js";
-import { usernameCandidates } from "../src/server/modules/auth/oidc/username.js";
+import { deriveProfileBaseSlug } from "../src/shared/user-identity.js";
 import {
   DEFAULT_ENABLED_FEATURE_MODULES,
   FEATURE_MODULES,
@@ -145,16 +145,11 @@ describe("OIDC SSRF IP classification", () => {
   });
 });
 
-describe("OIDC username allocation excludes reserved usernames", () => {
-  it("never proposes reserved usernames like admin or settings", () => {
-    const candidates = usernameCandidates({
-      preferredUsername: "admin",
-      email: "settings@example.com",
-      subject: "sub-12345678",
-    });
-    expect(candidates).not.toContain("admin");
-    expect(candidates).not.toContain("settings");
-    expect(candidates.length).toBeGreaterThan(0);
+describe("Profile slug derivation excludes reserved paths", () => {
+  it("never proposes reserved slugs like admin or settings", () => {
+    expect(deriveProfileBaseSlug("admin")).toBe("admin-u");
+    expect(deriveProfileBaseSlug("settings")).toBe("settings-u");
+    expect(deriveProfileBaseSlug("social")).toBe("social-u");
   });
 });
 

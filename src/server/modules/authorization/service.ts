@@ -7,8 +7,9 @@ import * as schema from "../../db/schema.js";
 export interface AuthUser {
   id: string;
   email: string;
-  username: string;
   displayName: string;
+  discriminator: string;
+  profileHandle: string;
   locale: string;
   permissions: Set<Permission>;
   roleNames: string[];

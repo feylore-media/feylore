@@ -162,9 +162,9 @@ export class JournalService {
           : {}),
         locationJson:
           input.locator !== undefined
-            ? (input.locator
+            ? ((input.locator
                 ? normalizeCanonicalLocator(input.locator)
-                : null) as unknown as Record<string, unknown> | null
+                : null) as unknown as Record<string, unknown> | null)
             : existing.locationJson,
         updatedAt: new Date(),
       })

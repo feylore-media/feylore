@@ -4,10 +4,7 @@ import type { ProfileCosmetics } from "./profile-cosmetics.js";
 
 export type PlaybackPartyMediaKind = "video" | "audio";
 export type PlaybackPartyStatus =
-  | "scheduled"
-  | "active"
-  | "ended"
-  | "cancelled";
+  "scheduled" | "active" | "ended" | "cancelled";
 export type PlaybackPartyState = "playing" | "paused";
 export type PlaybackPartyRole = "host" | "cohost" | "participant";
 export type PlaybackPartyRsvp = "invited" | "going" | "maybe" | "declined";
@@ -23,8 +20,9 @@ export interface PlaybackPartySyncState {
 
 export interface PlaybackPartyParticipantPublic {
   userId: string;
-  username: string;
   displayName: string;
+  discriminator?: string | null;
+  profileHandle?: string | null;
   avatarUrl: string | null;
   cosmetics?: ProfileCosmetics | null;
   role: PlaybackPartyRole;
@@ -48,8 +46,9 @@ export interface PlaybackPartyMessagePublic {
   id: string;
   partyId: string;
   authorUserId: string;
-  authorUsername: string;
   authorDisplayName: string;
+  authorDiscriminator?: string | null;
+  authorProfileHandle?: string | null;
   authorCosmetics?: ProfileCosmetics | null;
   body: string;
   mentions: ResolvedMention[];
@@ -92,7 +91,10 @@ export interface PlaybackPartyDetail extends PlaybackPartySummary {
 export type PlaybackPartyRealtimeEvent =
   | { type: "party.snapshot"; party: PlaybackPartyDetail }
   | { type: "party.state"; sync: PlaybackPartySyncState; actorUserId: string }
-  | { type: "party.participant"; participants: PlaybackPartyParticipantPublic[] }
+  | {
+      type: "party.participant";
+      participants: PlaybackPartyParticipantPublic[];
+    }
   | { type: "party.message"; message: PlaybackPartyMessagePublic }
   | {
       type: "party.ended";

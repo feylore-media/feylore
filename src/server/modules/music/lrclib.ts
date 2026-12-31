@@ -51,7 +51,11 @@ export async function fetchLyricsFromLrclib(query: {
       { headers: { "User-Agent": USER_AGENT } },
     );
     if (res.instrumental) {
-      return { lyrics: "[Instrumental]", lyricsSynced: false, instrumental: true };
+      return {
+        lyrics: "[Instrumental]",
+        lyricsSynced: false,
+        instrumental: true,
+      };
     }
     if (typeof res.syncedLyrics === "string" && res.syncedLyrics.trim()) {
       return {

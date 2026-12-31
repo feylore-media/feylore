@@ -23,7 +23,8 @@ import {
 } from "../src/server/modules/notifications/service.js";
 import { NotificationSourceRegistry } from "../src/server/modules/notifications/sources.js";
 import type { NotificationDraft } from "../src/server/modules/notifications/sources.js";
-import { ClubMentionSource } from "../src/server/modules/notifications/sources/club-mention.js";
+import { MentionNotificationSource } from "../src/server/modules/notifications/sources/mention.js";
+import { UserBlockService } from "../src/server/modules/users/blocks-service.js";
 
 const DATABASE_URL = testDatabaseUrl();
 
@@ -72,7 +73,9 @@ describe("Notifications API", () => {
       await db.insert(schema.users).values({
         id: userId,
         email,
-        username,
+        displayNameNormalized: "test user",
+        discriminator: "7020",
+        profileHandle: username,
         displayName: username,
         passwordHash: await hash("password123"),
       });
@@ -132,7 +135,9 @@ describe("Notifications API", () => {
     await db.insert(schema.users).values({
       id: generateId(),
       email: "notif-bird@test.local",
-      username: "notifbird",
+      displayNameNormalized: "test user",
+      discriminator: "2059",
+      profileHandle: "notifbird",
       displayName: "Notif Bird",
       passwordHash: await hash("password123"),
     });
@@ -175,7 +180,7 @@ describe("Notifications API", () => {
         where: eq(schema.users.id, invite.inviteeUserId),
       });
       const cookie =
-        invitee?.username === "notifghost" ? ghostCookie : memberBCookie;
+        invitee?.profileHandle === "notifghost" ? ghostCookie : memberBCookie;
       await app.inject({
         method: "POST",
         url: `/api/v1/clubs/invites/${invite.token}/accept`,
@@ -510,7 +515,7 @@ describe("Notifications API", () => {
       events,
       registry,
       service,
-      new ClubMentionSource(serviceDb),
+      new MentionNotificationSource(serviceDb, new UserBlockService(serviceDb)),
     );
 
     const beforeGhost = (await service.listForUser(ghostId, { limit: 100 }))
@@ -519,13 +524,18 @@ describe("Notifications API", () => {
       .length;
 
     await events.publish(
-      "club.mention.created",
+      "mention.created",
       {
-        clubId,
-        topicId: ghostTopicId,
+        sourceType: "club_topic",
+        sourceId: ghostTopicId,
+        contextType: "club",
+        contextId: clubId,
         mentionedUserIds: [ghostId, memberBId],
-        actorUsername: "notifmembera",
         actorDisplayName: "Notif Member A",
+        href: `/clubs/${clubId}/topics/${ghostTopicId}`,
+        spoilerProtected: false,
+        subjectType: "club_topic",
+        subjectId: ghostTopicId,
       },
       { actorUserId: memberAId },
     );
@@ -804,7 +814,9 @@ describe("Notifications API", () => {
     await db.insert(schema.users).values({
       id: userId,
       email,
-      username: "notifchannel",
+      displayNameNormalized: "test user",
+      discriminator: "2060",
+      profileHandle: "notifchannel",
       displayName: "Notif Channel",
       passwordHash: await hash("password123"),
     });
@@ -919,7 +931,9 @@ describe("Notifications API", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "notif-pause@test.local",
-      username: "notifpause",
+      displayNameNormalized: "test user",
+      discriminator: "2061",
+      profileHandle: "notifpause",
       displayName: "Notif Pause",
       passwordHash: await hash("password123"),
     });

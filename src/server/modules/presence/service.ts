@@ -84,21 +84,15 @@ export class PresenceService implements PresenceSnapshotResolver {
       | "invisible" = "ended",
   ): Promise<void> {
     if (!this.hub && !this.unifiedHub) return;
-    const user = await this.db.query.users.findFirst({
-      where: eq(schema.users.id, userId),
-      columns: { username: true },
-    });
-    if (user?.username) {
-      if (this.unifiedHub) {
-        await this.unifiedHub.publishSignal({
-          topic: "presence",
-          eventType: "presence.changed",
-          entityId: userId,
-          meta: { username: user.username, reason },
-        });
-      } else if (this.hub) {
-        await this.hub.publishForUsername(user.username, reason);
-      }
+    if (this.unifiedHub) {
+      await this.unifiedHub.publishSignal({
+        topic: "presence",
+        eventType: "presence.changed",
+        entityId: userId,
+        meta: { reason },
+      });
+    } else if (this.hub) {
+      await this.hub.publishForUser(userId, reason);
     }
   }
 
@@ -1168,21 +1162,10 @@ export class PresenceService implements PresenceSnapshotResolver {
   async resolveSnapshotForViewer(
     ownerId: string,
     viewerId: string | null,
-    ownerUsername?: string,
   ): Promise<PresenceSnapshot | null> {
     const now = new Date();
     const policy = await this.getPolicy();
     if (!(await this.isOwnerActive(ownerId))) return null;
-
-    let username = ownerUsername;
-    if (!username) {
-      const row = await this.db.query.users.findFirst({
-        where: eq(schema.users.id, ownerId),
-        columns: { username: true },
-      });
-      if (!row) return null;
-      username = row.username;
-    }
 
     const isOwner = viewerId === ownerId;
     const statusState = await this.getUserStatusState(ownerId, now);
@@ -1198,7 +1181,7 @@ export class PresenceService implements PresenceSnapshotResolver {
     );
     if (!canSee || !policy.enabled || !prefs.enabled) {
       return {
-        username,
+        userId: ownerId,
         availability: "offline",
         ...(isOwner ? { availabilityMode: statusState.availabilityMode } : {}),
         customStatus: null,
@@ -1210,7 +1193,7 @@ export class PresenceService implements PresenceSnapshotResolver {
     // Invisible mode suppresses live availability, custom status, and activities to other viewers.
     if (statusState.availabilityMode === "invisible" && !isOwner) {
       return {
-        username,
+        userId: ownerId,
         availability: "offline",
         customStatus: null,
         primary: null,
@@ -1234,7 +1217,7 @@ export class PresenceService implements PresenceSnapshotResolver {
     );
 
     return {
-      username,
+      userId: ownerId,
       availability,
       ...(isOwner ? { availabilityMode: statusState.availabilityMode } : {}),
       customStatus: statusState.customStatus,
@@ -1243,8 +1226,8 @@ export class PresenceService implements PresenceSnapshotResolver {
     };
   }
 
-  async resolveSnapshotByUsername(ownerUsername: string, viewerId: string) {
-    const profileUser = await this.profiles.findByUsername(ownerUsername);
+  async resolveSnapshotByUserId(ownerUserId: string, viewerId: string) {
+    const profileUser = await this.profiles.findById(ownerUserId);
     if (!profileUser) return null;
     const canViewProfile = await this.profiles.canViewProfileAsync(
       profileUser,
@@ -1254,7 +1237,7 @@ export class PresenceService implements PresenceSnapshotResolver {
       return {
         event: {
           type: "presence.removed" as const,
-          username: ownerUsername.toLowerCase(),
+          userId: ownerUserId,
           reason: "privacy" as const,
         },
       };
@@ -1262,13 +1245,12 @@ export class PresenceService implements PresenceSnapshotResolver {
     const snapshot = await this.resolveSnapshotForViewer(
       profileUser.id,
       viewerId,
-      profileUser.username,
     );
     if (!snapshot) {
       return {
         event: {
           type: "presence.removed" as const,
-          username: profileUser.username,
+          userId: profileUser.id,
           reason: "privacy" as const,
         },
       };
@@ -1276,7 +1258,7 @@ export class PresenceService implements PresenceSnapshotResolver {
     return {
       event: {
         type: "presence.updated" as const,
-        username: profileUser.username,
+        userId: profileUser.id,
         snapshot,
       },
     };

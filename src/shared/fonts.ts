@@ -185,9 +185,19 @@ export type ReaderFontMode = z.infer<typeof readerFontModeSchema>;
 
 export const comicReaderPreferencesSchema = z.object({
   comicBackground: z.enum(["black", "dark", "sepia", "light"]).optional(),
-  comicLayout: z.enum(["single", "spread", "continuous_horizontal", "continuous_vertical", "webtoon"]).optional(),
+  comicLayout: z
+    .enum([
+      "single",
+      "spread",
+      "continuous_horizontal",
+      "continuous_vertical",
+      "webtoon",
+    ])
+    .optional(),
   comicDirection: z.enum(["ltr", "rtl"]).optional(),
-  comicFit: z.enum(["contain", "width", "height", "original", "custom_zoom"]).optional(),
+  comicFit: z
+    .enum(["contain", "width", "height", "original", "custom_zoom"])
+    .optional(),
   comicZoom: z.number().int().min(50).max(300).optional(),
   comicSplitWidePages: z.boolean().optional(),
   comicCrop: z.enum(["none", "auto", "manual"]).optional(),
@@ -206,7 +216,9 @@ export const comicReaderPreferencesSchema = z.object({
   comicCompletionThreshold: z.number().int().min(80).max(100).optional(),
   comicContinueBehavior: z.enum(["off", "button", "automatic"]).optional(),
 });
-export type ComicReaderPreferences = z.infer<typeof comicReaderPreferencesSchema>;
+export type ComicReaderPreferences = z.infer<
+  typeof comicReaderPreferencesSchema
+>;
 
 export const readerTypographyPreferencesV1Schema = z.object({
   /** Schema version. Must be 1 for this schema. */

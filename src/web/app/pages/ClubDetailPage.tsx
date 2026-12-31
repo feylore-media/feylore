@@ -12,7 +12,13 @@ import type { ClubContext, ClubDetail, ClubInvitePublic } from "@shared/clubs";
 import type { ClubSelectionDefaults } from "@shared/club-selection";
 import type { PlaybackPartySummary } from "@shared/playback-party";
 import { api } from "../api";
-import { Button, Checkbox, Select, Switch, TextField } from "../../components/primitives";
+import {
+  Button,
+  Checkbox,
+  Select,
+  Switch,
+  TextField,
+} from "../../components/primitives";
 import {
   Badge,
   ConfirmDialog,
@@ -21,7 +27,6 @@ import {
   StatusIndicator,
 } from "../../components/ui";
 import { UserIdentity } from "../../components/users";
-import { parseUsernameInput } from "@shared/user-identity";
 import { EmptyState, LoadingState } from "../../components/states";
 import { ClubFeed } from "../components/clubs/ClubFeed";
 import { ClubShelves } from "../components/clubs/ClubShelves";
@@ -154,10 +159,11 @@ export function ClubDetailPage({
   async function handleInvite(e: React.FormEvent) {
     e.preventDefault();
     if (!id || !inviteUsername.trim()) return;
-    // `@` is presentation syntax only; never send it as stored identity.
     await api(`/clubs/${id}/invites`, {
       method: "POST",
-      body: JSON.stringify({ username: parseUsernameInput(inviteUsername) }),
+      body: JSON.stringify({
+        profileHandle: inviteUsername.trim().replace(/^@+/, "").toLowerCase(),
+      }),
     });
     setInviteUsername("");
     load();
@@ -297,8 +303,19 @@ export function ClubDetailPage({
       {tab === "overview" && (
         <>
           {(canModerate || watchParties.length > 0) && isMember && (
-            <section className={clubStyles.section} style={{ marginBottom: "var(--space-4)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "var(--space-2)", flexWrap: "wrap" }}>
+            <section
+              className={clubStyles.section}
+              style={{ marginBottom: "var(--space-4)" }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: "var(--space-2)",
+                  flexWrap: "wrap",
+                }}
+              >
                 <h2 className={clubStyles.sectionTitle} style={{ margin: 0 }}>
                   {t("watchPartiesTitle", { defaultValue: "Watch parties" })}
                 </h2>
@@ -315,9 +332,15 @@ export function ClubDetailPage({
                 )}
               </div>
               {watchParties.length > 0 && (
-                <ul className={clubStyles.list} style={{ marginTop: "var(--space-2)" }}>
+                <ul
+                  className={clubStyles.list}
+                  style={{ marginTop: "var(--space-2)" }}
+                >
                   {watchParties
-                    .filter((wp) => wp.status === "active" || wp.status === "scheduled")
+                    .filter(
+                      (wp) =>
+                        wp.status === "active" || wp.status === "scheduled",
+                    )
                     .slice(0, 4)
                     .map((wp) => (
                       <li key={wp.id} className={clubStyles.listItem}>
@@ -329,21 +352,38 @@ export function ClubDetailPage({
                             >
                               {wp.title}
                             </Link>
-                            <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap", alignItems: "center" }}>
+                            <div
+                              style={{
+                                display: "flex",
+                                gap: "var(--space-2)",
+                                flexWrap: "wrap",
+                                alignItems: "center",
+                              }}
+                            >
                               <StatusIndicator
-                                role={wp.status === "active" ? "success" : "info"}
+                                role={
+                                  wp.status === "active" ? "success" : "info"
+                                }
                                 label={wp.status}
                               />
                               {wp.scheduledStartAt && (
                                 <span className={pageStyles.lead}>
-                                  {new Date(wp.scheduledStartAt).toLocaleString()}
+                                  {new Date(
+                                    wp.scheduledStartAt,
+                                  ).toLocaleString()}
                                 </span>
                               )}
                               <Badge>{wp.goingCount} going</Badge>
                             </div>
                           </div>
                           <Link to={`/clubs/${id}/watch-parties/${wp.id}`}>
-                            <Button type="button" size="sm" variant={wp.status === "active" ? "primary" : "default"}>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={
+                                wp.status === "active" ? "primary" : "default"
+                              }
+                            >
                               {wp.status === "active"
                                 ? t("watchPartyJoin", { defaultValue: "Join" })
                                 : t("watchPartyView", { defaultValue: "View" })}
@@ -470,8 +510,10 @@ export function ClubDetailPage({
                           <li key={inv.id} className={pageStyles.listItem}>
                             <UserIdentity
                               user={{
-                                username: inv.inviteeUsername,
+                                id: inv.inviteeUserId,
                                 displayName: inv.inviteeDisplayName,
+                                discriminator: inv.inviteeDiscriminator ?? null,
+                                profileHandle: inv.inviteeProfileHandle ?? null,
                                 cosmetics: inv.inviteeCosmetics ?? null,
                               }}
                               variant="compact"
@@ -497,8 +539,10 @@ export function ClubDetailPage({
                     <span>
                       <UserIdentity
                         user={{
-                          username: member.username,
+                          id: member.userId,
                           displayName: member.displayName,
+                          discriminator: member.discriminator ?? null,
+                          profileHandle: member.profileHandle ?? null,
                           cosmetics: member.cosmetics ?? null,
                         }}
                         variant="compact"
@@ -634,7 +678,10 @@ export function ClubDetailPage({
                   }
                   required
                 />
-                <FormField label={t("settingsMethod")} htmlFor="selectionMethod">
+                <FormField
+                  label={t("settingsMethod")}
+                  htmlFor="selectionMethod"
+                >
                   <Select
                     id="selectionMethod"
                     value={selectionDefaults.method}
@@ -748,9 +795,7 @@ export function ClubDetailPage({
               <h2 className={clubStyles.clubSettingsBlockTitle}>
                 {t("settingsFederation")}
               </h2>
-              <Notice tone="info">
-                {t("settingsFederationDisabledNote")}
-              </Notice>
+              <Notice tone="info">{t("settingsFederationDisabledNote")}</Notice>
               <Switch
                 isSelected={federationEnabled}
                 onChange={(checked) => void handleToggleFederation(checked)}

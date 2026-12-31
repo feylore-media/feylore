@@ -390,8 +390,9 @@ export interface OrderAssociation {
 
 export interface OrderEditor {
   userId: string;
-  username: string;
   displayName: string;
+  discriminator?: string | null;
+  profileHandle?: string | null;
 }
 
 export interface OrderDetail {

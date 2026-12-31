@@ -36,8 +36,7 @@ function NotificationTypeTile({
       />
     );
   }
-  const icon =
-    notification.type === "club.mention" ? UiClubsIcon : UiInfoIcon;
+  const icon = notification.type === "club.mention" ? UiClubsIcon : UiInfoIcon;
   return (
     <span className={styles.typeTile} aria-hidden>
       <Icon icon={icon} size="sm" />

@@ -110,9 +110,7 @@ export function SettingsRatingsPage() {
       const list = tplRes.data ?? [];
       setTemplates(list);
       setSelectedTemplateId((prev) =>
-        prev && list.some((t) => t.id === prev)
-          ? prev
-          : (list[0]?.id ?? null),
+        prev && list.some((t) => t.id === prev) ? prev : (list[0]?.id ?? null),
       );
     } catch (err) {
       setFeedback({
@@ -186,11 +184,7 @@ export function SettingsRatingsPage() {
       } else {
         current.simpleScale = value as SimpleRatingScale;
       }
-      if (
-        !current.mode &&
-        !current.simpleScale &&
-        current.templateId == null
-      ) {
+      if (!current.mode && !current.simpleScale && current.templateId == null) {
         delete nextOverrides[moduleId];
       } else {
         nextOverrides[moduleId] = current;
@@ -318,10 +312,7 @@ export function SettingsRatingsPage() {
             </Select>
           </FormField>
 
-          <FormField
-            label="Simple Rating Scale"
-            htmlFor="ratings-global-scale"
-          >
+          <FormField label="Simple Rating Scale" htmlFor="ratings-global-scale">
             <Select
               id="ratings-global-scale"
               value={prefs.simpleScale}
@@ -435,7 +426,9 @@ export function SettingsRatingsPage() {
             justifyContent: "space-between",
           }}
         >
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }}>
+          <div
+            style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)" }}
+          >
             {templates.map((tpl) => (
               <Button
                 key={tpl.id}
@@ -450,10 +443,7 @@ export function SettingsRatingsPage() {
               </Button>
             ))}
           </div>
-          <Button
-            type="button"
-            onClick={() => setCreatingTemplate((v) => !v)}
-          >
+          <Button type="button" onClick={() => setCreatingTemplate((v) => !v)}>
             {creatingTemplate ? "Cancel New Template" : "+ New Custom Template"}
           </Button>
         </div>
@@ -560,9 +550,7 @@ export function SettingsRatingsPage() {
                     type="button"
                     disabled={newCriteria.length <= 2}
                     onClick={() =>
-                      setNewCriteria((prev) =>
-                        prev.filter((_, i) => i !== idx),
-                      )
+                      setNewCriteria((prev) => prev.filter((_, i) => i !== idx))
                     }
                   >
                     Remove

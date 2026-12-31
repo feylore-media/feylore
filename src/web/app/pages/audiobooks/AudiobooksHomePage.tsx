@@ -5,9 +5,7 @@ import type { AudiobookListItem } from "@shared/audiobooks";
 import { api } from "../../api";
 import { fetchAudiobooks } from "../../../hooks/audiobooks/useAudiobooksQuery";
 import { AudiobookCard } from "../../../components/audiobooks/AudiobookCard";
-import {
-  AudiobookGridSkeleton,
-} from "../../../components/audiobooks/AudiobookGrid";
+import { AudiobookGridSkeleton } from "../../../components/audiobooks/AudiobookGrid";
 import { ShelfRow } from "../../../components/home/ShelfRow";
 import { Button } from "../../../components/primitives";
 import styles from "../../../components/audiobooks/audiobooks.module.css";
@@ -47,9 +45,9 @@ export function AudiobooksHomePage() {
   }, []);
 
   useEffect(() => {
-    void api<{ data: Array<{ id: string; name: string; description?: string }> }>(
-      "/audiobooks/series",
-    )
+    void api<{
+      data: Array<{ id: string; name: string; description?: string }>;
+    }>("/audiobooks/series")
       .then((r) => setSeriesList(r.data))
       .finally(() => setSeriesLoading(false));
   }, []);

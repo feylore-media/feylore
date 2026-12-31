@@ -154,7 +154,9 @@ export function TvLiveChannelPage() {
         body: JSON.stringify({ favorite: next }),
       },
     );
-    setChannel((prev) => (prev ? { ...prev, favorite: res.data.favorite } : prev));
+    setChannel((prev) =>
+      prev ? { ...prev, favorite: res.data.favorite } : prev,
+    );
   }
 
   async function dockToMiniPlayer() {
@@ -194,8 +196,8 @@ export function TvLiveChannelPage() {
   const activeCatchupProgram = useMemo(
     () =>
       catchupProgramId
-        ? channel?.upcomingPrograms?.find((p) => p.id === catchupProgramId) ??
-          null
+        ? (channel?.upcomingPrograms?.find((p) => p.id === catchupProgramId) ??
+          null)
         : null,
     [catchupProgramId, channel?.upcomingPrograms],
   );
@@ -391,7 +393,13 @@ export function TvLiveChannelPage() {
             No upcoming XMLTV schedule entries available for this channel.
           </p>
         ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: "var(--space-2)",
+            }}
+          >
             {channel.upcomingPrograms?.map((prog) => (
               <div
                 key={prog.id}
@@ -408,7 +416,12 @@ export function TvLiveChannelPage() {
                   <div style={{ fontSize: "0.85rem", fontWeight: 600 }}>
                     {prog.title}
                   </div>
-                  <div style={{ fontSize: "0.75rem", color: "var(--color-text-muted)" }}>
+                  <div
+                    style={{
+                      fontSize: "0.75rem",
+                      color: "var(--color-text-muted)",
+                    }}
+                  >
                     {formatClock(prog.startsAt)}–{formatClock(prog.endsAt)}
                     {prog.description ? ` · ${prog.description}` : ""}
                   </div>

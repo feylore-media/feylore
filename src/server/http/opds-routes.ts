@@ -226,8 +226,13 @@ export async function registerOpdsRoutes(
         url: path + "/progression",
         bodyLimit: 16384,
         async handler(request, reply) {
-          const { user, contributor, work, rep, path: reqPath } =
-            resource(request);
+          const {
+            user,
+            contributor,
+            work,
+            rep,
+            path: reqPath,
+          } = resource(request);
           if (!user.sync) throw new ForbiddenError();
           await ensureProgressSyncEnabled(ctx.db, user.userId);
           if (contributor.images) {
@@ -252,11 +257,18 @@ export async function registerOpdsRoutes(
                     type: "about:blank",
                     title: "Stale progression",
                     status: 409,
-                    current: progressionDocument(result.current, pages, reqPath),
+                    current: progressionDocument(
+                      result.current,
+                      pages,
+                      reqPath,
+                    ),
                   });
               progress = result.progress;
             } else
-              progress = await ctx.readingProgress.getProgress(user.userId, rep);
+              progress = await ctx.readingProgress.getProgress(
+                user.userId,
+                rep,
+              );
             const body =
               progress && progressionDocument(progress, pages, reqPath);
             if (!body) return reply.code(204).send();

@@ -9,18 +9,8 @@ import { generateId } from "../../security/crypto.js";
  * reads 1024-byte chunks at offset 0 and `1024 << (2 * i)` for i = 0..10.
  */
 export const KOSYNC_SAMPLE_OFFSETS = [
-  0,
-  1024,
-  4096,
-  16384,
-  65536,
-  262144,
-  1048576,
-  4194304,
-  16777216,
-  67108864,
-  268435456,
-  1073741824,
+  0, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864,
+  268435456, 1073741824,
 ] as const;
 
 export const KOSYNC_CHUNK_SIZE = 1024;

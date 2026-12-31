@@ -36,14 +36,12 @@ describe("Presence 1.0", () => {
 
   it("resolves Comics reader presence only for accessible publications", async () => {
     const db = createDb(pool);
-    await db
-      .insert(schema.comics)
-      .values({
-        id: "cpres1",
-        slug: "comic-presence",
-        title: "Comic presence",
-        sortTitle: "Comic presence",
-      });
+    await db.insert(schema.comics).values({
+      id: "cpres1",
+      slug: "comic-presence",
+      title: "Comic presence",
+      sortTitle: "Comic presence",
+    });
     await db
       .insert(schema.libraryMemberships)
       .values({ userId: userAId, targetType: "comic", targetId: "cpres1" });
@@ -85,7 +83,9 @@ describe("Presence 1.0", () => {
     await db.insert(schema.users).values({
       id: userAId,
       email: "presence-a@test.local",
-      username: "presence_alice",
+      displayNameNormalized: "test user",
+      discriminator: "2077",
+      profileHandle: "presence_alice",
       displayName: "Presence Alice",
       passwordHash: await hash("password123"),
     });
@@ -93,7 +93,9 @@ describe("Presence 1.0", () => {
     await db.insert(schema.users).values({
       id: userBId,
       email: "presence-b@test.local",
-      username: "presence_bob",
+      displayNameNormalized: "test user",
+      discriminator: "2078",
+      profileHandle: "presence_bob",
       displayName: "Presence Bob",
       passwordHash: await hash("password123"),
     });
@@ -979,7 +981,7 @@ describe("Presence 1.0", () => {
       id: "test-sse-bob",
       viewerId: userBId,
       sessionId: "test-sess-bob",
-      watchedUsernames: new Set(["presence_alice"]),
+      watchedUserIds: new Set([userAId]),
       send: (ev: unknown) => {
         sseEvents.push(
           ev as {
@@ -999,7 +1001,7 @@ describe("Presence 1.0", () => {
     expect(
       sseEvents.some(
         (e) =>
-          e.username === "presence_alice" &&
+          (e as { userId?: string }).userId === userAId &&
           e.type === "presence.updated" &&
           e.snapshot?.primary == null,
       ),
@@ -1015,7 +1017,7 @@ describe("Presence 1.0", () => {
       id: "test-sse-alice-watching-bob",
       viewerId: userAId,
       sessionId: "test-sess-alice",
-      watchedUsernames: new Set(["presence_bob"]),
+      watchedUserIds: new Set([userBId]),
       send: (ev: unknown) => {
         disableEvents.push(
           ev as { type: string; username: string; reason?: string },
@@ -1125,7 +1127,7 @@ describe("Presence 1.0", () => {
       id: connId,
       viewerId: userBId,
       sessionId: "test-sess-bob-granular",
-      watchedUsernames: new Set(["presence_alice"]),
+      watchedUserIds: new Set([userAId]),
       send: (ev: unknown) => {
         sseEvents.push(ev as (typeof sseEvents)[number]);
         return true;
@@ -1183,7 +1185,7 @@ describe("Presence 1.0", () => {
       .reverse()
       .find(
         (e) =>
-          e.username === "presence_alice" &&
+          (e as { userId?: string }).userId === userAId &&
           (e.type === "presence.updated" || e.type === "presence.removed"),
       );
     expect(updateEvent).toBeTruthy();

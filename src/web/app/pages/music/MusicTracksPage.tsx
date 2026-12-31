@@ -7,7 +7,12 @@ import {
   isActivePlaybackSubject,
   usePlayback,
 } from "../../../playback/context/PlaybackContext";
-import { Button, ButtonLink, Input, Select } from "../../../components/primitives";
+import {
+  Button,
+  ButtonLink,
+  Input,
+  Select,
+} from "../../../components/primitives";
 import { Icon } from "../../../components/icons/Icon";
 import {
   UiHeartFilledIcon,
@@ -35,7 +40,9 @@ export function MusicTracksPage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
-  const [sort, setSort] = useState<"title" | "artist" | "album" | "duration" | "addedAt">("title");
+  const [sort, setSort] = useState<
+    "title" | "artist" | "album" | "duration" | "addedAt"
+  >("title");
   const [favoriteOnly, setFavoriteOnly] = useState(false);
   const [losslessOnly, setLosslessOnly] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -50,9 +57,10 @@ export function MusicTracksPage() {
       if (favoriteOnly) params.set("favorite", "true");
       if (losslessOnly) params.set("lossless", "true");
       params.set("limit", "100");
-      const res = await api<{ data: TrackListItem[]; meta?: { total: number } }>(
-        `/music/tracks?${params.toString()}`,
-      );
+      const res = await api<{
+        data: TrackListItem[];
+        meta?: { total: number };
+      }>(`/music/tracks?${params.toString()}`);
       setTracks(res.data ?? []);
       setTotal(res.meta?.total ?? res.data?.length ?? 0);
     } finally {
@@ -202,7 +210,9 @@ export function MusicTracksPage() {
                   <span className={mx.trackSub}>
                     {track.artists.join(", ")}
                     {" · "}
-                    <Link to={albumPath(track.albumSlug)}>{track.albumTitle}</Link>
+                    <Link to={albumPath(track.albumSlug)}>
+                      {track.albumTitle}
+                    </Link>
                   </span>
                 </div>
                 <span className={mx.trackDuration}>
@@ -215,10 +225,17 @@ export function MusicTracksPage() {
                         type="button"
                         iconOnly
                         size="sm"
-                        aria-label={isPlaying ? `Pause ${track.title}` : `Play ${track.title}`}
+                        aria-label={
+                          isPlaying
+                            ? `Pause ${track.title}`
+                            : `Play ${track.title}`
+                        }
                         onClick={() => void playTrack(track, false)}
                       >
-                        <Icon icon={isPlaying ? UiPauseIcon : UiPlayIcon} size="sm" />
+                        <Icon
+                          icon={isPlaying ? UiPauseIcon : UiPlayIcon}
+                          size="sm"
+                        />
                       </Button>
                       <Button
                         type="button"
@@ -236,11 +253,18 @@ export function MusicTracksPage() {
                     type="button"
                     iconOnly
                     size="sm"
-                    aria-label={isFav ? `Unfavorite ${track.title}` : `Favorite ${track.title}`}
+                    aria-label={
+                      isFav
+                        ? `Unfavorite ${track.title}`
+                        : `Favorite ${track.title}`
+                    }
                     aria-pressed={isFav}
                     onClick={() => void toggleFavorite(track)}
                   >
-                    <Icon icon={isFav ? UiHeartFilledIcon : UiHeartIcon} size="sm" />
+                    <Icon
+                      icon={isFav ? UiHeartFilledIcon : UiHeartIcon}
+                      size="sm"
+                    />
                   </Button>
                 </div>
               </li>

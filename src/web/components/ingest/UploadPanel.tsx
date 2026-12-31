@@ -92,7 +92,9 @@ export function UploadPanel({ onNavigate }: { onNavigate?: () => void }) {
       <div className={styles.formRow}>
         <FormField
           htmlFor="intake-library-select"
-          label={t("destinationLibrary", { defaultValue: "Destination library" })}
+          label={t("destinationLibrary", {
+            defaultValue: "Destination library",
+          })}
         >
           <Select
             id="intake-library-select"
@@ -145,9 +147,7 @@ export function UploadPanel({ onNavigate }: { onNavigate?: () => void }) {
           }}
         />
         {files.length > 0 && (
-          <p className={styles.hint}>
-            {files.map((f) => f.name).join(", ")}
-          </p>
+          <p className={styles.hint}>{files.map((f) => f.name).join(", ")}</p>
         )}
       </div>
 

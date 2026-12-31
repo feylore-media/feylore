@@ -50,7 +50,6 @@ describe("Fonts authorization", () => {
       where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
     });
     await ensureTestUser(db2, "fontadmin@test.local", {
-      username: "fontadmin",
       displayName: "Font Admin",
       roleId: adminRole?.id,
     });
@@ -59,7 +58,6 @@ describe("Fonts authorization", () => {
       where: eq(schema.roles.name, ROLE_NAMES.MEMBER),
     });
     await ensureTestUser(db2, "fontmember@test.local", {
-      username: "fontmember",
       displayName: "Font Member",
       roleId: memberRole?.id,
     });

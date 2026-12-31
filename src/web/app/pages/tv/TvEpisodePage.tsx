@@ -236,7 +236,10 @@ export function TvEpisodePage() {
       const p = videoDownload.id ? activeProgress[videoDownload.id] : undefined;
       if (p != null && videoDownload.bytesTotal) {
         return td("progress", {
-          percent: Math.min(100, Math.round((p / videoDownload.bytesTotal) * 100)),
+          percent: Math.min(
+            100,
+            Math.round((p / videoDownload.bytesTotal) * 100),
+          ),
         });
       }
       return td("downloading");
@@ -469,11 +472,7 @@ export function TvEpisodePage() {
           )}
 
           <div className={styles.section}>
-            <ItemTags
-              type="tv_episode"
-              id={episode.id}
-              title={episode.title}
-            />
+            <ItemTags type="tv_episode" id={episode.id} title={episode.title} />
             <WorkShelfDiscovery
               subjectType="tv_episode"
               subjectId={episode.id}

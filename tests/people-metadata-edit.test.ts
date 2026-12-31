@@ -81,14 +81,18 @@ describe("People metadata editing", () => {
     await db2.insert(schema.users).values({
       id: adminId,
       email: "admin@people-edit.local",
-      username: "peditadmin",
+      displayNameNormalized: "test user",
+      discriminator: "2067",
+      profileHandle: "peditadmin",
       displayName: "Pedit Admin",
       passwordHash: await hash("password123"),
     });
     await db2.insert(schema.users).values({
       id: memberId,
       email: "member@people-edit.local",
-      username: "peditmember",
+      displayNameNormalized: "test user",
+      discriminator: "2068",
+      profileHandle: "peditmember",
       displayName: "Pedit Member",
       passwordHash: await hash("password123"),
     });

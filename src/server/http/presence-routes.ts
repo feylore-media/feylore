@@ -97,7 +97,7 @@ export function registerPresenceRoutes(app: FastifyInstance, ctx: AppContext) {
     const [presence, active, snapshot] = await Promise.all([
       ctx.presence.resolvePresenceForViewer(user.id, user.id),
       ctx.presence.listActiveForViewer(user.id, user.id),
-      ctx.presence.resolveSnapshotForViewer(user.id, user.id, user.username),
+      ctx.presence.resolveSnapshotForViewer(user.id, user.id),
     ]);
     return { data: { presence, active, snapshot } };
   });
@@ -109,7 +109,6 @@ export function registerPresenceRoutes(app: FastifyInstance, ctx: AppContext) {
     const snapshot = await ctx.presence.resolveSnapshotForViewer(
       user.id,
       user.id,
-      user.username,
     );
     return { data: { status, snapshot } };
   });
@@ -180,7 +179,7 @@ export function registerPresenceRoutes(app: FastifyInstance, ctx: AppContext) {
       id: connectionId,
       viewerId: user.id,
       sessionId: user.sessionId,
-      watchedUsernames: new Set(initialTargets),
+      watchedUserIds: new Set(initialTargets),
       send: sendEvent,
       close: cleanup,
       lastHeartbeatAt: Date.now(),
@@ -190,10 +189,10 @@ export function registerPresenceRoutes(app: FastifyInstance, ctx: AppContext) {
     writeFrame("connected", { connectionId });
 
     // Deliver initial viewer-authorized snapshots for each watched target.
-    for (const targetUsername of initialTargets) {
+    for (const targetUserId of initialTargets) {
       if (closed) break;
-      const resolved = await ctx.presence.resolveSnapshotByUsername(
-        targetUsername,
+      const resolved = await ctx.presence.resolveSnapshotByUserId(
+        targetUserId,
         user.id,
       );
       if (resolved) {
@@ -201,7 +200,7 @@ export function registerPresenceRoutes(app: FastifyInstance, ctx: AppContext) {
           resolved.event.type === "presence.updated"
             ? {
                 type: "presence.snapshot",
-                username: resolved.event.username,
+                userId: resolved.event.userId,
                 snapshot: resolved.event.snapshot,
               }
             : resolved.event,
@@ -237,9 +236,9 @@ export function registerPresenceRoutes(app: FastifyInstance, ctx: AppContext) {
     );
     if (!updated) throw new NotFoundError("Presence stream not found");
     const snapshots = [];
-    for (const targetUsername of body.watch) {
-      const resolved = await ctx.presence.resolveSnapshotByUsername(
-        targetUsername,
+    for (const targetUserId of body.watch) {
+      const resolved = await ctx.presence.resolveSnapshotByUserId(
+        targetUserId,
         user.id,
       );
       if (resolved) snapshots.push(resolved.event);
@@ -248,15 +247,15 @@ export function registerPresenceRoutes(app: FastifyInstance, ctx: AppContext) {
   });
 
   // Profile presence: enforced server-side (profile visibility + presence prefs + work access).
-  app.get("/api/v1/profiles/:username/presence", async (request) => {
-    const { username } = z
-      .object({ username: z.string().min(1) })
+  app.get("/api/v1/users/:userId/presence", async (request) => {
+    const { userId } = z
+      .object({ userId: z.string().min(1) })
       .parse(request.params);
     const viewerId = request.user?.id ?? null;
     if (!viewerId) {
       throw new NotFoundError("Profile not found");
     }
-    const profileUser = await ctx.profiles.findByUsername(username);
+    const profileUser = await ctx.profiles.findById(userId);
     if (!profileUser) throw new NotFoundError("Profile not found");
     const canView = await ctx.profiles.canViewProfileAsync(
       profileUser,
@@ -266,7 +265,6 @@ export function registerPresenceRoutes(app: FastifyInstance, ctx: AppContext) {
     const snapshot = await ctx.presence.resolveSnapshotForViewer(
       profileUser.id,
       viewerId,
-      profileUser.username,
     );
     if (!snapshot) return { data: null, snapshot: null };
     return { data: snapshot.primary, snapshot };

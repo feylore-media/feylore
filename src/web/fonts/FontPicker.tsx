@@ -33,7 +33,11 @@ function groupFonts(fonts: FontFamilyResponse[]): FontPickerGroup[] {
   ];
 
   for (const { group, label } of order) {
-    groups[group] = { group: group as FontPickerGroup["group"], label, families: [] };
+    groups[group] = {
+      group: group as FontPickerGroup["group"],
+      label,
+      families: [],
+    };
   }
 
   for (const font of fonts) {

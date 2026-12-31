@@ -45,7 +45,9 @@ describe("Club overview API", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "overview-owner@test.local",
-      username: "overviewowner",
+      displayNameNormalized: "test user",
+      discriminator: "2022",
+      profileHandle: "overviewowner",
       displayName: "Overview Owner",
       passwordHash: await hash("password123"),
     });

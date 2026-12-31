@@ -55,7 +55,9 @@ describe("Playback API", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "playback@test.local",
-      username: "playbackuser",
+      displayNameNormalized: "test user",
+      discriminator: "2070",
+      profileHandle: "playbackuser",
       displayName: "Playback",
       passwordHash: await hash("password123"),
     });
@@ -162,7 +164,9 @@ describe("Playback API", () => {
     await ctx.db.insert(schema.users).values({
       id: outsiderId,
       email: "playback-outsider@test.local",
-      username: "playbackoutsider",
+      displayNameNormalized: "test user",
+      discriminator: "2071",
+      profileHandle: "playbackoutsider",
       displayName: "Outsider",
       passwordHash: await hash("password123"),
     });

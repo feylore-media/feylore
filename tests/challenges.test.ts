@@ -519,9 +519,10 @@ describe("Challenges 1.2 quest", () => {
     // No finish.
     expect(() =>
       questGraphInputSchema.parse(
-        questGraph([questNode("start", "start"), questNode("a", "objective")], [
-          { from: "start", to: "a" },
-        ]),
+        questGraph(
+          [questNode("start", "start"), questNode("a", "objective")],
+          [{ from: "start", to: "a" }],
+        ),
       ),
     ).toThrow();
   });
@@ -777,9 +778,9 @@ describe("Challenges 1.2 quest", () => {
       objectiveCompleted: { side: true },
     });
     expect(sideOnly.won).toBe(false);
-    expect(
-      sideOnly.nodes.find((node) => node.key === "side")?.completed,
-    ).toBe(true);
+    expect(sideOnly.nodes.find((node) => node.key === "side")?.completed).toBe(
+      true,
+    );
     const main = evaluateQuestOutcome({
       nodes: nodes.map((node) => ({ ...node })),
       edges,

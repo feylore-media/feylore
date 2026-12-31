@@ -61,7 +61,9 @@ describe("Challenges 1.3 social API", () => {
       await db.insert(schema.users).values({
         id: userId,
         email,
-        username,
+        displayNameNormalized: "test user",
+        discriminator: "7005",
+        profileHandle: username,
         displayName: username,
         passwordHash: await hash("password123"),
       });

@@ -23,7 +23,11 @@ export interface AudiobookTrackRegistrationFile {
   file: FileRecordInput;
   sortOrder: number;
   durationSeconds?: number;
-  chapters?: Array<{ title?: string; startSeconds: number; endSeconds?: number }>;
+  chapters?: Array<{
+    title?: string;
+    startSeconds: number;
+    endSeconds?: number;
+  }>;
 }
 
 export interface AudiobookRegistrationInput {
@@ -59,7 +63,9 @@ export async function registerAudiobookFiles(
   input: AudiobookRegistrationInput,
 ): Promise<AudiobookRegistrationResult> {
   if (!input.tracks.length) {
-    throw new IdentityReviewError("Audiobook registration requires at least one audio file");
+    throw new IdentityReviewError(
+      "Audiobook registration requires at least one audio file",
+    );
   }
   const client = await db.$client.connect();
   try {
@@ -125,7 +131,9 @@ export async function registerAudiobookFiles(
 
     if (exact.length > 0) {
       if (input.duplicateHandling === "review") {
-        throw new IdentityReviewError("Exact duplicate audiobook requires review");
+        throw new IdentityReviewError(
+          "Exact duplicate audiobook requires review",
+        );
       }
       if (input.duplicateHandling !== "keep") {
         const existing = exact[0]!;
@@ -195,8 +203,7 @@ export async function registerAudiobookFiles(
       }
     }
 
-    const expressionId =
-      existingWork?.expression_id ?? randomUUID();
+    const expressionId = existingWork?.expression_id ?? randomUUID();
     if (!existingWork?.expression_id) {
       await txDb.insert(schema.creativeWorkExpressions).values({
         id: expressionId,
@@ -205,8 +212,7 @@ export async function registerAudiobookFiles(
       });
     }
 
-    const manifestationId =
-      existingWork?.manifestation_id ?? randomUUID();
+    const manifestationId = existingWork?.manifestation_id ?? randomUUID();
     if (!existingWork?.manifestation_id) {
       await txDb.insert(schema.creativeWorkManifestations).values({
         id: manifestationId,

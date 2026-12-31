@@ -6,10 +6,10 @@ import { requireAuth } from "./auth-hooks.js";
 const blockUserSchema = z
   .object({
     userId: z.string().uuid().optional(),
-    username: z.string().min(1).max(64).optional(),
+    profileHandle: z.string().min(1).max(80).optional(),
   })
-  .refine((value) => Boolean(value.userId || value.username), {
-    message: "userId or username is required",
+  .refine((value) => Boolean(value.userId || value.profileHandle), {
+    message: "userId or profileHandle is required",
   });
 
 export function registerUserBlocksRoutes(

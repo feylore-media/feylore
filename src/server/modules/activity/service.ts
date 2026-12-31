@@ -2,7 +2,10 @@ import { eq, and, lt, desc, inArray } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
-import type { ActivityType, ActivityVisibility } from "../../../shared/activity.js";
+import type {
+  ActivityType,
+  ActivityVisibility,
+} from "../../../shared/activity.js";
 
 export class ActivityService {
   constructor(private readonly db: Database) {}
@@ -47,7 +50,9 @@ export class ActivityService {
     const conditions = [eq(schema.activityEvents.actorUserId, userId)];
 
     if (options?.cursor) {
-      conditions.push(lt(schema.activityEvents.createdAt, new Date(options.cursor)));
+      conditions.push(
+        lt(schema.activityEvents.createdAt, new Date(options.cursor)),
+      );
     }
 
     if (options?.types && options.types.length > 0) {

@@ -101,7 +101,10 @@ export function buildMediaTemporalFragment(
   startSeconds: number,
   endSeconds?: number,
 ): string {
-  const safeStart = Math.max(0, Number.isFinite(startSeconds) ? startSeconds : 0);
+  const safeStart = Math.max(
+    0,
+    Number.isFinite(startSeconds) ? startSeconds : 0,
+  );
   const roundedStart = Number(safeStart.toFixed(3));
   if (
     endSeconds != null &&
@@ -118,7 +121,10 @@ export function parseMediaTemporalFragment(
   fragment: string,
 ): { startSeconds: number; endSeconds?: number } | null {
   const parsed = tryParseUriFragment(fragment);
-  if (parsed?.identifier?.kind === "media" && parsed.identifier.media.temporal) {
+  if (
+    parsed?.identifier?.kind === "media" &&
+    parsed.identifier.media.temporal
+  ) {
     const t = parsed.identifier.media.temporal;
     const start = t.parsedTimeStart;
     if (!Number.isFinite(start) || start < 0) return null;

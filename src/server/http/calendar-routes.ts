@@ -24,7 +24,9 @@ const calendarQuerySchema = z.object({
 
 const preferencesSchema = z.object({
   view: z.enum(["agenda", "month"]),
-  domains: z.array(z.enum(CALENDAR_DOMAINS as [CalendarDomain, ...CalendarDomain[]])),
+  domains: z.array(
+    z.enum(CALENDAR_DOMAINS as [CalendarDomain, ...CalendarDomain[]]),
+  ),
   sources: z.array(
     z.enum(CALENDAR_SOURCES as [CalendarSourceId, ...CalendarSourceId[]]),
   ),
@@ -32,10 +34,7 @@ const preferencesSchema = z.object({
 
 const dayStr = (date: Date) => date.toISOString().slice(0, 10);
 
-function splitList(
-  raw: string,
-  allowed: readonly string[],
-): string[] | null {
+function splitList(raw: string, allowed: readonly string[]): string[] | null {
   if (!raw) return null;
   const values = raw
     .split(",")
@@ -60,11 +59,9 @@ export async function registerCalendarRoutes(
     if (new Date(`${to}T00:00:00.000Z`) > maxTo) to = dayStr(maxTo);
     const filters: CalendarFilters = {
       domains: splitList(query.media ?? "", CALENDAR_DOMAINS) as
-        | CalendarDomain[]
-        | null,
+        CalendarDomain[] | null,
       sources: splitList(query.sources ?? "", CALENDAR_SOURCES) as
-        | CalendarSourceId[]
-        | null,
+        CalendarSourceId[] | null,
       from,
       to,
       limit: query.limit ?? null,

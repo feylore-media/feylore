@@ -25,7 +25,8 @@ export async function registerNotificationsRoutes(
         type: z.string().optional(),
       })
       .parse(request.query);
-    const types = query.type && isNotificationType(query.type) ? [query.type] : undefined;
+    const types =
+      query.type && isNotificationType(query.type) ? [query.type] : undefined;
     const result = await ctx.notifications.listForUser(user.id, {
       cursor: query.cursor,
       limit: query.limit,
@@ -98,18 +99,19 @@ export async function registerNotificationsRoutes(
           .optional(),
         paused: z.boolean().optional(),
       })
-      .refine((b) => (b.preferences?.length ?? 0) > 0 || b.paused !== undefined, {
-        message: "At least one of preferences or paused is required",
-      })
+      .refine(
+        (b) => (b.preferences?.length ?? 0) > 0 || b.paused !== undefined,
+        {
+          message: "At least one of preferences or paused is required",
+        },
+      )
       .parse(request.body as unknown);
     const updates: NotificationSettingsUpdate = {};
     if (body.paused !== undefined) updates.paused = body.paused;
     if (body.preferences) {
       updates.preferences = body.preferences.map((p) => {
         if (!isNotificationType(p.type)) {
-          throw new ValidationError(
-            `Unknown notification type "${p.type}"`,
-          );
+          throw new ValidationError(`Unknown notification type "${p.type}"`);
         }
         const update: NotificationPreferenceUpdate = {
           type: p.type as NotificationType,

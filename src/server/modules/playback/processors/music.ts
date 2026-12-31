@@ -30,8 +30,7 @@ export class MusicMediaProcessor implements MediaDomainProcessor {
     representationDomainModule?: string;
   }): boolean {
     return (
-      input.domain === "music" ||
-      input.representationDomainModule === "music"
+      input.domain === "music" || input.representationDomainModule === "music"
     );
   }
 

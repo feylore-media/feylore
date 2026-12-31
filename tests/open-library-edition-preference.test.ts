@@ -152,7 +152,9 @@ describe("open-library subject tags", () => {
     expect(provider[OPEN_LIBRARY_PROVIDER_FIELD_KEYS.workId]).toBe("OL1W");
     expect(provider[OPEN_LIBRARY_PROVIDER_FIELD_KEYS.editionId]).toBe("OL1M");
     expect(
-      (provider as Record<string, string | undefined>)["open-library.physicalFormat"],
+      (provider as Record<string, string | undefined>)[
+        "open-library.physicalFormat"
+      ],
     ).toBeUndefined();
     expect(
       (provider as Record<string, string | undefined>)["open-library.notes"],

@@ -3,10 +3,7 @@ import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
 import { decryptConfig, encryptConfig } from "../../security/secrets.js";
-import {
-  ForbiddenError,
-  NotFoundError,
-} from "../../../shared/errors.js";
+import { ForbiddenError, NotFoundError } from "../../../shared/errors.js";
 import {
   CONNECTED_ACCOUNTS_AVAILABILITY_KEY,
   DEFAULT_SYNC_PREFERENCES,
@@ -46,10 +43,7 @@ export class ConnectedAccountsService {
     PersonalIntegrationProviderKey[]
   > {
     const row = await this.db.query.systemSettings.findFirst({
-      where: eq(
-        schema.systemSettings.key,
-        CONNECTED_ACCOUNTS_AVAILABILITY_KEY,
-      ),
+      where: eq(schema.systemSettings.key, CONNECTED_ACCOUNTS_AVAILABILITY_KEY),
     });
     const raw = row?.value as { enabledProviders?: unknown } | undefined;
     if (Array.isArray(raw?.enabledProviders)) {
@@ -67,10 +61,7 @@ export class ConnectedAccountsService {
   ): Promise<PersonalIntegrationProviderKey[]> {
     const unique = [...new Set(enabledProviders)];
     const existing = await this.db.query.systemSettings.findFirst({
-      where: eq(
-        schema.systemSettings.key,
-        CONNECTED_ACCOUNTS_AVAILABILITY_KEY,
-      ),
+      where: eq(schema.systemSettings.key, CONNECTED_ACCOUNTS_AVAILABILITY_KEY),
     });
     if (existing) {
       await this.db
@@ -139,7 +130,8 @@ export class ConnectedAccountsService {
       const [updated] = await this.db
         .update(schema.connectedAccounts)
         .set({
-          externalAccountId: input.externalAccountId ?? existing.externalAccountId,
+          externalAccountId:
+            input.externalAccountId ?? existing.externalAccountId,
           externalUsername: input.externalUsername ?? existing.externalUsername,
           encryptedCredentials: encrypted,
           syncPreferencesJson: syncPrefs,

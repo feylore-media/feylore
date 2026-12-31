@@ -49,7 +49,9 @@ describe("podcast playback progress", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "podcast-progress@test.local",
-      username: "podcastprogress",
+      displayNameNormalized: "test user",
+      discriminator: "2076",
+      profileHandle: "podcastprogress",
       displayName: "Podcast Progress",
       passwordHash: await hash("password123"),
     });

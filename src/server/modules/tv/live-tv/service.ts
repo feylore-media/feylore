@@ -47,7 +47,7 @@ import { outboundFetch } from "../../metadata/outbound-fetch.js";
 import { classifyLiveStream, parseM3uDocument } from "./m3u-parser.js";
 import {
   LiveMpegTsRemuxManager,
-   MAX_HLS_MANIFEST_BYTES,
+  MAX_HLS_MANIFEST_BYTES,
   buildIptvAuthHeaders,
   decryptIptvAuth,
   encryptIptvAuth,
@@ -148,7 +148,10 @@ function resolveCatchupStreamUrl(
   const expandTemplate = (tpl: string) =>
     tpl
       .replace(/\{utc\}|\$\{start\}/gi, String(startSec))
-      .replace(/\{lutc\}|\$\{timestamp\}/gi, String(Math.floor(Date.now() / 1000)))
+      .replace(
+        /\{lutc\}|\$\{timestamp\}/gi,
+        String(Math.floor(Date.now() / 1000)),
+      )
       .replace(/\{utcend\}|\$\{end\}/gi, String(endSec))
       .replace(/\{duration\}|\$\{duration\}/gi, String(durationSec))
       .replace(/\{Y\}/g, String(d.getUTCFullYear()))
@@ -234,7 +237,10 @@ export class LiveTvService {
     if (!playlist) {
       throw new NotFoundError("Live TV playlist not found");
     }
-    if (playlist.ownerUserId !== null && playlist.ownerUserId !== viewerUserId) {
+    if (
+      playlist.ownerUserId !== null &&
+      playlist.ownerUserId !== viewerUserId
+    ) {
       // Do not reveal existence of another user's private IPTV source
       throw new NotFoundError("Live TV playlist not found");
     }
@@ -336,7 +342,11 @@ export class LiveTvService {
     actor?: LiveTvViewerScope,
   ): Promise<string> {
     const visibility: LiveTvVisibility = input.visibility ?? "instance";
-    if (visibility === "instance" && actor && actor.canManageInstance === false) {
+    if (
+      visibility === "instance" &&
+      actor &&
+      actor.canManageInstance === false
+    ) {
       throw new ForbiddenError(
         "Creating instance-wide Live TV sources requires TV write permission",
       );
@@ -376,9 +386,7 @@ export class LiveTvService {
       refreshIntervalMinutes,
       sourceConfig: input.sourceConfig,
       nextFetchAt:
-        input.sourceKind === "m3u" && input.sourceUrl
-          ? new Date()
-          : null,
+        input.sourceKind === "m3u" && input.sourceUrl ? new Date() : null,
     });
     return id;
   }
@@ -450,7 +458,8 @@ export class LiveTvService {
         this.encryptionSecret,
         existing.credentialsEncrypted,
       );
-      const nextAuthType = input.authType ?? (existing.authType as LiveTvAuthType);
+      const nextAuthType =
+        input.authType ?? (existing.authType as LiveTvAuthType);
       updates.authType = nextAuthType;
       updates.credentialsEncrypted =
         nextAuthType === "none"
@@ -500,7 +509,9 @@ export class LiveTvService {
         timeoutMs: 12_000,
       });
       if (m3uOut.status < 200 || m3uOut.status >= 300) {
-        throw new ValidationError(`Playlist test failed with HTTP ${m3uOut.status}`);
+        throw new ValidationError(
+          `Playlist test failed with HTTP ${m3uOut.status}`,
+        );
       }
       m3uBodyText = m3uOut.body;
     } else {
@@ -512,7 +523,9 @@ export class LiveTvService {
       });
       if (response.status < 200 || response.status >= 300) {
         await response.body?.cancel().catch(() => undefined);
-        throw new ValidationError(`Playlist test failed with HTTP ${response.status}`);
+        throw new ValidationError(
+          `Playlist test failed with HTTP ${response.status}`,
+        );
       }
       m3uBodyText = (
         await readBoundedResponseBytes(response, M3U_MAX_BYTES)
@@ -520,7 +533,9 @@ export class LiveTvService {
     }
     const parsed = parseM3uDocument(m3uBodyText);
     if (parsed.entries.length === 0) {
-      throw new ValidationError("Playlist is valid HTTP but contains 0 playable channels");
+      throw new ValidationError(
+        "Playlist is valid HTTP but contains 0 playable channels",
+      );
     }
 
     let videoCount = 0;
@@ -869,8 +884,7 @@ export class LiveTvService {
 
     const channelIds = channelRows.map((r) => r.channel.id);
     // Fetch programs overlapping either [windowStart, windowEnd] or [now, now + 4h] for accurate Now/Next
-    const effectiveQueryStart =
-      now < windowStart ? now : windowStart;
+    const effectiveQueryStart = now < windowStart ? now : windowStart;
     const effectiveQueryEnd =
       new Date(now.getTime() + 4 * 3600_000) > windowEnd
         ? new Date(now.getTime() + 4 * 3600_000)
@@ -904,8 +918,11 @@ export class LiveTvService {
         const nowProg =
           allProgs.find((p) => p.startsAt <= now && p.endsAt > now) ?? null;
         const nextProg =
-          allProgs.find((p) => p.startsAt > (nowProg ? nowProg.startsAt : now) && p.id !== nowProg?.id) ??
-          null;
+          allProgs.find(
+            (p) =>
+              p.startsAt > (nowProg ? nowProg.startsAt : now) &&
+              p.id !== nowProg?.id,
+          ) ?? null;
         const windowProgs = allProgs.filter(
           (p) => p.endsAt > windowStart && p.startsAt < windowEnd,
         );
@@ -922,7 +939,8 @@ export class LiveTvService {
             ? `/api/v1/tv/live/channels/${channel.id}/logo`
             : null,
           mediaKind: (channel.mediaKind as LiveTvMediaKind) ?? "video",
-          streamFormat: (channel.streamFormat as LiveTvStreamFormat) ?? "unknown",
+          streamFormat:
+            (channel.streamFormat as LiveTvStreamFormat) ?? "unknown",
           catchupDays: channel.catchupDays ?? null,
           favorite: favoriteChannelIds.has(channel.id),
           nowPlaying: nowProg
@@ -966,11 +984,7 @@ export class LiveTvService {
     };
   }
 
-  async searchProgramsAndChannels(
-    viewerUserId: string,
-    q: string,
-    limit = 30,
-  ) {
+  async searchProgramsAndChannels(viewerUserId: string, q: string, limit = 30) {
     const pattern = `%${q}%`;
     const channels = await this.db
       .select({ channel: schema.liveTvChannels })
@@ -1125,7 +1139,9 @@ export class LiveTvService {
 
     const catchupDurationSeconds = Math.max(
       60,
-      Math.round((program.endsAt.getTime() - program.startsAt.getTime()) / 1000),
+      Math.round(
+        (program.endsAt.getTime() - program.startsAt.getTime()) / 1000,
+      ),
     );
 
     return {
@@ -1189,7 +1205,9 @@ export class LiveTvService {
     );
     const text = bytes.toString("utf8");
     if (!text.trimStart().startsWith("#EXTM3U")) {
-      throw new ValidationError("Upstream response is not a valid HLS manifest");
+      throw new ValidationError(
+        "Upstream response is not a valid HLS manifest",
+      );
     }
 
     return rewriteHlsManifest(text, finalUrl, (nestedTargetUrl) => {
@@ -1306,8 +1324,7 @@ export class LiveTvService {
     );
     if (!channel.enabled) throw new NotFoundError("Live TV channel not found");
 
-    const activeDirect =
-      this.activeDirectConnections.get(playlist.id) ?? 0;
+    const activeDirect = this.activeDirectConnections.get(playlist.id) ?? 0;
     const activeRemux = this.remuxManager.getActiveConnectionsForPlaylist(
       playlist.id,
     );
@@ -1543,8 +1560,9 @@ export class LiveTvService {
       if (m3uStatus === 429 || m3uStatus === 503) {
         const retryMs = parseRetryAfterMs(m3uHeadersOut.get("retry-after"));
         const err = new Error(`HTTP ${m3uStatus}`);
-        (err as Error & { retryAfterMs?: number; httpStatus?: number }).retryAfterMs =
-          retryMs ?? undefined;
+        (
+          err as Error & { retryAfterMs?: number; httpStatus?: number }
+        ).retryAfterMs = retryMs ?? undefined;
         (err as Error & { httpStatus?: number }).httpStatus = m3uStatus;
         throw err;
       }
@@ -1874,7 +1892,10 @@ export class LiveTvService {
         where: and(
           eq(schema.consumptionSessions.userId, userId),
           eq(schema.consumptionSessions.mediaType, "live_tv"),
-          eq(schema.consumptionSessions.externalRecordId, input.clientSessionId),
+          eq(
+            schema.consumptionSessions.externalRecordId,
+            input.clientSessionId,
+          ),
         ),
       });
       if (existing) {

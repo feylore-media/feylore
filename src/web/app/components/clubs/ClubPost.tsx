@@ -8,7 +8,6 @@ import {
 import { Button, TextArea } from "../../../components/primitives";
 import { MentionTextArea } from "../../../components/mentions";
 import { UserIdentity } from "../../../components/users";
-import { formatUserHandle } from "@shared/user-identity";
 import { ClubPostBody } from "./ClubPostBody";
 import pageStyles from "../../pages/pages.module.css";
 import { api } from "../../api";
@@ -73,7 +72,7 @@ export function ClubPostComposer({
       )}
       <p className={pageStyles.lead}>{t("spoilerComposerHint")}</p>
       <p className={pageStyles.lead}>
-        {members.map((m) => formatUserHandle(m.username)).join(" ")}
+        {members.map((m) => m.displayName).join(" · ")}
       </p>
       <Button type="submit" variant="primary" disabled={submitting}>
         {t("reply")}
@@ -109,8 +108,10 @@ export function ClubPostItem({
       <p>
         <UserIdentity
           user={{
-            username: post.authorUsername,
+            id: post.authorUserId,
             displayName: post.authorDisplayName,
+            discriminator: post.authorDiscriminator ?? null,
+            profileHandle: post.authorProfileHandle ?? null,
             cosmetics: post.authorCosmetics ?? null,
           }}
           variant="full"
@@ -129,7 +130,9 @@ export function ClubPostItem({
           autoHiddenReason={post.autoHiddenReason}
         />
       </p>
-      <div style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
+      <div
+        style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}
+      >
         <Button type="button" onClick={() => void onReactionToggle()}>
           {viewerLiked ? t("unlike") : t("like")} ({likeCount})
         </Button>

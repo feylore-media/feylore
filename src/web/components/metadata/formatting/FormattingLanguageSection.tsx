@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { LanguageRepresentation, MetadataFormattingSettings } from "@shared/metadata-formatting";
+import type {
+  LanguageRepresentation,
+  MetadataFormattingSettings,
+} from "@shared/metadata-formatting";
 import { PERMISSIONS } from "@shared/permissions";
 import { api } from "../../../app/api";
 import { usePermission } from "../../../app/auth-context";
@@ -17,11 +20,15 @@ export function FormattingLanguageSection({
 }) {
   const { t } = useTranslation("admin");
   const canWrite = usePermission(PERMISSIONS.METADATA_FORMATTING_WRITE);
-  const [settings, setSettings] = useState<MetadataFormattingSettings | null>(null);
+  const [settings, setSettings] = useState<MetadataFormattingSettings | null>(
+    null,
+  );
   const [draft, setDraft] = useState<LanguageRepresentation>("simple");
 
   useEffect(() => {
-    void api<{ data: MetadataFormattingSettings }>("/metadata/formatting/settings")
+    void api<{ data: MetadataFormattingSettings }>(
+      "/metadata/formatting/settings",
+    )
       .then((res) => {
         setSettings(res.data);
         setDraft(res.data.languageRepresentation);
@@ -55,7 +62,9 @@ export function FormattingLanguageSection({
       {message && (
         <p
           className={
-            message.type === "ok" ? fmtStyles.messageSuccess : fmtStyles.messageError
+            message.type === "ok"
+              ? fmtStyles.messageSuccess
+              : fmtStyles.messageError
           }
           role="status"
         >
@@ -63,7 +72,9 @@ export function FormattingLanguageSection({
         </p>
       )}
       <fieldset className={fmtStyles.languageOptions}>
-        <legend className="sr-only">{t("formattingLanguageRepresentation")}</legend>
+        <legend className="sr-only">
+          {t("formattingLanguageRepresentation")}
+        </legend>
         {(["simple", "locale"] as const).map((mode) => (
           <label
             key={mode}

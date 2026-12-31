@@ -88,18 +88,16 @@ export async function mirrorLegacyWork(
     if (occupied) return; // Additional legacy queue items remain Work associations.
   }
   // Completed/cancelled occurrences are immutable history; promotion creates a reread.
-  await tx
-    .insert(schema.clubReads)
-    .values({
-      id: generateId(),
-      clubId,
-      workSubjectType: work.workSubjectType,
-      workSubjectId: work.workSubjectId,
-      status: next,
-      legacyClubWorkId: workId,
-      completedAt: next === "completed" ? now : null,
-      createdBy: userId,
-    });
+  await tx.insert(schema.clubReads).values({
+    id: generateId(),
+    clubId,
+    workSubjectType: work.workSubjectType,
+    workSubjectId: work.workSubjectId,
+    status: next,
+    legacyClubWorkId: workId,
+    completedAt: next === "completed" ? now : null,
+    createdBy: userId,
+  });
 }
 
 /** Preserve old Current Work consumers while the new read routes are adopted. */
@@ -134,16 +132,14 @@ export async function mirrorReadToLegacy(
     });
     legacyId = existing?.id ?? generateId();
     if (!existing)
-      await tx
-        .insert(schema.clubWorks)
-        .values({
-          id: legacyId,
-          clubId: read.clubId,
-          workSubjectType: read.workSubjectType,
-          workSubjectId: read.workSubjectId,
-          status: read.status === "active" ? "current" : "queued",
-          addedByUserId: userId,
-        });
+      await tx.insert(schema.clubWorks).values({
+        id: legacyId,
+        clubId: read.clubId,
+        workSubjectType: read.workSubjectType,
+        workSubjectId: read.workSubjectId,
+        status: read.status === "active" ? "current" : "queued",
+        addedByUserId: userId,
+      });
     else if (read.status === "active" || existing.status !== "current")
       await tx
         .update(schema.clubWorks)

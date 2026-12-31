@@ -51,8 +51,10 @@ export function ClubFeed({ clubId }: { clubId: string }) {
             <span>
               <UserIdentity
                 user={{
-                  username: item.actorUsername,
+                  id: item.actorUserId,
                   displayName: item.actorDisplayName,
+                  discriminator: item.actorDiscriminator ?? null,
+                  profileHandle: item.actorProfileHandle ?? null,
                   cosmetics: item.actorCosmetics ?? null,
                 }}
                 variant="compact"

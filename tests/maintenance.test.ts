@@ -123,8 +123,8 @@ it("reconciles known media without ingestion, protects unavailable mounts and ho
       .rows[0].missing_at,
   ).toBeNull();
   expect(
-    (await test.pool.query("SELECT count(*) count FROM import_activity")).rows[0]
-      .count,
+    (await test.pool.query("SELECT count(*) count FROM import_activity"))
+      .rows[0].count,
   ).toBe(before);
   const integrity = await run("maintenance.integrity", {
     storageId: test.libraryStorageId,

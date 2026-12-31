@@ -70,7 +70,9 @@ export class MediaOrganizationService {
         ? row.storage_location_id
         : await this.files.getManagedStorageLocationId());
     if (!destStorageId) {
-      throw new NotFoundError("No writable managed storage location configured");
+      throw new NotFoundError(
+        "No writable managed storage location configured",
+      );
     }
     const destAdapter = storage.get(destStorageId);
     if (destAdapter.kind !== "managed") {
@@ -226,10 +228,10 @@ export class MediaOrganizationService {
       }
     } else if (workType === "movie") {
       const r = (
-        await this.db.$client.query<{ title: string; release_date: string | null }>(
-          "SELECT title, release_date FROM movies WHERE id = $1",
-          [workId],
-        )
+        await this.db.$client.query<{
+          title: string;
+          release_date: string | null;
+        }>("SELECT title, release_date FROM movies WHERE id = $1", [workId])
       ).rows[0];
       if (r) {
         base.title = r.title;

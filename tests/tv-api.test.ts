@@ -44,7 +44,9 @@ describe("TV API", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "tv-api@test.local",
-      username: "tvapi",
+      displayNameNormalized: "test user",
+      discriminator: "2094",
+      profileHandle: "tvapi",
       displayName: "TV API",
       passwordHash: await hash("password123"),
     });

@@ -26,7 +26,8 @@ export function activityEventLink(event: ActivityEventPublic): string | null {
     if (event.subjectId) return `/audiobooks/${event.subjectId}`;
   }
   if (event.subjectType === "comic") {
-    const slug = typeof event.payload?.slug === "string" ? event.payload.slug : null;
+    const slug =
+      typeof event.payload?.slug === "string" ? event.payload.slug : null;
     if (slug) return `/comics/${slug}`;
     if (event.subjectId) return `/comics/${event.subjectId}`;
   }

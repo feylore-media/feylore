@@ -1,4 +1,7 @@
-import type { FederationCapabilitiesV1, FederationEnvelopeV1 } from "./envelopes.js";
+import type {
+  FederationCapabilitiesV1,
+  FederationEnvelopeV1,
+} from "./envelopes.js";
 import type { ActorRef, ClubRef } from "./identities.js";
 
 export interface FederationPolicyDecision {
@@ -42,9 +45,6 @@ export interface FederationDeliveryPort {
 
 export interface FederationKeyStorePort {
   getLocalSigningKey(): Promise<{ keyId: string; publicKeyPem: string } | null>;
-  resolvePeerPublicKey(
-    origin: string,
-    keyId: string,
-  ): Promise<string | null>;
+  resolvePeerPublicKey(origin: string, keyId: string): Promise<string | null>;
   getLocalActorRef(userId: string): Promise<ActorRef | null>;
 }

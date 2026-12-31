@@ -21,7 +21,10 @@ function getDialogPortalContainer(anchor: HTMLElement): HTMLElement {
   return anchor.closest<HTMLElement>('[role="dialog"]') ?? document.body;
 }
 
-function useAnchoredPopout(open: boolean, anchorRef: React.RefObject<HTMLElement | null>) {
+function useAnchoredPopout(
+  open: boolean,
+  anchorRef: React.RefObject<HTMLElement | null>,
+) {
   const [layout, setLayout] = useState<PopoutLayout>({
     top: 0,
     left: 0,

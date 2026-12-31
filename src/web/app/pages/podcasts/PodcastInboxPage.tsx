@@ -111,7 +111,9 @@ export function PodcastInboxPage() {
         }),
       ),
     );
-    setStatusMsg(`Updated ${ids.length} episode${ids.length === 1 ? "" : "s"}.`);
+    setStatusMsg(
+      `Updated ${ids.length} episode${ids.length === 1 ? "" : "s"}.`,
+    );
     await load();
   }
 
@@ -209,7 +211,11 @@ export function PodcastInboxPage() {
       </div>
 
       {selectedIds.size > 0 && (
-        <div className={px.bulkBar} role="region" aria-label="Bulk episode triage">
+        <div
+          className={px.bulkBar}
+          role="region"
+          aria-label="Bulk episode triage"
+        >
           <span style={{ fontSize: "0.85rem", fontWeight: 600 }}>
             {selectedIds.size} selected
           </span>
@@ -306,13 +312,17 @@ export function PodcastInboxPage() {
                       {ep.title}
                     </Link>
                     {ep.liveStatus === "live" && (
-                      <span className={`${mx.pill} ${mx.pillAccent}`}>LIVE</span>
+                      <span className={`${mx.pill} ${mx.pillAccent}`}>
+                        LIVE
+                      </span>
                     )}
                     {ep.saved && <span className={mx.pill}>Saved</span>}
                   </div>
                   <span className={px.epSub}>
                     <span>{ep.showTitle}</span>
-                    {ep.publishedAt && <span>· {ep.publishedAt.slice(0, 10)}</span>}
+                    {ep.publishedAt && (
+                      <span>· {ep.publishedAt.slice(0, 10)}</span>
+                    )}
                     {remaining && <span>· {remaining}</span>}
                     {ep.hasTranscript && <span>· Transcript</span>}
                     {ep.hasChapters && <span>· Chapters</span>}
@@ -354,9 +364,13 @@ export function PodcastInboxPage() {
                     size="sm"
                     variant={ep.saved ? "primary" : "subtle"}
                     iconOnly
-                    aria-label={ep.saved ? `Unsave ${ep.title}` : `Save ${ep.title}`}
+                    aria-label={
+                      ep.saved ? `Unsave ${ep.title}` : `Save ${ep.title}`
+                    }
                     title={ep.saved ? "Unsave" : "Save for later"}
-                    onClick={() => void updateState(ep.id, { saved: !ep.saved })}
+                    onClick={() =>
+                      void updateState(ep.id, { saved: !ep.saved })
+                    }
                   >
                     <Icon icon={UiBookmarkIcon} size="sm" />
                   </Button>

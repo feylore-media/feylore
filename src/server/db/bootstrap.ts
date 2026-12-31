@@ -22,9 +22,7 @@ export async function bootstrapRbac(db: Database) {
     where: eq(schema.roles.name, ROLE_NAMES.MEMBER),
   });
 
-  const [userCountRow] = await db
-    .select({ count: count() })
-    .from(schema.users);
+  const [userCountRow] = await db.select({ count: count() }).from(schema.users);
   const userCount = userCountRow?.count ?? 0;
   if (userCount === 0) return;
 
@@ -61,7 +59,7 @@ export async function bootstrapRbac(db: Database) {
   for (const user of allUsers) {
     if (assignedIds.has(user.id)) continue;
     const roleId =
-      userCount === 1 ? adminRole.id : memberRole?.id ?? adminRole.id;
+      userCount === 1 ? adminRole.id : (memberRole?.id ?? adminRole.id);
     await db
       .insert(schema.userRoles)
       .values({ userId: user.id, roleId })

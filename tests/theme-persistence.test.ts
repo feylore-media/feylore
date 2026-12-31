@@ -32,7 +32,9 @@ describe("theme preference persistence", () => {
     await db.insert(schema.users).values({
       id: userId,
       email,
-      username: `visual${userId.replaceAll("-", "")}`,
+      displayNameNormalized: "test user",
+      discriminator: "2093",
+      profileHandle: `visual${userId.replaceAll("-", "")}`,
       displayName: "Visual Theme",
       passwordHash: await hash("isolated-password"),
     });

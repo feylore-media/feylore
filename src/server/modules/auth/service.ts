@@ -17,6 +17,7 @@ import type { DeviceService } from "../downloads/service.js";
 import { ROLE_NAMES } from "../../../shared/permissions.js";
 import { bootstrapRbac } from "../../db/bootstrap.js";
 import { initializeDemoData } from "../../db/demo-seed.js";
+import { allocateUserIdentity } from "../users/identity-allocation.js";
 
 const SESSION_COOKIE = "feylore_session";
 const SESSION_DAYS = 30;
@@ -37,7 +38,6 @@ export class AuthService {
 
   async setup(input: {
     email: string;
-    username: string;
     displayName: string;
     password: string;
     locale?: string;
@@ -51,25 +51,34 @@ export class AuthService {
     const passwordHash = await hash(input.password);
     const userId = generateId();
 
-    await this.db.insert(schema.users).values({
-      id: userId,
-      email: normalizedEmail,
-      username: input.username,
-      displayName: input.displayName,
-      passwordHash,
-      locale: input.locale ?? "en",
-    });
+    await this.db.transaction(async (tx) => {
+      const ident = await allocateUserIdentity(tx, {
+        userId,
+        displayName: input.displayName,
+      });
 
-    await this.db.insert(schema.userPreferences).values({ userId });
+      await tx.insert(schema.users).values({
+        id: userId,
+        email: normalizedEmail,
+        displayName: ident.displayName,
+        displayNameNormalized: ident.displayNameNormalized,
+        discriminator: ident.discriminator,
+        profileHandle: ident.profileHandle,
+        passwordHash,
+        locale: input.locale ?? "en",
+      });
 
-    const adminRole = await this.db.query.roles.findFirst({
-      where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
+      await tx.insert(schema.userPreferences).values({ userId });
+
+      const adminRole = await tx.query.roles.findFirst({
+        where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
+      });
+      if (adminRole) {
+        await tx
+          .insert(schema.userRoles)
+          .values({ userId, roleId: adminRole.id });
+      }
     });
-    if (adminRole) {
-      await this.db
-        .insert(schema.userRoles)
-        .values({ userId, roleId: adminRole.id });
-    }
 
     if (this.seedMode === "demo") await initializeDemoData(this.db, userId);
 
@@ -166,8 +175,9 @@ export class AuthService {
     return {
       id: user.id,
       email: user.email,
-      username: user.username,
       displayName: user.displayName,
+      discriminator: user.discriminator,
+      profileHandle: user.profileHandle,
       locale: user.locale,
       theme: user.theme,
       permissions,

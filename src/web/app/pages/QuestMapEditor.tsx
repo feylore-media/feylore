@@ -151,7 +151,9 @@ function NodeFields({
                 className={styles.select}
                 aria-label={t("conditionOperator")}
                 value={condition.operator}
-                onChange={(e) => patchCondition(i, { operator: e.target.value })}
+                onChange={(e) =>
+                  patchCondition(i, { operator: e.target.value })
+                }
                 disabled={disabled}
               >
                 {(field?.operators ?? operators).map((operator) => (
@@ -248,9 +250,7 @@ export function QuestMapEditor({
     onChange({
       ...value,
       nodes: value.nodes.filter((entry) => entry.key !== key),
-      edges: value.edges.filter(
-        (edge) => edge.from !== key && edge.to !== key,
-      ),
+      edges: value.edges.filter((edge) => edge.from !== key && edge.to !== key),
     });
     if (selectedKey === key) setSelectedKey(value.nodes[0]?.key ?? "");
   }
@@ -293,7 +293,10 @@ export function QuestMapEditor({
         (edge) => edge.from === linkFrom && edge.to === key,
       );
       if (!exists) {
-        onChange({ ...value, edges: [...value.edges, { from: linkFrom, to: key }] });
+        onChange({
+          ...value,
+          edges: [...value.edges, { from: linkFrom, to: key }],
+        });
       }
       setLinkFrom(null);
       setLinking(false);
@@ -530,12 +533,16 @@ export function QuestMapEditor({
             {t("nodeLabel")}: {selected.label || selected.kind}
           </h2>
           <div className={styles.fieldRow}>
-            <label htmlFor={`quest-node-${selected.key}`}>{t("nodeLabel")}</label>
+            <label htmlFor={`quest-node-${selected.key}`}>
+              {t("nodeLabel")}
+            </label>
             <input
               className={styles.input}
               id={`quest-node-${selected.key}`}
               value={selected.label}
-              onChange={(e) => patchNode(selected.key, { label: e.target.value })}
+              onChange={(e) =>
+                patchNode(selected.key, { label: e.target.value })
+              }
               placeholder={t("questNodePlaceholder")}
               disabled={disabled}
             />
@@ -557,7 +564,9 @@ export function QuestMapEditor({
             selected.kind === "junction" ||
             selected.kind === "finish") && (
             <div className={styles.fieldRow}>
-              <label htmlFor={`quest-join-${selected.key}`}>{t("nodeJoin")}</label>
+              <label htmlFor={`quest-join-${selected.key}`}>
+                {t("nodeJoin")}
+              </label>
               <select
                 className={styles.select}
                 id={`quest-join-${selected.key}`}

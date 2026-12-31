@@ -74,9 +74,9 @@ function availabilityLabel(
  * Compact presence line below the profile identity/bio area.
  * Subscribes to the shared shell SSE stream when available.
  */
-export function PresenceLine({ username }: { username: string }) {
+export function PresenceLine({ userId }: { userId: string }) {
   const { t } = useTranslation("profile");
-  const snapshot = useWatchedPresence(username);
+  const snapshot = useWatchedPresence(userId);
   if (!snapshot) return null;
 
   const presence = snapshot.primary;

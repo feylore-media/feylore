@@ -1017,8 +1017,9 @@ export interface ChallengeRecord {
 export interface ChallengeParticipantView {
   userId: string;
   /** Included when the viewer may see the participant list. */
-  username?: string | null;
   displayName?: string | null;
+  discriminator?: string | null;
+  profileHandle?: string | null;
   state: ChallengeParticipantState;
   joinedAt: string;
   completedAt: string | null;
@@ -1181,12 +1182,14 @@ export interface ChallengeInvite {
   id: string;
   challengeId: string;
   inviterUserId: string;
-  inviterUsername?: string | null;
   inviterDisplayName?: string | null;
+  inviterDiscriminator?: string | null;
+  inviterProfileHandle?: string | null;
   inviteeUserId: string;
   /** Populated on the manager's per-challenge invite list. */
-  inviteeUsername?: string | null;
   inviteeDisplayName?: string | null;
+  inviteeDiscriminator?: string | null;
+  inviteeProfileHandle?: string | null;
   state: ChallengeInviteState;
   createdAt: string;
   respondedAt: string | null;
@@ -1234,8 +1237,9 @@ export type ChallengeSocialSummary =
 
 export interface ChallengeParticipantSummary {
   userId: string;
-  username?: string | null;
   displayName?: string | null;
+  discriminator?: string | null;
+  profileHandle?: string | null;
   state: ChallengeParticipantState;
   joinedAt: string;
   completedAt: string | null;

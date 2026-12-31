@@ -41,7 +41,10 @@ describe("TMDB instance metadata provider", () => {
         vote_average: 7.6,
         poster_path: "/x2FJsf1ElAgr63Y3PNPtJrcmpoe.jpg",
         backdrop_path: "/yIZ1xendyqKvY3FGeeUYUd5X9Mm.jpg",
-        genres: [{ id: 18, name: "Drama" }, { id: 878, name: "Science Fiction" }],
+        genres: [
+          { id: 18, name: "Drama" },
+          { id: 878, name: "Science Fiction" },
+        ],
         production_companies: [{ id: 1, name: "21 Laps Entertainment" }],
         external_ids: { imdb_id: "tt2543164" },
         credits: {
@@ -79,7 +82,8 @@ describe("TVmaze keyless instance metadata provider", () => {
     vi.spyOn(outboundFetch, "outboundFetchJson").mockResolvedValueOnce({
       id: 180,
       name: "Firefly",
-      summary: "<p>Five hundred years in the future, a <b>renegade</b> crew.</p>",
+      summary:
+        "<p>Five hundred years in the future, a <b>renegade</b> crew.</p>",
       premiered: "2002-09-20",
       status: "Ended",
       averageRuntime: 44,
@@ -156,7 +160,9 @@ describe("Local NFO & sidecar discovery", () => {
       expect(movie.description).toContain("& aliens");
       expect(movie.runtimeSeconds).toBe(6960);
       expect(movie.genres).toEqual(["Sci-Fi", "Drama"]);
-      expect(movie.actors).toEqual([{ name: "Amy Adams", role: "Louise Banks" }]);
+      expect(movie.actors).toEqual([
+        { name: "Amy Adams", role: "Louise Banks" },
+      ]);
       expect(movie.externalIds).toEqual({ imdb: "tt2543164", tmdb: "329865" });
     }
 
@@ -181,7 +187,10 @@ describe("Local NFO & sidecar discovery", () => {
 
   it("discovers local NFO, poster/backdrop artwork, and language/forced/SDH subtitle sidecars", async () => {
     expect(
-      parseSubtitleSidecarName("Arrival (2016)", "Arrival (2016).en.forced.srt"),
+      parseSubtitleSidecarName(
+        "Arrival (2016)",
+        "Arrival (2016).en.forced.srt",
+      ),
     ).toMatchObject({
       language: "en",
       forced: true,
@@ -192,7 +201,10 @@ describe("Local NFO & sidecar discovery", () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), "feylore-nfo-"));
     try {
       await writeFile(path.join(dir, "Arrival (2016).mkv"), "");
-      await writeFile(path.join(dir, "Arrival (2016).nfo"), "<movie><title>Arrival</title></movie>");
+      await writeFile(
+        path.join(dir, "Arrival (2016).nfo"),
+        "<movie><title>Arrival</title></movie>",
+      );
       await writeFile(path.join(dir, "poster.jpg"), "");
       await writeFile(path.join(dir, "fanart.jpg"), "");
       await writeFile(path.join(dir, "Arrival (2016).en.sdh.vtt"), "WEBVTT");

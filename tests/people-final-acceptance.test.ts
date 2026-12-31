@@ -35,7 +35,9 @@ describe("People final acceptance: jobs, following/calendar, and populated pre-0
     await db.insert(schema.users).values({
       id,
       email,
-      username,
+      displayNameNormalized: "test user",
+      discriminator: "7021",
+      profileHandle: username,
       displayName: username,
       passwordHash: await hash("password123"),
     });

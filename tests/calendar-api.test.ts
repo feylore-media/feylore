@@ -58,7 +58,9 @@ describe("Calendar API", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "calendar-api@test.local",
-      username: "calendarapi",
+      displayNameNormalized: "test user",
+      discriminator: "2021",
+      profileHandle: "calendarapi",
       displayName: "Calendar API",
       passwordHash: await hash("password123"),
     });

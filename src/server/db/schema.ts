@@ -13,6 +13,7 @@ import {
   pgTable,
   uuid,
   text,
+  char,
   varchar,
   timestamp,
   boolean,
@@ -271,43 +272,70 @@ export const organizationPolicyModeEnum = pgEnum("organization_policy_mode", [
   "managed",
 ]);
 
-export const users = pgTable("users", {
-  id: uuid("id").primaryKey(),
-  email: text("email").notNull().unique(),
-  username: text("username").notNull().unique(),
-  displayName: text("display_name").notNull(),
-  passwordHash: text("password_hash"),
-  locale: text("locale").notNull().default("en"),
-  theme: text("theme").notNull().default("system"),
-  bio: text("bio"),
-  avatarFileId: uuid("avatar_file_id").references(() => files.id, {
-    onDelete: "set null",
-  }),
-  profileVisibility: text("profile_visibility").notNull().default("public"),
-  socialVisibility: text("social_visibility").notNull().default("local"),
-  federationEnabled: boolean("federation_enabled").notNull().default(false),
-  federationAuthzRevision: integer("federation_authz_revision")
-    .notNull()
-    .default(1),
-  profileJson: jsonb("profile_json")
-    .$type<Record<string, unknown>>()
-    .notNull()
-    .default({}),
-  usernameChangedAt: timestamp("username_changed_at", { withTimezone: true }),
-  disabledAt: timestamp("disabled_at", { withTimezone: true }),
-  disabledByUserId: uuid("disabled_by_user_id").references(
-    (): AnyPgColumn => users.id,
-    {
+export const users = pgTable(
+  "users",
+  {
+    id: uuid("id").primaryKey(),
+    email: text("email").notNull().unique(),
+    displayName: text("display_name").notNull(),
+    displayNameNormalized: text("display_name_normalized").notNull(),
+    discriminator: char("discriminator", { length: 4 }).notNull(),
+    profileHandle: text("profile_handle").notNull(),
+    passwordHash: text("password_hash"),
+    locale: text("locale").notNull().default("en"),
+    theme: text("theme").notNull().default("system"),
+    bio: text("bio"),
+    avatarFileId: uuid("avatar_file_id").references(() => files.id, {
       onDelete: "set null",
-    },
-  ),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+    }),
+    profileVisibility: text("profile_visibility").notNull().default("app"),
+    socialVisibility: text("social_visibility").notNull().default("local"),
+    federationEnabled: boolean("federation_enabled").notNull().default(false),
+    federationAuthzRevision: integer("federation_authz_revision")
+      .notNull()
+      .default(1),
+    profileJson: jsonb("profile_json")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    disabledAt: timestamp("disabled_at", { withTimezone: true }),
+    disabledByUserId: uuid("disabled_by_user_id").references(
+      (): AnyPgColumn => users.id,
+      {
+        onDelete: "set null",
+      },
+    ),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("users_display_name_discriminator_uidx").on(
+      t.displayNameNormalized,
+      t.discriminator,
+    ),
+    uniqueIndex("users_profile_handle_uidx").on(t.profileHandle),
+  ],
+);
+
+export const profileHandleClaims = pgTable(
+  "profile_handle_claims",
+  {
+    handle: text("handle").primaryKey(),
+    claimantUserId: uuid("claimant_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    isActive: boolean("is_active").notNull().default(true),
+    claimedAt: timestamp("claimed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    retiredAt: timestamp("retired_at", { withTimezone: true }),
+  },
+  (t) => [index("profile_handle_claims_claimant_idx").on(t.claimantUserId)],
+);
 
 export const userOidcIdentities = pgTable(
   "user_oidc_identities",
@@ -2573,29 +2601,6 @@ export const clubPostReactions = pgTable(
   ],
 );
 
-export const clubContentMentions = pgTable(
-  "club_content_mentions",
-  {
-    id: uuid("id").primaryKey(),
-    topicId: uuid("topic_id").references(() => clubTopics.id, {
-      onDelete: "cascade",
-    }),
-    postId: uuid("post_id").references(() => clubPosts.id, {
-      onDelete: "cascade",
-    }),
-    mentionedUserId: uuid("mentioned_user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-  (t) => [
-    index("club_content_mentions_topic_idx").on(t.topicId),
-    index("club_content_mentions_post_idx").on(t.postId),
-  ],
-);
-
 export const userBlocks = pgTable(
   "user_blocks",
   {
@@ -4557,6 +4562,7 @@ export const musicPlaylists = pgTable(
     slug: text("slug").notNull(),
     name: text("name").notNull(),
     description: text("description"),
+    visibility: text("visibility").notNull().default("private"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -4568,6 +4574,23 @@ export const musicPlaylists = pgTable(
     uniqueIndex("music_playlists_user_slug_unique").on(t.userId, t.slug),
     index("music_playlists_user_idx").on(t.userId),
   ],
+);
+
+export const musicPlaylistCollaborators = pgTable(
+  "music_playlist_collaborators",
+  {
+    playlistId: uuid("playlist_id")
+      .notNull()
+      .references(() => musicPlaylists.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    canEdit: boolean("can_edit").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.playlistId, t.userId] })],
 );
 
 export const musicPlaylistTracks = pgTable(
@@ -4600,7 +4623,7 @@ export const clientAppCredentials = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     clientType: text("client_type").notNull().default("opensubsonic"),
     label: text("label").notNull(),
-    username: text("username").notNull(),
+    clientLogin: text("client_login").notNull(),
     encryptedSecret: text("encrypted_secret").notNull(),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
@@ -4610,7 +4633,10 @@ export const clientAppCredentials = pgTable(
   },
   (t) => [
     index("client_app_credentials_user_idx").on(t.userId),
-    index("client_app_credentials_lookup_idx").on(t.clientType, t.username),
+    index("client_app_credentials_type_login_idx").on(
+      t.clientType,
+      t.clientLogin,
+    ),
   ],
 );
 
@@ -6534,10 +6560,59 @@ export const userFollows = pgTable(
   },
   (t) => [
     primaryKey({ columns: [t.followerUserId, t.followedUserId] }),
-    uniqueIndex("user_follows_unique").on(t.followerUserId, t.followedUserId),
-    index("user_follows_follower_idx").on(t.followerUserId),
     index("user_follows_followed_idx").on(t.followedUserId),
   ],
+);
+
+export const userMutes = pgTable(
+  "user_mutes",
+  {
+    muterUserId: uuid("muter_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    mutedUserId: uuid("muted_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    muteActivity: boolean("mute_activity").notNull().default(true),
+    mutePresence: boolean("mute_presence").notNull().default(true),
+    muteNotifications: boolean("mute_notifications").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.muterUserId, t.mutedUserId] }),
+    index("user_mutes_muted_idx").on(t.mutedUserId),
+  ],
+);
+
+export const socialActivitySubscriptions = pgTable(
+  "social_activity_subscriptions",
+  {
+    subscriberUserId: uuid("subscriber_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    targetUserId: uuid("target_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    mediaDomains: text("media_domains")
+      .array()
+      .notNull()
+      .default(
+        sql`ARRAY['books','comics','audiobooks','podcasts','music','movies','tv']::text[]`,
+      ),
+    activityTypes: text("activity_types")
+      .array()
+      .notNull()
+      .default(
+        sql`ARRAY['review','rating','quote','completion','shelf','recommendation','club','goal','achievement']::text[]`,
+      ),
+    notifyEnabled: boolean("notify_enabled").notNull().default(false),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.subscriberUserId, t.targetUserId] })],
 );
 
 export const profileObsessions = pgTable(

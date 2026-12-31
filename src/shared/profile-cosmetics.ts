@@ -178,7 +178,9 @@ export const profileUsernameColorSchema = z
     });
   })
   .transform((value) => {
-    if (PROFILE_USERNAME_PALETTE_KEYS.includes(value as ProfileUsernamePaletteKey)) {
+    if (
+      PROFILE_USERNAME_PALETTE_KEYS.includes(value as ProfileUsernamePaletteKey)
+    ) {
       return value;
     }
     return normalizeHexColor(value) ?? value;
@@ -206,9 +208,7 @@ export const cosmeticsSchema = z.object({
  * bad write can never break profile rendering. Values are not re-validated
  * against the theme here; the update schema enforces that at the boundary.
  */
-export function normalizeProfileCosmetics(
-  raw: unknown,
-): ProfileCosmetics {
+export function normalizeProfileCosmetics(raw: unknown): ProfileCosmetics {
   if (typeof raw !== "object" || raw === null) {
     return { ...DEFAULT_PROFILE_COSMETICS };
   }
@@ -222,7 +222,11 @@ export function normalizeProfileCosmetics(
   const accent = PROFILE_USERNAME_ACCENT_STYLES.has(style)
     ? normalizeNameColor(record.usernameAccentColor)
     : DEFAULT_PROFILE_COSMETICS.usernameAccentColor;
-  return { usernameStyle: style, usernameColor: color, usernameAccentColor: accent };
+  return {
+    usernameStyle: style,
+    usernameColor: color,
+    usernameAccentColor: accent,
+  };
 }
 
 function normalizeNameColor(value: unknown): string | null {

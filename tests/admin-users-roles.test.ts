@@ -56,7 +56,9 @@ describe("admin users and roles", () => {
     await db2.insert(schema.users).values({
       id: adminId,
       email: "admin-users@test.local",
-      username: "adminusers",
+      displayNameNormalized: "test user",
+      discriminator: "2003",
+      profileHandle: "adminusers",
       displayName: "Admin Users",
       passwordHash: await hash("password123"),
     });
@@ -76,7 +78,9 @@ describe("admin users and roles", () => {
     await db2.insert(schema.users).values({
       id: memberId,
       email: "member-users@test.local",
-      username: "memberusers",
+      displayNameNormalized: "test user",
+      discriminator: "2004",
+      profileHandle: "memberusers",
       displayName: "Member Users",
       passwordHash: await hash("password123"),
     });

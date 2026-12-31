@@ -15,10 +15,7 @@ import { pipeline } from "node:stream/promises";
 import type { AppContext } from "../context.js";
 import { requireAuth } from "./auth-hooks.js";
 import { PERMISSIONS } from "../../shared/permissions.js";
-import {
-  ForbiddenError,
-  ValidationError,
-} from "../../shared/errors.js";
+import { ForbiddenError, ValidationError } from "../../shared/errors.js";
 import {
   fontPolicyUpdateSchema,
   readerTypographyUpdateSchema,
@@ -157,10 +154,7 @@ export function registerFontRoutes(app: FastifyInstance, ctx: AppContext) {
 
     reply.header("Content-Type", result.mediaType);
     reply.header("Content-Length", result.byteSize);
-    reply.header(
-      "Cache-Control",
-      "public, max-age=31536000, immutable",
-    );
+    reply.header("Cache-Control", "public, max-age=31536000, immutable");
     reply.header("ETag", `"${result.checksum}"`);
 
     const { createReadStream: crs } = await import("node:fs");
@@ -271,15 +265,12 @@ export function registerFontRoutes(app: FastifyInstance, ctx: AppContext) {
     return { data: await ctx.fonts.listMyContributions(user.id) };
   });
 
-  app.delete(
-    "/api/v1/fonts/my-contributions/:id",
-    async (request, reply) => {
-      const user = requireAuth(request);
-      const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
-      await ctx.fonts.removeMyContribution(user.id, id);
-      return reply.status(204).send();
-    },
-  );
+  app.delete("/api/v1/fonts/my-contributions/:id", async (request, reply) => {
+    const user = requireAuth(request);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    await ctx.fonts.removeMyContribution(user.id, id);
+    return reply.status(204).send();
+  });
 
   // =========================================================================
   // Reader typography (global)
@@ -301,41 +292,35 @@ export function registerFontRoutes(app: FastifyInstance, ctx: AppContext) {
   // Per-work reader preferences
   // =========================================================================
 
-  app.get(
-    "/api/v1/books/:slug/reader-preferences",
-    async (request) => {
-      const user = requireAuth(request);
-      const { slug } = request.params as { slug: string };
-      const book = await ctx.books.getBookByRef(slug);
-      await ctx.books.ensureUserAccess(user.id, book.id);
-      return {
-        data: await ctx.readerTypography.getWorkPreferences(
-          user.id,
-          "book",
-          book.id,
-        ),
-      };
-    },
-  );
+  app.get("/api/v1/books/:slug/reader-preferences", async (request) => {
+    const user = requireAuth(request);
+    const { slug } = request.params as { slug: string };
+    const book = await ctx.books.getBookByRef(slug);
+    await ctx.books.ensureUserAccess(user.id, book.id);
+    return {
+      data: await ctx.readerTypography.getWorkPreferences(
+        user.id,
+        "book",
+        book.id,
+      ),
+    };
+  });
 
-  app.put(
-    "/api/v1/books/:slug/reader-preferences",
-    async (request) => {
-      const user = requireAuth(request);
-      const { slug } = request.params as { slug: string };
-      const book = await ctx.books.getBookByRef(slug);
-      await ctx.books.ensureUserAccess(user.id, book.id);
-      const body = workReaderPreferencesUpdateSchema.parse(request.body);
-      return {
-        data: await ctx.readerTypography.putWorkPreferences(
-          user.id,
-          "book",
-          book.id,
-          body,
-        ),
-      };
-    },
-  );
+  app.put("/api/v1/books/:slug/reader-preferences", async (request) => {
+    const user = requireAuth(request);
+    const { slug } = request.params as { slug: string };
+    const book = await ctx.books.getBookByRef(slug);
+    await ctx.books.ensureUserAccess(user.id, book.id);
+    const body = workReaderPreferencesUpdateSchema.parse(request.body);
+    return {
+      data: await ctx.readerTypography.putWorkPreferences(
+        user.id,
+        "book",
+        book.id,
+        body,
+      ),
+    };
+  });
 
   app.delete(
     "/api/v1/books/:slug/reader-preferences",

@@ -124,8 +124,7 @@ export class ChallengeMilestoneSource implements NotificationSource {
   async resolve(event: DomainEvent): Promise<NotificationDraft[]> {
     const payload = event.payload as ChallengeMilestonePayload;
     const challengeId = challengeIdOf(payload);
-    const userId =
-      typeof payload.userId === "string" ? payload.userId : null;
+    const userId = typeof payload.userId === "string" ? payload.userId : null;
     const milestone =
       typeof payload.milestone === "number" ? payload.milestone : null;
     if (!challengeId || !userId || milestone === null) return [];
@@ -166,8 +165,7 @@ export class ChallengeCompletedSource implements NotificationSource {
   resolve(event: DomainEvent): NotificationDraft[] {
     const payload = event.payload as ChallengeCompletedPayload;
     const challengeId = challengeIdOf(payload);
-    const userId =
-      typeof payload.userId === "string" ? payload.userId : null;
+    const userId = typeof payload.userId === "string" ? payload.userId : null;
     if (!challengeId || !userId) return [];
     return [
       {

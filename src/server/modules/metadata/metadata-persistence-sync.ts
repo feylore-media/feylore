@@ -129,7 +129,9 @@ export class MetadataPersistenceSyncService {
 
   private async listBookEpubFiles(
     bookId: string,
-  ): Promise<Array<{ fileId: string; relativePath: string; storageLocationId: string }>> {
+  ): Promise<
+    Array<{ fileId: string; relativePath: string; storageLocationId: string }>
+  > {
     const expressions = await this.db
       .select({ id: schema.creativeWorkExpressions.id })
       .from(schema.creativeWorkExpressions)
@@ -235,7 +237,10 @@ export class MetadataPersistenceSyncService {
       fileId,
       fields,
     };
-    await adapter.write(sidecarPath, Buffer.from(JSON.stringify(payload, null, 2)));
+    await adapter.write(
+      sidecarPath,
+      Buffer.from(JSON.stringify(payload, null, 2)),
+    );
   }
 }
 

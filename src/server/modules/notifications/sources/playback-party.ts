@@ -47,7 +47,10 @@ function buildWatchPartySource(
         .select({ id: schema.users.id })
         .from(schema.users)
         .where(
-          and(inArray(schema.users.id, rawIds), isNull(schema.users.disabledAt)),
+          and(
+            inArray(schema.users.id, rawIds),
+            isNull(schema.users.disabledAt),
+          ),
         );
       let recipientIds = activeUsers.map((u) => u.id);
       if (party.clubId && recipientIds.length > 0) {

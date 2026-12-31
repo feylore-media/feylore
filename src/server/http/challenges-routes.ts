@@ -241,13 +241,13 @@ export async function registerChallengesRoutes(
 
   // Small 1.0 profile surface: active + completed challenge participation.
   // Challenge visibility is enforced inside the service.
-  app.get("/api/v1/profiles/:username/challenges", async (request) => {
+  app.get("/api/v1/users/:userId/challenges", async (request) => {
     const viewer = requireAuth(request);
     await requireChallengesEnabled(ctx);
-    const { username } = z
-      .object({ username: z.string().min(1) })
+    const { userId } = z
+      .object({ userId: z.string().min(1) })
       .parse(request.params);
-    const target = await ctx.profiles.findByUsername(username);
+    const target = await ctx.profiles.findById(userId);
     if (!target) throw new NotFoundError("Profile not found");
     const canView = await ctx.profiles.canViewProfileAsync(target, viewer.id);
     if (!canView) throw new NotFoundError("Profile not found");

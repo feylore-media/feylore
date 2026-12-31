@@ -51,7 +51,9 @@ describe("normalizeZipEntryPath (lexical)", () => {
   });
 
   it("accepts valid zip entry paths", () => {
-    expect(normalizeZipEntryPath("OEBPS/content.opf")).toBe("OEBPS/content.opf");
+    expect(normalizeZipEntryPath("OEBPS/content.opf")).toBe(
+      "OEBPS/content.opf",
+    );
   });
 });
 
@@ -96,12 +98,25 @@ describe("resolveSafePath (filesystem)", () => {
     expect(resolved).toBe(path.join(root, "subdir", "new-file.txt"));
   });
 
-  it("propagates storage permission failures instead of reporting a missing file",async ()=>{
-    const adapter = new StorageAdapter({id:"permission-test",name:"Test",kind:"managed",rootPath:root});
-    const access=vi.spyOn(fs,"access").mockRejectedValue(Object.assign(new Error("denied"),{code:"EACCES"}));
+  it("propagates storage permission failures instead of reporting a missing file", async () => {
+    const adapter = new StorageAdapter({
+      id: "permission-test",
+      name: "Test",
+      kind: "managed",
+      rootPath: root,
+    });
+    const access = vi
+      .spyOn(fs, "access")
+      .mockRejectedValue(
+        Object.assign(new Error("denied"), { code: "EACCES" }),
+      );
     try {
-      await expect(adapter.exists("subdir/file.txt")).rejects.toMatchObject({code:"EACCES"});
-    } finally {access.mockRestore();}
+      await expect(adapter.exists("subdir/file.txt")).rejects.toMatchObject({
+        code: "EACCES",
+      });
+    } finally {
+      access.mockRestore();
+    }
   });
 });
 

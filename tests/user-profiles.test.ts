@@ -48,18 +48,22 @@ describe("User profiles API", () => {
     await db.insert(schema.users).values({
       id: userAId,
       email: "profilea@test.local",
-      username: "profilealice",
+      displayNameNormalized: "test user",
+      discriminator: "2099",
+      profileHandle: "profilealice",
       displayName: "Alice",
       passwordHash: await hash("password123"),
       bio: "Reader",
-      profileVisibility: PROFILE_VISIBILITY.PUBLIC,
+      profileVisibility: PROFILE_VISIBILITY.APP,
     });
     await db.insert(schema.userPreferences).values({ userId: userAId });
 
     await db.insert(schema.users).values({
       id: userBId,
       email: "profileb@test.local",
-      username: "profilebob",
+      displayNameNormalized: "test user",
+      discriminator: "2100",
+      profileHandle: "profilebob",
       displayName: "Bob",
       passwordHash: await hash("password123"),
       profileVisibility: PROFILE_VISIBILITY.PRIVATE,
@@ -142,13 +146,13 @@ describe("User profiles API", () => {
       },
       payload: {
         bio: "Updated bio",
-        profileVisibility: PROFILE_VISIBILITY.MEMBERS,
+        profileVisibility: PROFILE_VISIBILITY.FOLLOWERS,
       },
     });
     expect(res.statusCode).toBe(200);
     expect(res.json().data.profile.bio).toBe("Updated bio");
     expect(res.json().data.profile.profileVisibility).toBe(
-      PROFILE_VISIBILITY.MEMBERS,
+      PROFILE_VISIBILITY.FOLLOWERS,
     );
   });
 

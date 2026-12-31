@@ -17,9 +17,7 @@ export class TvMediaProcessor implements MediaDomainProcessor {
     domain?: string;
     representationDomainModule?: string;
   }): boolean {
-    return (
-      input.domain === "tv" || input.representationDomainModule === "tv"
-    );
+    return input.domain === "tv" || input.representationDomainModule === "tv";
   }
 
   async process(ctx: MediaProcessContext): Promise<MediaProcessResult> {

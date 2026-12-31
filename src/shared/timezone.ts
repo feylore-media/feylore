@@ -22,7 +22,10 @@ export const ianaTimezoneSchema = z
  * Format a UTC `Date` as a DST-safe local calendar date key `YYYY-MM-DD`
  * in the user's configured IANA timezone.
  */
-export function localDayKey(date: Date, timeZone: string = DEFAULT_TIMEZONE): string {
+export function localDayKey(
+  date: Date,
+  timeZone: string = DEFAULT_TIMEZONE,
+): string {
   const safeTz = isValidIanaTimeZone(timeZone) ? timeZone : DEFAULT_TIMEZONE;
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: safeTz,
@@ -36,7 +39,10 @@ export function localDayKey(date: Date, timeZone: string = DEFAULT_TIMEZONE): st
   return `${year}-${month}-${day}`;
 }
 
-export function localMonthKey(date: Date, timeZone: string = DEFAULT_TIMEZONE): string {
+export function localMonthKey(
+  date: Date,
+  timeZone: string = DEFAULT_TIMEZONE,
+): string {
   return localDayKey(date, timeZone).slice(0, 7);
 }
 

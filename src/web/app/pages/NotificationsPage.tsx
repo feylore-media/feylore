@@ -44,10 +44,7 @@ export function NotificationsPage() {
       {loading && <LoadingState />}
 
       {error && !loading && (
-        <ErrorState
-          message={t("common:error")}
-          onRetry={() => void reload()}
-        />
+        <ErrorState message={t("common:error")} onRetry={() => void reload()} />
       )}
 
       {empty && (

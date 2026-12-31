@@ -87,7 +87,9 @@ export function ChannelDestinationPage() {
     try {
       const [chRes, tuneRes] = await Promise.all([
         api<{ data: FeyloreChannelPublic }>(`/channels/${slug}`),
-        api<{ data: FeyloreChannelTuneInResponse }>(`/channels/${slug}/tune-in`),
+        api<{ data: FeyloreChannelTuneInResponse }>(
+          `/channels/${slug}/tune-in`,
+        ),
       ]);
       setChannel(chRes.data);
       setTune(tuneRes.data);
@@ -111,9 +113,9 @@ export function ChannelDestinationPage() {
       api<{ data: FeyloreChannelChatMessagePublic[] }>(
         `/channels/${slug}/chat`,
       ).catch(() => ({ data: [] })),
-      api<{ data: FeyloreChannelPublic[] }>("/channels?scope=all_visible").catch(
-        () => ({ data: [] }),
-      ),
+      api<{ data: FeyloreChannelPublic[] }>(
+        "/channels?scope=all_visible",
+      ).catch(() => ({ data: [] })),
     ])
       .then(([chRes, tuneRes, chatRes, listRes]) => {
         if (cancelled) return;
@@ -222,10 +224,7 @@ export function ChannelDestinationPage() {
       }
       engineRef.current.setMuted(muted);
       await engineRef.current.load(manifest.sources);
-      if (
-        targetOffsetSec > 0 &&
-        nowPlaying.workType !== "live_tv_channel"
-      ) {
+      if (targetOffsetSec > 0 && nowPlaying.workType !== "live_tv_channel") {
         const media = engineRef.current.getMediaElement();
         if (
           media &&
@@ -273,9 +272,12 @@ export function ChannelDestinationPage() {
   // Realtime SSE subscription for viewer count, chat, announcements & schedule revisions
   useEffect(() => {
     if (!slug) return;
-    const es = new EventSource(`/api/v1/channels/${encodeURIComponent(slug)}/events`, {
-      withCredentials: true,
-    });
+    const es = new EventSource(
+      `/api/v1/channels/${encodeURIComponent(slug)}/events`,
+      {
+        withCredentials: true,
+      },
+    );
     es.onmessage = (ev) => {
       try {
         const parsed = JSON.parse(ev.data) as {
@@ -365,9 +367,7 @@ export function ChannelDestinationPage() {
         body: JSON.stringify({
           sourceType: "feylore_channel",
           sourceId: channel.id,
-          ...(nowSlot.workType
-            ? { underlyingWorkType: nowSlot.workType }
-            : {}),
+          ...(nowSlot.workType ? { underlyingWorkType: nowSlot.workType } : {}),
           ...(nowSlot.workId ? { underlyingWorkId: nowSlot.workId } : {}),
           actualSeconds: watchedSecRef.current,
           mediaKind: nowSlot.mediaKind === "audio" ? "audio" : "video",
@@ -416,7 +416,9 @@ export function ChannelDestinationPage() {
         prev.some((m) => m.id === res.data.id) ? prev : [...prev, res.data],
       );
     } catch (err) {
-      setChatError(err instanceof Error ? err.message : "Could not send message");
+      setChatError(
+        err instanceof Error ? err.message : "Could not send message",
+      );
     } finally {
       setSendingChat(false);
     }
@@ -603,7 +605,14 @@ export function ChannelDestinationPage() {
             : styles.destinationRoomGrid
         }
       >
-        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)", minWidth: 0 }}>
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: "var(--space-3)",
+            minWidth: 0,
+          }}
+        >
           <div ref={stageRef} className={styles.stageFrame}>
             {/* Client-side Channel Overlays (Individually suppressible by viewer) */}
             {showWatermark &&
@@ -671,7 +680,9 @@ export function ChannelDestinationPage() {
                     {nowSlot.title}
                   </h2>
                   {nowSlot.subtitle && (
-                    <p style={{ margin: 0, opacity: 0.82, fontSize: "0.92rem" }}>
+                    <p
+                      style={{ margin: 0, opacity: 0.82, fontSize: "0.92rem" }}
+                    >
                       {nowSlot.subtitle}
                     </p>
                   )}
@@ -864,7 +875,12 @@ export function ChannelDestinationPage() {
                   Schedule
                 </Button>
               </div>
-              <span style={{ fontSize: "0.75rem", color: "var(--color-text-muted)" }}>
+              <span
+                style={{
+                  fontSize: "0.75rem",
+                  color: "var(--color-text-muted)",
+                }}
+              >
                 {channel.chatSettings.slowModeSeconds > 0
                   ? `Slow mode: ${channel.chatSettings.slowModeSeconds}s`
                   : `${viewerCount} online`}
@@ -894,7 +910,9 @@ export function ChannelDestinationPage() {
                           <span>{msg.body}</span>
                         </div>
                         {channel.canModerate && (
-                          <div style={{ display: "flex", gap: 4, flexShrink: 0 }}>
+                          <div
+                            style={{ display: "flex", gap: 4, flexShrink: 0 }}
+                          >
                             <Button
                               type="button"
                               size="sm"

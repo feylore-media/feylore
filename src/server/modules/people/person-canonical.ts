@@ -93,7 +93,9 @@ export class PersonCanonicalService {
       throw new ValidationError("This metadata field is not user-editable");
     }
     if (input.field === "photo" && !spec) {
-      throw new ValidationError("Portrait must be managed via the photo endpoint");
+      throw new ValidationError(
+        "Portrait must be managed via the photo endpoint",
+      );
     }
 
     const current = await this.getPersonCanonicalValue(
@@ -133,11 +135,7 @@ export class PersonCanonicalService {
     }
 
     if (input.unlock) {
-      await this.metadata.clearOverride(
-        "person",
-        input.personId,
-        input.field,
-      );
+      await this.metadata.clearOverride("person", input.personId, input.field);
     } else if (input.lock && input.userId) {
       await this.metadata.setOverride({
         subjectType: "person",
@@ -225,7 +223,9 @@ export class PersonCanonicalService {
     value: unknown,
   ): Promise<void> {
     if (field === "photo") {
-      throw new ValidationError("Portrait must be managed via the photo endpoint");
+      throw new ValidationError(
+        "Portrait must be managed via the photo endpoint",
+      );
     }
     const column = PERSON_COLUMN_BY_FIELD[field];
     if (!column) return;

@@ -124,12 +124,14 @@ export const playlistTrackMutationSchema = z.object({
   trackId: z.string().uuid(),
 });
 
-export const playlistReorderSchema = z.object({
-  trackIds: z.array(z.string().uuid()).min(1).optional(),
-  entryIds: z.array(z.string().uuid()).min(1).optional(),
-}).refine((v) => Boolean(v.entryIds?.length || v.trackIds?.length), {
-  message: "entryIds or trackIds is required",
-});
+export const playlistReorderSchema = z
+  .object({
+    trackIds: z.array(z.string().uuid()).min(1).optional(),
+    entryIds: z.array(z.string().uuid()).min(1).optional(),
+  })
+  .refine((v) => Boolean(v.entryIds?.length || v.trackIds?.length), {
+    message: "entryIds or trackIds is required",
+  });
 
 export interface AlbumPublic {
   id: string;

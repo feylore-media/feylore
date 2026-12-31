@@ -157,9 +157,7 @@ export class IntakeService {
     this.preConvertHook = hook;
   }
 
-  private async resolveLibraryAndModule(
-    libraryId: string,
-  ): Promise<{
+  private async resolveLibraryAndModule(libraryId: string): Promise<{
     id: string;
     storageLocationId: string | null;
     module: IntakeModule;
@@ -190,7 +188,9 @@ export class IntakeService {
     const storage = this.files.getStorageService();
     if (storageMode === "reference") {
       if (!sourceStorageId) {
-        throw new ForbiddenError("Reference mode requires a configured source storage location");
+        throw new ForbiddenError(
+          "Reference mode requires a configured source storage location",
+        );
       }
       return {
         storageLocationId: sourceStorageId,
@@ -206,7 +206,9 @@ export class IntakeService {
     if (adapter.kind !== "managed") {
       const managedId = await this.files.getManagedStorageLocationId();
       if (!managedId) {
-        throw new ForbiddenError("Target storage location is not writable managed storage");
+        throw new ForbiddenError(
+          "Target storage location is not writable managed storage",
+        );
       }
       return { storageLocationId: managedId, adapter: storage.get(managedId) };
     }
@@ -243,7 +245,9 @@ export class IntakeService {
     }
     const safeExt = meta.ext.replace(/^\./, "").toLowerCase() || "bin";
     const safeName = Array.from(path.basename(meta.filename))
-      .map((ch) => (ch.charCodeAt(0) < 0x20 || /[<>:"/\\|?*]/.test(ch) ? "_" : ch))
+      .map((ch) =>
+        ch.charCodeAt(0) < 0x20 || /[<>:"/\\|?*]/.test(ch) ? "_" : ch,
+      )
       .join("");
     return normalizeRelativePath(
       path.posix.join(
@@ -287,10 +291,7 @@ export class IntakeService {
         .catch(() => {});
       queued = true;
     }
-    if (
-      input.options.alignWithBookId &&
-      input.workType === "audiobook"
-    ) {
+    if (input.options.alignWithBookId && input.workType === "audiobook") {
       await this.jobs
         .enqueue(JOB_TYPES.MEDIA_ALIGN, {
           bookId: input.options.alignWithBookId,
@@ -310,10 +311,9 @@ export class IntakeService {
   /** Register a single file (or transport archive) through the unified lightweight path. */
   async registerFile(input: RegisterFileInput): Promise<RegisterFileResult> {
     const signal = input.signal ?? new AbortController().signal;
-    const options =
-      input.presetId
-        ? await this.settings.resolveOptions(input.presetId, input.options)
-        : intakeOptionsSchema.parse(input.options ?? {});
+    const options = input.presetId
+      ? await this.settings.resolveOptions(input.presetId, input.options)
+      : intakeOptionsSchema.parse(input.options ?? {});
     const lib = await this.resolveLibraryAndModule(input.libraryId);
     const shouldRecord = input.recordActivity !== false;
     let hashPasses = 0;
@@ -357,7 +357,10 @@ export class IntakeService {
         sourceHashEnabled = adapter.hashEnabled;
 
         // Fast skip for repeated scans if file already registered with unchanged size+mtime
-        if (input.sourceKind === "scan" && options.duplicateHandling === "skip") {
+        if (
+          input.sourceKind === "scan" &&
+          options.duplicateHandling === "skip"
+        ) {
           const stat = await fs.stat(sourceFullPath).catch(() => null);
           if (stat?.isFile()) {
             const existing = (
@@ -379,7 +382,11 @@ export class IntakeService {
                    AND lm.target_id = e.work_id
                  WHERE f.storage_location_id = $1 AND f.relative_path = $2
                  LIMIT 1`,
-                [input.sourceStorageLocationId, normalizedSourceRel, input.userId],
+                [
+                  input.sourceStorageLocationId,
+                  normalizedSourceRel,
+                  input.userId,
+                ],
               )
             ).rows[0];
             if (
@@ -401,7 +408,9 @@ export class IntakeService {
       } else if (input.localFullPath) {
         sourceFullPath = input.localFullPath;
       } else {
-        throw new Error("Either source storage location/path or localFullPath is required");
+        throw new Error(
+          "Either source storage location/path or localFullPath is required",
+        );
       }
 
       // 2. Check for transport archive (.zip / .rar / .7z) and unpack safely
@@ -461,7 +470,9 @@ export class IntakeService {
             children,
           };
         } finally {
-          await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+          await fs
+            .rm(tempDir, { recursive: true, force: true })
+            .catch(() => {});
         }
       }
 
@@ -535,7 +546,11 @@ export class IntakeService {
           reason: result.reason,
         });
 
-        if (result.outcome === "registered" && result.workType && result.workId) {
+        if (
+          result.outcome === "registered" &&
+          result.workType &&
+          result.workId
+        ) {
           await this.enqueuePostRegistrationOps({
             options,
             workType: result.workType,
@@ -578,7 +593,15 @@ export class IntakeService {
     signal: AbortSignal;
     onCopyHash: () => void;
   }): Promise<Omit<RegisterFileResult, "hashPasses">> {
-    const { lib, input, options, activeFullPath, activeFilename, activeHash, signal } = ctx;
+    const {
+      lib,
+      input,
+      options,
+      activeFullPath,
+      activeFilename,
+      activeHash,
+      signal,
+    } = ctx;
     const ext = path.extname(activeFilename).slice(1).toLowerCase();
 
     const place = async (meta: {
@@ -595,7 +618,11 @@ export class IntakeService {
         options.storageMode === "reference" &&
         input.sourceStorageLocationId &&
         ctx.normalizedSourceRel &&
-        activeFullPath === (await this.files.getStorageService().get(input.sourceStorageLocationId).resolve(ctx.normalizedSourceRel))
+        activeFullPath ===
+          (await this.files
+            .getStorageService()
+            .get(input.sourceStorageLocationId)
+            .resolve(ctx.normalizedSourceRel))
       ) {
         return {
           storageLocationId: input.sourceStorageLocationId,
@@ -663,8 +690,18 @@ export class IntakeService {
       let comicIssueSortKey: string | undefined;
       let comicVolume: string | undefined;
       let comicAgeRating: string | undefined;
-      let comicPageHints: Array<{ image?: number; imageSize?: number; imageWidth?: number; imageHeight?: number; type?: string; bookmark?: string }> = [];
-      let comicTags: Array<{ type: "character" | "team" | "location" | "tag"; name: string }> = [];
+      let comicPageHints: Array<{
+        image?: number;
+        imageSize?: number;
+        imageWidth?: number;
+        imageHeight?: number;
+        type?: string;
+        bookmark?: string;
+      }> = [];
+      let comicTags: Array<{
+        type: "character" | "team" | "location" | "tag";
+        name: string;
+      }> = [];
       let comicStoryArcs: Array<{ title: string; issueNumber?: string }> = [];
       let comicCreatorCredits: Array<{ name: string; role: string }> = [];
       let comicInfoJson: Record<string, unknown> | undefined;
@@ -692,7 +729,10 @@ export class IntakeService {
         language = fb2.language;
         description = fb2.description;
         identifiers = fb2.identifiers;
-      } else if (["cbz", "cbr", "cb7"].includes(inspected.format) && inspected.entries) {
+      } else if (
+        ["cbz", "cbr", "cb7"].includes(inspected.format) &&
+        inspected.entries
+      ) {
         const comic = await extractComicMetadata(
           activeFullPath,
           activeFilename,
@@ -711,13 +751,24 @@ export class IntakeService {
         comicCreatorCredits = comic.creatorCredits;
         comicInfoJson = comic.comicInfoJson;
         comicTags = [
-          ...comic.characters.map((name) => ({ type: "character" as const, name })),
+          ...comic.characters.map((name) => ({
+            type: "character" as const,
+            name,
+          })),
           ...comic.teams.map((name) => ({ type: "team" as const, name })),
-          ...comic.locations.map((name) => ({ type: "location" as const, name })),
-          ...(comic.mainCharacterOrTeam ? [{ type: "character" as const, name: comic.mainCharacterOrTeam }] : []),
+          ...comic.locations.map((name) => ({
+            type: "location" as const,
+            name,
+          })),
+          ...(comic.mainCharacterOrTeam
+            ? [{ type: "character" as const, name: comic.mainCharacterOrTeam }]
+            : []),
           ...comic.tags.map((name) => ({ type: "tag" as const, name })),
         ];
-        comicStoryArcs = comic.storyArcs.map((title, index) => ({ title, issueNumber: comic.storyArcNumbers[index] }));
+        comicStoryArcs = comic.storyArcs.map((title, index) => ({
+          title,
+          issueNumber: comic.storyArcNumbers[index],
+        }));
         publisher = comic.publisher;
         description = comic.description;
         language = comic.language;
@@ -829,7 +880,9 @@ export class IntakeService {
 
       if (audioMod === "audiobooks") {
         const abTitle =
-          ("album" in extracted && typeof extracted.album === "string" && extracted.album) ||
+          ("album" in extracted &&
+            typeof extracted.album === "string" &&
+            extracted.album) ||
           extracted.title;
         const fileRecord = await place({
           title: abTitle,
@@ -840,7 +893,8 @@ export class IntakeService {
           userId: input.userId,
           libraryId: lib.id,
           title: abTitle,
-          description: "description" in extracted ? extracted.description : undefined,
+          description:
+            "description" in extracted ? extracted.description : undefined,
           authors: extracted.authors,
           narrators: "narrators" in extracted ? extracted.narrators : [],
           subjects: extracted.subjects,
@@ -868,10 +922,14 @@ export class IntakeService {
 
       if (audioMod === "music") {
         const albumTitle =
-          ("album" in extracted && typeof extracted.album === "string" && extracted.album) ||
+          ("album" in extracted &&
+            typeof extracted.album === "string" &&
+            extracted.album) ||
           extracted.title;
         const albumArtist =
-          ("albumArtist" in extracted && typeof extracted.albumArtist === "string" && extracted.albumArtist)
+          "albumArtist" in extracted &&
+          typeof extracted.albumArtist === "string" &&
+          extracted.albumArtist
             ? [extracted.albumArtist]
             : extracted.authors;
         const fileRecord = await place({
@@ -886,7 +944,8 @@ export class IntakeService {
           albumTitle,
           albumArtists: albumArtist,
           releaseDate:
-            "releaseDate" in extracted && typeof extracted.releaseDate === "string"
+            "releaseDate" in extracted &&
+            typeof extracted.releaseDate === "string"
               ? extracted.releaseDate
               : undefined,
           musicbrainzReleaseId:
@@ -937,7 +996,8 @@ export class IntakeService {
         showTitle,
         title: extracted.title,
         authors: extracted.authors,
-        description: "description" in extracted ? extracted.description : undefined,
+        description:
+          "description" in extracted ? extracted.description : undefined,
         episodeNumber:
           "episodeNumber" in extracted ? extracted.episodeNumber : undefined,
         seasonNumber:
@@ -971,10 +1031,7 @@ export class IntakeService {
       ? await readAndParseNfoFile(sidecars.nfoPath).catch(() => null)
       : null;
 
-    if (
-      "identityUnavailable" in extracted &&
-      extracted.identityUnavailable
-    ) {
+    if ("identityUnavailable" in extracted && extracted.identityUnavailable) {
       throw new IdentityReviewError(
         "TV episode numbering could not be parsed from filename",
       );
@@ -992,7 +1049,8 @@ export class IntakeService {
       videoMeta.title;
     const resolvedReleaseDate =
       (videoMod === "movies"
-        ? movieNfo?.releaseDate ?? (movieNfo?.year ? `${movieNfo.year}-01-01` : undefined)
+        ? (movieNfo?.releaseDate ??
+          (movieNfo?.year ? `${movieNfo.year}-01-01` : undefined))
         : undefined) ?? videoMeta.releaseDate;
     const resolvedDuration =
       (videoMod === "movies"
@@ -1077,12 +1135,11 @@ export class IntakeService {
       file: fileRecord,
       showTitle: episodeNfo?.showTitle ?? videoMeta.showTitle ?? "",
       seasonNumber: episodeNfo?.seasonNumber ?? videoMeta.seasonNumber ?? 1,
-      episodeNumbers:
-        videoMeta.episodeNumbers?.length
-          ? videoMeta.episodeNumbers
-          : episodeNfo?.episodeNumber != null
-            ? [episodeNfo.episodeNumber]
-            : [],
+      episodeNumbers: videoMeta.episodeNumbers?.length
+        ? videoMeta.episodeNumbers
+        : episodeNfo?.episodeNumber != null
+          ? [episodeNfo.episodeNumber]
+          : [],
       title: resolvedTitle,
       durationSeconds: resolvedDuration,
       duplicateHandling: options.duplicateHandling,
@@ -1207,8 +1264,9 @@ export class IntakeService {
     };
 
     await Promise.all(
-      Array.from({ length: Math.min(concurrency, Math.max(groups.length, 1)) }, () =>
-        worker(),
+      Array.from(
+        { length: Math.min(concurrency, Math.max(groups.length, 1)) },
+        () => worker(),
       ),
     );
 

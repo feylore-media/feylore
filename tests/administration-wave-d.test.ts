@@ -19,7 +19,6 @@ it("preserves baseline Member creation without allowing a modified Member role t
     before = await test.ctx.roleAdmin.getRole("member");
   const input = {
     email: `${prefix}baseline@test.local`,
-    username: prefix + "baseline",
     displayName: "Baseline",
   };
   expect((await request("/users", "POST", input, cookie)).statusCode).toBe(200);
@@ -37,7 +36,6 @@ it("preserves baseline Member creation without allowing a modified Member role t
           {
             ...input,
             email: `${prefix}unsafe@test.local`,
-            username: prefix + "unsafe",
           },
           cookie,
         )
@@ -97,7 +95,6 @@ async function create(roles = ["member"]) {
   const data = await test.ctx.userAdmin.createUser(
     {
       email: `${name}@test.local`,
-      username: name,
       displayName: name,
       password: "password123",
       roleNames: roles,
@@ -167,7 +164,6 @@ it("creates accounts, validates roles and searches bounded pages without exposin
     test.ctx.userAdmin.createUser(
       {
         email: prefix + "unknown@test.local",
-        username: prefix + "unknown",
         displayName: "Unknown",
         roleNames: ["does-not-exist"],
       },

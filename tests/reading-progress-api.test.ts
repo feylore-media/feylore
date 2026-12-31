@@ -48,7 +48,9 @@ describe("Reading progress API", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "reading-api@test.local",
-      username: "readingapi",
+      displayNameNormalized: "test user",
+      discriminator: "2086",
+      profileHandle: "readingapi",
       displayName: "Reading API",
       passwordHash: await hash("password123"),
     });

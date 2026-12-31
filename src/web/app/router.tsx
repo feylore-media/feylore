@@ -309,15 +309,6 @@ function LegacyMetadataRedirect() {
   );
 }
 
-/**
- * Compatibility-only alias. `/u/:username` never appears in Feylore UI;
- * redirect to the canonical `/users/:username` profile link.
- */
-function LegacyUserProfileRedirect() {
-  const { username } = useParams<{ username: string }>();
-  return <Navigate to={`/users/${username ?? ""}`} replace />;
-}
-
 function Bootstrap() {
   const { offline } = useAuth();
   const [setupRequired, setSetupRequired] = useState<boolean | null>(null);
@@ -697,10 +688,9 @@ function Bootstrap() {
           }
         />
         <Route path="add" element={<AddContentPage />} />
-        <Route path="users/:username/stats/:domain" element={<StatsPage />} />
-        <Route path="users/:username/stats" element={<StatsPage />} />
-        <Route path="users/:username" element={<UserProfilePage />} />
-        <Route path="u/:username" element={<LegacyUserProfileRedirect />} />
+        <Route path="u/:handle/stats/:domain" element={<StatsPage />} />
+        <Route path="u/:handle/stats" element={<StatsPage />} />
+        <Route path="u/:handle" element={<UserProfilePage />} />
         <Route
           path="clubs/:id/topics/:topicId"
           element={<ClubTopicDetailPage />}
@@ -753,10 +743,7 @@ function Bootstrap() {
           path="clubs/:id/watch-parties/:partyId"
           element={<WatchPartyPage />}
         />
-        <Route
-          path="watch-parties/:partyId"
-          element={<WatchPartyPage />}
-        />
+        <Route path="watch-parties/:partyId" element={<WatchPartyPage />} />
         <Route path="clubs/:id" element={<ClubDetailPage />} />
         <Route path="clubs" element={<ClubsPage />} />
         <Route path="activity/ingest" element={<IngestActivityPage />} />

@@ -23,20 +23,13 @@ import type { PostgresSearchIndex } from "../search/index.js";
 import type { JobService } from "../jobs/service.js";
 import type { CoverPipeline } from "../metadata/cover.js";
 import { JOB_TYPES } from "../jobs/types.js";
-import {
-
-  OutboundFetchError,
-} from "../metadata/outbound-fetch.js";
+import { OutboundFetchError } from "../metadata/outbound-fetch.js";
 import { plainTextFromHtml } from "../../../shared/plain-text.js";
 import { discoverFeed } from "../subscriptions/feed.js";
 import { listDueSources } from "../subscriptions/sync.js";
 import type { NotificationService } from "../notifications/service.js";
 import { parsePodcastFeed } from "./feed-parser.js";
-import {
-  findOrCreateShowForFeedUrl,
-
-  runPodcastFeedSync,
-} from "./feed-sync.js";
+import { findOrCreateShowForFeedUrl, runPodcastFeedSync } from "./feed-sync.js";
 import { runPodcastEnclosureFetch } from "./enclosure.js";
 import { getPodcastShowBySlug } from "./identity.js";
 import {
@@ -174,7 +167,9 @@ export class PodcastsService {
     userId?: string,
   ) {
     if ((show.localOwnerId || show.isPrivate) && show.localOwnerId !== userId)
-      throw new ForbiddenError("Private or local podcast is not in your library");
+      throw new ForbiddenError(
+        "Private or local podcast is not in your library",
+      );
   }
   async getShowByRef(ref: string, userId?: string) {
     const show = await getPodcastShowBySlug(this.db, ref);
@@ -238,7 +233,8 @@ export class PodcastsService {
       title: show.title,
       description: plainTextFromHtml(show.description ?? undefined),
       author: show.author ?? undefined,
-      showType: (show.showType as PodcastShowListItem["showType"]) ?? "episodic",
+      showType:
+        (show.showType as PodcastShowListItem["showType"]) ?? "episodic",
       language: show.language ?? null,
       explicit: show.explicit,
       categories: show.categoriesJson ?? [],
@@ -275,15 +271,15 @@ export class PodcastsService {
       showTitle: extras?.showTitle,
       slug: episode.slug,
       title: episode.title,
-      coverFileId:
-        episode.coverFileId ?? extras?.showCoverFileId ?? undefined,
+      coverFileId: episode.coverFileId ?? extras?.showCoverFileId ?? undefined,
       description: plainTextFromHtml(episode.description ?? undefined),
       publishedAt: episode.publishedAt?.toISOString(),
       durationSeconds: episode.durationSeconds ?? undefined,
       episodeNumber: episode.episodeNumber ?? undefined,
       seasonNumber: episode.seasonNumber ?? undefined,
       episodeType:
-        (episode.episodeType as PodcastEpisodeListItem["episodeType"]) ?? "full",
+        (episode.episodeType as PodcastEpisodeListItem["episodeType"]) ??
+        "full",
       mediaStorageKind:
         (episode.mediaStorageKind as PodcastEpisodeListItem["mediaStorageKind"]) ??
         "remote",
@@ -369,8 +365,13 @@ export class PodcastsService {
     const items: PodcastContinueListeningItem[] = [];
     for (const row of progressRows) {
       if (row.completedAt) continue;
-      const prov = row.nativeProvenanceJson as { rawValue?: Record<string, unknown> } | null;
-      const rawLoc = (prov?.rawValue ?? row.locatorJson) as Record<string, unknown>;
+      const prov = row.nativeProvenanceJson as {
+        rawValue?: Record<string, unknown>;
+      } | null;
+      const rawLoc = (prov?.rawValue ?? row.locatorJson) as Record<
+        string,
+        unknown
+      >;
       if (!isPlaybackProgressLocator(rawLoc)) continue;
       if (rawLoc.completed) continue;
 
@@ -522,8 +523,8 @@ export class PodcastsService {
         : null,
       subscriptionPreferences: sub
         ? {
-            autoDownloadMode:
-              sub.autoDownloadMode as "off" | "latest_n" | "all_new",
+            autoDownloadMode: sub.autoDownloadMode as
+              "off" | "latest_n" | "all_new",
             keepLatestCount: sub.keepLatestCount,
             deleteAfterPlayed: sub.deleteAfterPlayed,
             notifyReleases: sub.notifyReleases,
@@ -567,7 +568,10 @@ export class PodcastsService {
           eq(schema.podcastSubscriptions.showId, show.id),
         ),
       });
-      if (sub?.customSortOrder === "newest" || sub?.customSortOrder === "oldest") {
+      if (
+        sub?.customSortOrder === "newest" ||
+        sub?.customSortOrder === "oldest"
+      ) {
         sortDir = sub.customSortOrder;
       }
     }
@@ -726,7 +730,7 @@ export class PodcastsService {
       .values({ userId, showId })
       .onConflictDoNothing();
 
-    if(created) await this.syncSource(feedId,false,response);
+    if (created) await this.syncSource(feedId, false, response);
 
     const show = await this.getShow(showId);
     return this.toShowListItem(show, true);
@@ -735,7 +739,8 @@ export class PodcastsService {
   /** Follow a catalog show without introducing or fetching a new publication source. */
   async followExistingShow(userId: string, showRef: string) {
     const show = await this.getShowByRef(showRef, userId);
-    await this.db.insert(schema.podcastSubscriptions)
+    await this.db
+      .insert(schema.podcastSubscriptions)
       .values({ userId, showId: show.id })
       .onConflictDoNothing();
     return this.toShowListItem(show, true);
@@ -754,15 +759,30 @@ export class PodcastsService {
   }
 
   private notifications?: NotificationService;
-  setNotifications(service:NotificationService){this.notifications=service;}
-
-  syncSource(feedId:string,scheduled=false,initial?:Awaited<ReturnType<typeof discoverFeed>>){
-    return runPodcastFeedSync(this.db,feedId,this.search,this.coverPipeline,this.encryptionSecret,this.notifications,initial,scheduled);
+  setNotifications(service: NotificationService) {
+    this.notifications = service;
   }
 
-  async enqueueFeedSync(feedId: string, scheduled=false) {
+  syncSource(
+    feedId: string,
+    scheduled = false,
+    initial?: Awaited<ReturnType<typeof discoverFeed>>,
+  ) {
+    return runPodcastFeedSync(
+      this.db,
+      feedId,
+      this.search,
+      this.coverPipeline,
+      this.encryptionSecret,
+      this.notifications,
+      initial,
+      scheduled,
+    );
+  }
+
+  async enqueueFeedSync(feedId: string, scheduled = false) {
     if (!this.jobs || process.env.NODE_ENV === "test") {
-      await this.syncSource(feedId,scheduled);
+      await this.syncSource(feedId, scheduled);
       return;
     }
     await this.jobs.enqueue(
@@ -1011,9 +1031,9 @@ export class PodcastsService {
   }
 
   async syncDueSubscribedFeeds(limit = 20, comics = false): Promise<number> {
-    const due = await listDueSources(this.db, limit,new Date(),comics);
+    const due = await listDueSources(this.db, limit, new Date(), comics);
     for (const { id: feedId } of due) {
-      await this.enqueueFeedSync(feedId,true);
+      await this.enqueueFeedSync(feedId, true);
     }
     return due.length;
   }

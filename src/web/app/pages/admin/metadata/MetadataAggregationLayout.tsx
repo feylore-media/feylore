@@ -12,9 +12,9 @@ const BASE_PATH = "/admin/metadata/aggregation";
 export function MetadataAggregationLayout() {
   const { t } = useTranslation(["metadata", "admin"]);
   const { moduleId } = useParams();
-  const [enabledModules, setEnabledModules] = useState<
-    MediaModuleId[] | null
-  >(null);
+  const [enabledModules, setEnabledModules] = useState<MediaModuleId[] | null>(
+    null,
+  );
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -63,7 +63,9 @@ export function MetadataAggregationLayout() {
   return (
     <div className={styles.metadataPage}>
       <h2>{t("admin:metadataAggregation")}</h2>
-      <p className={styles.sectionLead}>{t("admin:metadataAggregationDescription")}</p>
+      <p className={styles.sectionLead}>
+        {t("admin:metadataAggregationDescription")}
+      </p>
       <MetadataModuleTabs
         enabledModules={enabledModules}
         basePath={BASE_PATH}

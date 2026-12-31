@@ -241,7 +241,10 @@ describe("Intake archive & format safety (DB-free unit)", () => {
       ),
     );
     await expect(
-      inspectArchive(manyZip, { ...DEFAULT_LIMITS, INGEST_ARCHIVE_MAX_ENTRIES: 3 }),
+      inspectArchive(manyZip, {
+        ...DEFAULT_LIMITS,
+        INGEST_ARCHIVE_MAX_ENTRIES: 3,
+      }),
     ).rejects.toThrow(ArchiveSafetyError);
   });
 
@@ -285,7 +288,11 @@ describe("Intake archive & format safety (DB-free unit)", () => {
 
     const goodPdf = path.join(dir, "good.pdf");
     await fs.writeFile(goodPdf, "%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n");
-    const pdfRes = await inspectPublication(goodPdf, "good.pdf", DEFAULT_LIMITS);
+    const pdfRes = await inspectPublication(
+      goodPdf,
+      "good.pdf",
+      DEFAULT_LIMITS,
+    );
     expect(pdfRes.format).toBe("pdf");
     expect(pdfRes.mediaType).toBe("application/pdf");
 
@@ -312,7 +319,10 @@ describe("Intake archive & format safety (DB-free unit)", () => {
     expect(comicInfo.series).toBe("Example");
     expect(comicInfo.issueSortKey).toBeDefined();
     expect(comicInfo.authors).toEqual(["A. Writer", "B. Writer"]);
-    expect(comicInfo.creatorCredits).toContainEqual({ name: "A. Writer", role: "writer" });
+    expect(comicInfo.creatorCredits).toContainEqual({
+      name: "A. Writer",
+      role: "writer",
+    });
     expect(comicInfo.storyArcs).toEqual(["First", "Second"]);
     expect(comicInfo.storyArcNumbers).toEqual(["2", "4"]);
     expect(comicInfo.count).toBe(12);
@@ -330,8 +340,22 @@ describe("Intake archive & format safety (DB-free unit)", () => {
     expect(comicInfo.communityRating).toBe(8.25);
     expect(comicInfo.pageCount).toBe(24);
     expect(comicInfo.pages).toEqual([
-      { image: 0, imageSize: 3000, imageWidth: 600, imageHeight: 900, type: "FrontCover", bookmark: undefined },
-      { image: 12, imageSize: undefined, imageWidth: undefined, imageHeight: undefined, type: "Story", bookmark: "Chapter 1" },
+      {
+        image: 0,
+        imageSize: 3000,
+        imageWidth: 600,
+        imageHeight: 900,
+        type: "FrontCover",
+        bookmark: undefined,
+      },
+      {
+        image: 12,
+        imageSize: undefined,
+        imageWidth: undefined,
+        imageHeight: undefined,
+        type: "Story",
+        bookmark: "Chapter 1",
+      },
     ]);
 
     const badMp3 = path.join(dir, "fake.mp3");
@@ -356,9 +380,9 @@ describe("Intake archive & format safety (DB-free unit)", () => {
     expect(validateDestinationTemplate("../escape/{title}.{ext}").valid).toBe(
       false,
     );
-    expect(validateDestinationTemplate("{unknownToken}/{title}.{ext}").valid).toBe(
-      false,
-    );
+    expect(
+      validateDestinationTemplate("{unknownToken}/{title}.{ext}").valid,
+    ).toBe(false);
     expect(
       renderDestinationTemplate("{author}/{title}/{title}.{ext}", {
         author: "Ursula K. Le Guin",

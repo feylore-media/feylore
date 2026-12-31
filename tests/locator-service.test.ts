@@ -62,7 +62,9 @@ async function createTestEpub(options?: {
   const smilManifest = options?.withMediaOverlay
     ? `<item id="mo1" href="ch1.smil" media-type="application/smil+xml"/>`
     : "";
-  const ch1OverlayAttr = options?.withMediaOverlay ? ` media-overlay="mo1"` : "";
+  const ch1OverlayAttr = options?.withMediaOverlay
+    ? ` media-overlay="mo1"`
+    : "";
 
   zip.file(
     "OEBPS/content.opf",
@@ -128,7 +130,9 @@ describe("Shared URI fragments (@storyteller-platform/uri-fragment)", () => {
       "epubcfi(/6/4!/4/2/1:10)",
     );
 
-    const xptr = buildXPointerFragment("/body/DocFragment[1]/body/p[1]/text().5");
+    const xptr = buildXPointerFragment(
+      "/body/DocFragment[1]/body/p[1]/text().5",
+    );
     expect(xptr).not.toBeNull();
     expect(parseXPointerFragment(xptr!)).toBe(
       "/body/DocFragment[1]/body/p[1]/text().5",
@@ -220,19 +224,29 @@ describe("CanonicalLocator normalization, replacement, legacy conversion & compa
   });
 
   it("compares EPUB CFI, comic LTR/RTL halves, audio timestamps, and revision mismatches", () => {
-    expect(compareEpubCfi("epubcfi(/6/2!/4/2/1:4)", "epubcfi(/6/2!/4/2/1:9)")).toBe(
-      "before",
-    );
-    expect(compareEpubCfi("epubcfi(/6/4!/4/2)", "epubcfi(/6/2!/4/4)")).toBe("after");
-
-    const left = comicPageLocator({ pageIndex: 3, totalPages: 20, pageHalf: "left" });
-    const right = comicPageLocator({ pageIndex: 3, totalPages: 20, pageHalf: "right" });
-    expect(compareCanonicalLocators(left, right, { readingDirection: "ltr" })).toBe(
-      "before",
-    );
-    expect(compareCanonicalLocators(left, right, { readingDirection: "rtl" })).toBe(
+    expect(
+      compareEpubCfi("epubcfi(/6/2!/4/2/1:4)", "epubcfi(/6/2!/4/2/1:9)"),
+    ).toBe("before");
+    expect(compareEpubCfi("epubcfi(/6/4!/4/2)", "epubcfi(/6/2!/4/4)")).toBe(
       "after",
     );
+
+    const left = comicPageLocator({
+      pageIndex: 3,
+      totalPages: 20,
+      pageHalf: "left",
+    });
+    const right = comicPageLocator({
+      pageIndex: 3,
+      totalPages: 20,
+      pageHalf: "right",
+    });
+    expect(
+      compareCanonicalLocators(left, right, { readingDirection: "ltr" }),
+    ).toBe("before");
+    expect(
+      compareCanonicalLocators(left, right, { readingDirection: "rtl" }),
+    ).toBe("after");
 
     const t1 = temporalLocator({ positionSeconds: 60, durationSeconds: 300 });
     const t2 = temporalLocator({ positionSeconds: 180, durationSeconds: 300 });

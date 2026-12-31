@@ -112,7 +112,14 @@ function dateValue(value: string): string | null {
 }
 
 function shelfNames(value: string): string[] {
-  return [...new Set(value.split(",").map((name) => name.trim()).filter(Boolean))];
+  return [
+    ...new Set(
+      value
+        .split(",")
+        .map((name) => name.trim())
+        .filter(Boolean),
+    ),
+  ];
 }
 
 export function parseGoodreadsCsv(input: string): GoodreadsImportRecord[] {
@@ -132,14 +139,10 @@ export function parseGoodreadsCsv(input: string): GoodreadsImportRecord[] {
 
   for (const [index, values] of recordRows.entries()) {
     const title = cell(values, headers, "title");
-    const exclusiveShelf = textValue(
-      cell(values, headers, "exclusive shelf"),
-    );
+    const exclusiveShelf = textValue(cell(values, headers, "exclusive shelf"));
     const shelves = shelfNames(cell(values, headers, "bookshelves")).filter(
       (shelf) =>
-        !["read", "currently-reading", "to-read"].includes(
-          shelf.toLowerCase(),
-        ),
+        !["read", "currently-reading", "to-read"].includes(shelf.toLowerCase()),
     );
     if (
       exclusiveShelf &&

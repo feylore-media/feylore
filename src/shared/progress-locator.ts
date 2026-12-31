@@ -2,9 +2,11 @@ import { z } from "zod";
 import { readingLocatorSchema } from "./reading-progress.js";
 import { playbackLocatorSchema } from "./playback.js";
 
-export const readingProgressLocatorSchema = z.object({
-  kind: z.literal("reading"),
-}).merge(readingLocatorSchema);
+export const readingProgressLocatorSchema = z
+  .object({
+    kind: z.literal("reading"),
+  })
+  .merge(readingLocatorSchema);
 
 export const progressLocatorSchema = z.discriminatedUnion("kind", [
   readingProgressLocatorSchema,

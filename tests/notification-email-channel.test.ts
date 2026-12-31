@@ -66,7 +66,9 @@ describe("PgBossEmailChannel", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: `notif-email-${generateId().toLowerCase()}@test.local`,
-      username: "notifemail",
+      displayNameNormalized: "test user",
+      discriminator: "2057",
+      profileHandle: "notifemail",
       displayName: "Notif Email",
       passwordHash: "x",
     });
@@ -168,7 +170,9 @@ describe("runNotificationEmail", () => {
     await db.insert(schema.users).values({
       id: userId,
       email,
-      username: "notifsend",
+      displayNameNormalized: "test user",
+      discriminator: "2058",
+      profileHandle: "notifsend",
       displayName: "Notif Send",
       passwordHash: "x",
     });

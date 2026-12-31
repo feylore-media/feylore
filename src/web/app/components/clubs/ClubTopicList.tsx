@@ -132,7 +132,10 @@ export function ClubTopicList({
                 <span className={pageStyles.lead}> · {t("closed")}</span>
               )}
               {topic.kind === "announcement" && (
-                <span className={pageStyles.lead}> · {t("kindAnnouncement")}</span>
+                <span className={pageStyles.lead}>
+                  {" "}
+                  · {t("kindAnnouncement")}
+                </span>
               )}
               <span className={pageStyles.lead}>
                 {" "}

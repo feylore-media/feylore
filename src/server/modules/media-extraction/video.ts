@@ -227,7 +227,7 @@ export async function inspectVideo(
         if (depth > 8) {
           throw new ArchiveSafetyError("Matroska metadata nesting limit");
         }
-        for (let at = start; at < end; ) {
+        for (let at = start; at < end;) {
           const e = await element(at);
           if (e.unknown || e.body + e.length > end || e.length < 0) {
             throw new ArchiveSafetyError("Invalid Matroska metadata bounds");
@@ -238,7 +238,7 @@ export async function inspectVideo(
           at = e.body + e.length;
         }
       };
-      for (let at = segment.body; at < segment.body + segment.length; ) {
+      for (let at = segment.body; at < segment.body + segment.length;) {
         const e = await element(at);
         if (
           !Number.isSafeInteger(e.length) ||
@@ -266,7 +266,10 @@ export async function inspectVideo(
         { mimeType: "video/x-matroska" },
         { skipCovers: true },
       );
-      if (candidate.id === "webm" && metadata.format.container !== "EBML/webm") {
+      if (
+        candidate.id === "webm" &&
+        metadata.format.container !== "EBML/webm"
+      ) {
         throw new ArchiveSafetyError("WebM document type mismatch");
       }
       const track = metadata.format.trackInfo.find((t) => t.video);
@@ -294,7 +297,8 @@ export async function inspectVideo(
       format: "video" as const,
       extension: candidate.id,
       module,
-      workType: module === "movies" ? ("movie" as const) : ("tv_episode" as const),
+      workType:
+        module === "movies" ? ("movie" as const) : ("tv_episode" as const),
       mediaType:
         candidate.id === "avi"
           ? "video/x-msvideo"

@@ -55,7 +55,7 @@ export function registerGpodderRoutes(app: FastifyInstance, ctx: AppContext) {
     if (!perms.has(PERMISSIONS.PODCASTS_READ)) {
       return null;
     }
-    return { userId: userRow.id, username: userRow.username };
+    return { userId: userRow.id, username };
   }
 
   // 1. Auth login / logout

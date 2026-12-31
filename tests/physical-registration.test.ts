@@ -83,7 +83,9 @@ describe("Wave C physical registration", () => {
       await db.insert(schema.users).values({
         id,
         email: `${name}@wave-c.test`,
-        username: name,
+        displayNameNormalized: "test user",
+        discriminator: "2069",
+        profileHandle: name,
         displayName: name,
         passwordHash: await hash("password123"),
       });
@@ -317,14 +319,12 @@ describe("Wave C physical registration", () => {
         .where(eq(schema.creativeWorkExpressions.workId, bookId))
     ).map((e) => e.id);
     const translationId = generateId();
-    await db
-      .insert(schema.creativeWorkExpressions)
-      .values({
-        id: translationId,
-        workType: "book",
-        workId: bookId,
-        label: "Another translation",
-      });
+    await db.insert(schema.creativeWorkExpressions).values({
+      id: translationId,
+      workType: "book",
+      workId: bookId,
+      label: "Another translation",
+    });
     const edition = await post("/books/physical-registration", admin, {
       copyId: generateId(),
       workId: bookId,
@@ -372,7 +372,7 @@ describe("Wave C physical registration", () => {
       (await get("/books/physical-registration/locations", other)).json().data,
     ).toEqual([]);
     const otherUser = await db.query.users.findFirst({
-      where: eq(schema.users.username, "wavecother"),
+      where: eq(schema.users.profileHandle, "wavecother"),
     });
     await built.ctx.libraryMembership.ensureWorkMembership(
       otherUser!.id,
@@ -463,7 +463,7 @@ describe("Wave C physical registration", () => {
     });
 
     const otherUser = await db.query.users.findFirst({
-      where: eq(schema.users.username, "wavecother"),
+      where: eq(schema.users.profileHandle, "wavecother"),
     });
     const otherReg = await registerBookFile(db, built.ctx.files, {
       userId: otherUser!.id,
@@ -495,7 +495,7 @@ describe("Wave C physical registration", () => {
     });
     expect(duplicate.statusCode).toBe(201);
     const adminUser = await db.query.users.findFirst({
-      where: eq(schema.users.username, "wavecadmin"),
+      where: eq(schema.users.profileHandle, "wavecadmin"),
     });
     await expect(
       registerBookFile(db, built.ctx.files, {

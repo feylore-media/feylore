@@ -24,7 +24,9 @@ export function AgendaView({
 
   if (loading && events.length === 0) return <LoadingState />;
   if (events.length === 0) {
-    return <EmptyState ns="calendar" titleKey="emptyTitle" detailKey="emptyDetail" />;
+    return (
+      <EmptyState ns="calendar" titleKey="emptyTitle" detailKey="emptyDetail" />
+    );
   }
 
   const sections = buildAgendaSections(events, t("tbd"));

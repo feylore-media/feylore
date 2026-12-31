@@ -2,21 +2,11 @@ import type { GoalCandidate } from "./goal-evaluation.js";
 import type { GoalAggregation } from "./goals.js";
 
 export type MediaDomain =
-  | "comics"
-  | "books"
-  | "audiobooks"
-  | "movies"
-  | "tv"
-  | "podcasts"
-  | "music";
+  "comics" | "books" | "audiobooks" | "movies" | "tv" | "podcasts" | "music";
 export type GoalActivityBasis = "completed" | "consumed";
 export type GoalValueType = "number" | "duration";
 export type GoalDimensionValueType =
-  | "string"
-  | "number"
-  | "date"
-  | "person"
-  | "enum";
+  "string" | "number" | "date" | "person" | "enum";
 
 export interface GoalMetricDefinition {
   id: string;
@@ -87,7 +77,8 @@ export const GOAL_METRIC_DEFINITIONS: readonly GoalMetricDefinition[] = [
     valueType: "number",
     supportedDomains: ["comics"],
     supportedActivities: ["completed"],
-    candidateValue: (candidate) => candidate.attributes.derivedCoverage === true ? null : 1,
+    candidateValue: (candidate) =>
+      candidate.attributes.derivedCoverage === true ? null : 1,
   },
   {
     id: "pages",
@@ -191,7 +182,8 @@ export const GOAL_DIMENSION_DEFINITIONS: readonly GoalDimensionDefinition[] = [
     supportedDomains: allDomains,
     valueType: "person",
     candidateValues: (candidate) =>
-      (candidate.attributes.creatorPersonIds ?? candidate.attributes.creator) as unknown[] ?? [],
+      ((candidate.attributes.creatorPersonIds ??
+        candidate.attributes.creator) as unknown[]) ?? [],
   },
   {
     id: "creator_country",
@@ -199,7 +191,8 @@ export const GOAL_DIMENSION_DEFINITIONS: readonly GoalDimensionDefinition[] = [
     supportedDomains: allDomains,
     valueType: "string",
     candidateValues: (candidate) =>
-      (candidate.attributes.creatorCountries ?? candidate.attributes.country) as unknown[] ?? [],
+      ((candidate.attributes.creatorCountries ??
+        candidate.attributes.country) as unknown[]) ?? [],
   },
   {
     id: "release_year",
@@ -207,42 +200,60 @@ export const GOAL_DIMENSION_DEFINITIONS: readonly GoalDimensionDefinition[] = [
     supportedDomains: allDomains,
     valueType: "number",
     candidateValues: (candidate) =>
-      candidate.attributes.releaseYear == null ? [] : [candidate.attributes.releaseYear],
+      candidate.attributes.releaseYear == null
+        ? []
+        : [candidate.attributes.releaseYear],
   },
   {
     id: "series",
     label: "Series",
     supportedDomains: ["books", "comics", "audiobooks", "tv"],
     valueType: "string",
-    candidateValues: (candidate) => candidate.attributes.seriesIds as unknown[] ?? [],
+    candidateValues: (candidate) =>
+      (candidate.attributes.seriesIds as unknown[]) ?? [],
   },
 ];
 
-export function getGoalMetricDefinition(id: string): GoalMetricDefinition | undefined {
+export function getGoalMetricDefinition(
+  id: string,
+): GoalMetricDefinition | undefined {
   return GOAL_METRIC_DEFINITIONS.find((definition) => definition.id === id);
 }
 
-export function getGoalDimensionDefinition(id: string): GoalDimensionDefinition | undefined {
+export function getGoalDimensionDefinition(
+  id: string,
+): GoalDimensionDefinition | undefined {
   return GOAL_DIMENSION_DEFINITIONS.find((definition) => definition.id === id);
 }
 
 export function listGoalCapabilities(): GoalCapability[] {
   return [
-    ...GOAL_METRIC_DEFINITIONS.map(({ id, label, aggregation, valueType, supportedDomains, supportedActivities }) => ({
-      id,
-      label,
-      aggregation,
-      valueType,
-      supportedDomains,
-      supportedActivities,
-    })),
-    ...GOAL_DIMENSION_DEFINITIONS.map(({ id, label, valueType, supportedDomains }) => ({
-      id,
-      label,
-      aggregation: "count_distinct" as const,
-      valueType,
-      supportedDomains,
-    })),
+    ...GOAL_METRIC_DEFINITIONS.map(
+      ({
+        id,
+        label,
+        aggregation,
+        valueType,
+        supportedDomains,
+        supportedActivities,
+      }) => ({
+        id,
+        label,
+        aggregation,
+        valueType,
+        supportedDomains,
+        supportedActivities,
+      }),
+    ),
+    ...GOAL_DIMENSION_DEFINITIONS.map(
+      ({ id, label, valueType, supportedDomains }) => ({
+        id,
+        label,
+        aggregation: "count_distinct" as const,
+        valueType,
+        supportedDomains,
+      }),
+    ),
   ];
 }
 

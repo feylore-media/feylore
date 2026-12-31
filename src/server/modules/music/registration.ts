@@ -88,7 +88,9 @@ export async function registerMusicAlbum(
   input: MusicAlbumRegistrationInput,
 ): Promise<MusicAlbumRegistrationResult> {
   if (!input.tracks.length) {
-    throw new IdentityReviewError("Music registration requires at least one track");
+    throw new IdentityReviewError(
+      "Music registration requires at least one track",
+    );
   }
   const client = await db.$client.connect();
   try {
@@ -152,7 +154,9 @@ export async function registerMusicAlbum(
       )
     ).rows;
 
-    const existingChecksums = new Set(rows.map((r) => r.checksum).filter(Boolean));
+    const existingChecksums = new Set(
+      rows.map((r) => r.checksum).filter(Boolean),
+    );
     const allTracksDuplicate =
       checksums.length > 0 && checksums.every((c) => existingChecksums.has(c));
 
@@ -212,7 +216,10 @@ export async function registerMusicAlbum(
           : null;
       if (rgMbid) {
         const existingRg = await txDb.query.musicReleaseGroups.findFirst({
-          where: eq(schema.musicReleaseGroups.musicbrainzReleaseGroupId, rgMbid),
+          where: eq(
+            schema.musicReleaseGroups.musicbrainzReleaseGroupId,
+            rgMbid,
+          ),
         });
         releaseGroupId = existingRg?.id ?? null;
       }
@@ -301,7 +308,9 @@ export async function registerMusicAlbum(
       const found = await txDb
         .select()
         .from(schema.musicArtists)
-        .where(sql`lower(trim(${schema.musicArtists.name})) = ${normIdentity(name)}`)
+        .where(
+          sql`lower(trim(${schema.musicArtists.name})) = ${normIdentity(name)}`,
+        )
         .limit(2);
       const id = found[0]?.id ?? (await generateUniqueArtistId(txDb));
       if (!found.length) {

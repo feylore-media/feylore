@@ -3,7 +3,12 @@ import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { ClubMember } from "@shared/clubs";
 import { api, formatApiError } from "../../api";
-import { Button, Checkbox, Input, Select } from "../../../components/primitives";
+import {
+  Button,
+  Checkbox,
+  Input,
+  Select,
+} from "../../../components/primitives";
 import {
   Dialog,
   DialogBody,
@@ -184,10 +189,14 @@ export function ClubWatchPartyDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent aria-label={t("watchPartyCreate", { defaultValue: "Watch Party" })}>
+      <DialogContent
+        aria-label={t("watchPartyCreate", { defaultValue: "Watch Party" })}
+      >
         <DialogHeader>
           <DialogTitle>
-            {t("watchPartyCreate", { defaultValue: "Start or schedule a watch party" })}
+            {t("watchPartyCreate", {
+              defaultValue: "Start or schedule a watch party",
+            })}
           </DialogTitle>
         </DialogHeader>
         <form onSubmit={(e) => void handleSubmit(e)}>
@@ -197,13 +206,17 @@ export function ClubWatchPartyDialog({
 
               <SegmentedControl
                 name="watchPartyTiming"
-                aria-label={t("watchPartyTiming", { defaultValue: "Party timing" })}
+                aria-label={t("watchPartyTiming", {
+                  defaultValue: "Party timing",
+                })}
                 value={mode}
                 onChange={(v) => setMode(v as "now" | "scheduled")}
                 options={[
                   {
                     value: "now",
-                    label: t("watchPartyStartNow", { defaultValue: "Start now" }),
+                    label: t("watchPartyStartNow", {
+                      defaultValue: "Start now",
+                    }),
                   },
                   {
                     value: "scheduled",
@@ -300,7 +313,8 @@ export function ClubWatchPartyDialog({
                       </option>
                       {searchResults.map((hit) => (
                         <option key={`${hit.type}:${hit.id}`} value={hit.id}>
-                          {hit.title} ({hit.type === "movie" ? "Movie" : "Episode"})
+                          {hit.title} (
+                          {hit.type === "movie" ? "Movie" : "Episode"})
                         </option>
                       ))}
                     </Select>
@@ -322,17 +336,21 @@ export function ClubWatchPartyDialog({
                 />
               </FormField>
 
-              <Checkbox
-                isSelected={inviteAll}
-                onChange={setInviteAll}
-              >
+              <Checkbox isSelected={inviteAll} onChange={setInviteAll}>
                 {t("watchPartyInviteAll", {
                   defaultValue: "Invite all current club members",
                 })}
               </Checkbox>
 
               {!inviteAll && members.length > 0 && (
-                <div style={{ display: "grid", gap: "var(--space-1)", maxHeight: "10rem", overflowY: "auto" }}>
+                <div
+                  style={{
+                    display: "grid",
+                    gap: "var(--space-1)",
+                    maxHeight: "10rem",
+                    overflowY: "auto",
+                  }}
+                >
                   {members.map((member) => (
                     <Checkbox
                       key={member.userId}
@@ -345,7 +363,8 @@ export function ClubWatchPartyDialog({
                         );
                       }}
                     >
-                      {member.displayName} (@{member.username})
+                      {member.displayName}
+                      {member.discriminator ? ` #${member.discriminator}` : ""}
                     </Checkbox>
                   ))}
                 </div>

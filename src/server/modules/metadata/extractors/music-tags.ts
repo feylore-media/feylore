@@ -114,7 +114,10 @@ function normalizeReleaseTypes(raw: string[] | undefined): {
   const secondary: string[] = [];
   for (const entry of raw) {
     for (const part of entry.split(/[;,/]+/)) {
-      const norm = part.trim().toLowerCase().replace(/[\s-]+/g, "_");
+      const norm = part
+        .trim()
+        .toLowerCase()
+        .replace(/[\s-]+/g, "_");
       if (!norm) continue;
       if (!primary && PRIMARY_TYPES.has(norm)) {
         primary = norm;
@@ -129,12 +132,14 @@ function normalizeReleaseTypes(raw: string[] | undefined): {
   };
 }
 
-function extractLyricsText(
-  rawLyrics: IAudioMetadata["common"]["lyrics"],
-): { lyrics?: string; lyricsSynced?: boolean } {
+function extractLyricsText(rawLyrics: IAudioMetadata["common"]["lyrics"]): {
+  lyrics?: string;
+  lyricsSynced?: boolean;
+} {
   if (!rawLyrics || rawLyrics.length === 0) return {};
   for (const item of rawLyrics as Array<
-    string | { text?: string; syncText?: Array<{ text?: string; timestamp?: number }> }
+    | string
+    | { text?: string; syncText?: Array<{ text?: string; timestamp?: number }> }
   >) {
     if (typeof item === "string" && item.trim()) {
       const text = item.trim().slice(0, MAX_EMBEDDED_LYRICS_CHARS);
@@ -292,7 +297,8 @@ export function musicTagsFromMetadata(
     lyrics,
     lyricsSynced,
     codec: format.codec ?? format.container ?? undefined,
-    lossless: typeof format.lossless === "boolean" ? format.lossless : undefined,
+    lossless:
+      typeof format.lossless === "boolean" ? format.lossless : undefined,
     sampleRate:
       typeof format.sampleRate === "number" && format.sampleRate > 0
         ? Math.round(format.sampleRate)
@@ -306,8 +312,7 @@ export function musicTagsFromMetadata(
         ? Math.round(format.bitrate / 1000)
         : undefined,
     channels:
-      typeof format.numberOfChannels === "number" &&
-      format.numberOfChannels > 0
+      typeof format.numberOfChannels === "number" && format.numberOfChannels > 0
         ? Math.round(format.numberOfChannels)
         : undefined,
     embeddedCover,

@@ -36,9 +36,21 @@ export const SHELF_SORT_FIELDS: ShelfSortFieldDefinition[] = [
   { id: "title", label: "Title", scopes: "all" },
   { id: "addedAt", label: "Date added", scopes: "all" },
   { id: "updatedAt", label: "Date updated", scopes: "all" },
-  { id: "creator", label: "Creator", scopes: ["books", "audiobooks", "music", "movies", "global"] },
-  { id: "releaseDate", label: "Release date", scopes: ["books", "movies", "music", "global"] },
-  { id: "status", label: "Status", scopes: ["books", "audiobooks", "movies", "tv", "global"] },
+  {
+    id: "creator",
+    label: "Creator",
+    scopes: ["books", "audiobooks", "music", "movies", "global"],
+  },
+  {
+    id: "releaseDate",
+    label: "Release date",
+    scopes: ["books", "movies", "music", "global"],
+  },
+  {
+    id: "status",
+    label: "Status",
+    scopes: ["books", "audiobooks", "movies", "tv", "global"],
+  },
   { id: "manualOrder", label: "Manual order", scopes: "all" },
 ];
 

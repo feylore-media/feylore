@@ -3,7 +3,9 @@
  * Ensures every surface formats durations identically (never "0 min" or "1 min" for 12s).
  */
 
-export function formatPodcastDuration(seconds: number | undefined | null): string {
+export function formatPodcastDuration(
+  seconds: number | undefined | null,
+): string {
   if (seconds == null || !Number.isFinite(seconds) || seconds <= 0) return "";
   const total = Math.round(seconds);
   if (total < 60) return `${total}s`;
@@ -19,7 +21,11 @@ export function formatPodcastRemaining(
   durationSeconds: number | undefined | null,
   positionSeconds: number | undefined | null,
 ): string {
-  if (!durationSeconds || !Number.isFinite(durationSeconds) || durationSeconds <= 0) {
+  if (
+    !durationSeconds ||
+    !Number.isFinite(durationSeconds) ||
+    durationSeconds <= 0
+  ) {
     return "";
   }
   const pos = Math.max(0, positionSeconds ?? 0);
@@ -34,7 +40,9 @@ export function formatPodcastRemaining(
   return `${mins}m left`;
 }
 
-export function formatPodcastTimestamp(seconds: number | undefined | null): string {
+export function formatPodcastTimestamp(
+  seconds: number | undefined | null,
+): string {
   const s = Math.max(0, Math.floor(seconds ?? 0));
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
@@ -50,5 +58,8 @@ export function progressPercent(
   durationSeconds: number | undefined | null,
 ): number {
   if (!positionSeconds || !durationSeconds || durationSeconds <= 0) return 0;
-  return Math.max(0, Math.min(100, Math.round((positionSeconds / durationSeconds) * 100)));
+  return Math.max(
+    0,
+    Math.min(100, Math.round((positionSeconds / durationSeconds) * 100)),
+  );
 }

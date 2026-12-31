@@ -26,7 +26,9 @@ describe("book canonical field registry", () => {
   });
 
   it("keeps package identifiers internal-only", () => {
-    const spec = getBookCanonicalFieldSpecs().find((s) => s.id === "identifiers");
+    const spec = getBookCanonicalFieldSpecs().find(
+      (s) => s.id === "identifiers",
+    );
     expect(spec?.userFacing).toBe(false);
     expect(isBookUserFacingField("identifiers")).toBe(false);
   });
@@ -43,7 +45,10 @@ describe("book canonical field registry", () => {
     const mergeKeys = getBookMergePayloadKeys();
     for (const spec of getBookCanonicalFieldSpecs()) {
       if (spec.sourceMergeable) {
-        expect(mergeKeys[spec.id], `missing merge key for ${spec.id}`).toBeDefined();
+        expect(
+          mergeKeys[spec.id],
+          `missing merge key for ${spec.id}`,
+        ).toBeDefined();
       }
     }
   });

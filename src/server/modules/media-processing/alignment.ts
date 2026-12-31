@@ -311,7 +311,10 @@ export class MediaAlignmentService {
             language: policy.language,
             dtype: policy.precision,
             audio: stagedPath,
-            output: path.join(emissionsDir, `${String(idx + 1).padStart(4, "0")}.json`),
+            output: path.join(
+              emissionsDir,
+              `${String(idx + 1).padStart(4, "0")}.json`,
+            ),
           },
           workDir,
           limits,

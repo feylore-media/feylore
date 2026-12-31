@@ -52,9 +52,7 @@ export function ClubWorkPicker({
       const res = await api<{
         data: SearchHit[];
       }>(`/search?q=${encodeURIComponent(query.trim())}`);
-      setResults(
-        res.data.filter((row) => allowedTypes.has(row.type)),
-      );
+      setResults(res.data.filter((row) => allowedTypes.has(row.type)));
     } finally {
       setLoading(false);
     }
@@ -98,7 +96,11 @@ export function ClubWorkPicker({
       )}
       <form
         onSubmit={(e) => void search(e)}
-        style={{ display: "flex", gap: "var(--space-2)", marginBottom: "var(--space-2)" }}
+        style={{
+          display: "flex",
+          gap: "var(--space-2)",
+          marginBottom: "var(--space-2)",
+        }}
       >
         <TextField
           label={t("searchWorkPlaceholder")}
@@ -114,7 +116,10 @@ export function ClubWorkPicker({
       {results.length > 0 && (
         <ul style={{ paddingLeft: "1.25rem" }}>
           {results.map((hit) => (
-            <li key={`${hit.type}:${hit.id}`} style={{ marginBottom: "var(--space-2)" }}>
+            <li
+              key={`${hit.type}:${hit.id}`}
+              style={{ marginBottom: "var(--space-2)" }}
+            >
               {hit.title}{" "}
               {addMode === "poll" ? (
                 <Button type="button" onClick={() => void addWork(hit, false)}>
@@ -122,7 +127,10 @@ export function ClubWorkPicker({
                 </Button>
               ) : (
                 <>
-                  <Button type="button" onClick={() => void addWork(hit, false)}>
+                  <Button
+                    type="button"
+                    onClick={() => void addWork(hit, false)}
+                  >
                     {t("addWork")}
                   </Button>{" "}
                   <Button type="button" onClick={() => void addWork(hit, true)}>

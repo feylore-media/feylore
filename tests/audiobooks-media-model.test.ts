@@ -44,7 +44,6 @@ describe("Audiobook WEM media model", () => {
     await ctx.jobs.start();
 
     userId = await ensureTestUser(ctx.db, "ab-wem@test.local", {
-      username: "abwem",
       displayName: "AB WEM User",
     });
     await ctx.db.insert(schema.userPreferences).values({ userId });

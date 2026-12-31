@@ -45,7 +45,9 @@ function getRubric(row: BookReviewRecord): RubricSnapshot {
 function mapReview(row: BookReviewRecord): BookReview {
   const rubric = getRubric(row);
   return {
-    status: (row.status === "published" ? "completed" : "draft") as BookReviewStatus,
+    status: (row.status === "published"
+      ? "completed"
+      : "draft") as BookReviewStatus,
     recommendation: (row.recommendation as "yes" | "no" | null) ?? null,
     suggestedRating: rubric.suggestedRating ?? null,
     finalRating: rubric.finalRating ?? null,
@@ -297,12 +299,20 @@ export class ReviewService {
     ]);
     const byNormalized = new Map<string, VocabTermRow>();
     for (const term of all.values())
-      if (term.enabled && ((term.mediaTypes ?? []).length === 0 || term.mediaTypes.includes("books"))) {
+      if (
+        term.enabled &&
+        ((term.mediaTypes ?? []).length === 0 ||
+          term.mediaTypes.includes("books"))
+      ) {
         byNormalized.set(term.normalizedName, term);
       }
     for (const alias of aliases) {
       const term = all.get(alias.termId);
-      if (term?.enabled && ((term.mediaTypes ?? []).length === 0 || term.mediaTypes.includes("books"))) {
+      if (
+        term?.enabled &&
+        ((term.mediaTypes ?? []).length === 0 ||
+          term.mediaTypes.includes("books"))
+      ) {
         byNormalized.set(alias.normalizedAlias, term);
       }
     }
@@ -322,7 +332,8 @@ export class ReviewService {
           ...inherited,
           selectedGenreTermId: term.id,
           selectedGenreName: term.name,
-          inheritedFrom: term.id === inherited.genreTermId ? null : inherited.genreName,
+          inheritedFrom:
+            term.id === inherited.genreTermId ? null : inherited.genreName,
         });
       }
     }
@@ -401,7 +412,8 @@ export class ReviewService {
     let depth = 0;
     while (cursor) {
       const definition = defsByTermId.get(cursor.id);
-      if (definition && definition.inheritanceMode === "custom") return definition;
+      if (definition && definition.inheritanceMode === "custom")
+        return definition;
       if (depth >= 8 || !cursor.parentId) break;
       cursor = terms.get(cursor.parentId);
       depth += 1;

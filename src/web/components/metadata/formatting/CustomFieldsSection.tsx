@@ -5,9 +5,7 @@ import type {
   CustomFieldEntityType,
   CustomFieldMediaModule,
 } from "@shared/custom-metadata-fields";
-import {
-  getCustomFieldEntityTypes,
-} from "@shared/custom-metadata-fields";
+import { getCustomFieldEntityTypes } from "@shared/custom-metadata-fields";
 import { PERMISSIONS } from "@shared/permissions";
 import { api } from "../../../app/api";
 import { usePermission } from "../../../app/auth-context";
@@ -28,16 +26,15 @@ export function CustomFieldsSection({
   const { t } = useTranslation("admin");
   const canWrite = usePermission(PERMISSIONS.METADATA_FORMATTING_WRITE);
   const [modules, setModules] = useState<CustomFieldMediaModule[]>([]);
-  const [mediaModule, setMediaModule] = useState<CustomFieldMediaModule>("global");
+  const [mediaModule, setMediaModule] =
+    useState<CustomFieldMediaModule>("global");
   const [entityType, setEntityType] = useState<CustomFieldEntityType>("item");
   const [fields, setFields] = useState<CustomFieldDefinitionDto[] | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [editingField, setEditingField] = useState<CustomFieldDefinitionDto | null>(
-    null,
-  );
-  const [deleteField, setDeleteField] = useState<CustomFieldDefinitionDto | null>(
-    null,
-  );
+  const [editingField, setEditingField] =
+    useState<CustomFieldDefinitionDto | null>(null);
+  const [deleteField, setDeleteField] =
+    useState<CustomFieldDefinitionDto | null>(null);
 
   const entityTypes = getCustomFieldEntityTypes(mediaModule);
 
@@ -52,7 +49,10 @@ export function CustomFieldsSection({
       "/metadata/formatting/custom-fields/modules",
     );
     setModules(res.data.modules);
-    if (res.data.modules.length > 0 && !res.data.modules.includes(mediaModule)) {
+    if (
+      res.data.modules.length > 0 &&
+      !res.data.modules.includes(mediaModule)
+    ) {
       setMediaModule(res.data.modules[0]!);
     }
   }, [mediaModule]);
@@ -106,13 +106,19 @@ export function CustomFieldsSection({
 
   return (
     <section className={fmtStyles.vocabularySection}>
-      <h3 className={styles.sectionTitle}>{t("formattingCustomFieldsTitle")}</h3>
-      <p className={styles.sectionLead}>{t("formattingCustomFieldsDescription")}</p>
+      <h3 className={styles.sectionTitle}>
+        {t("formattingCustomFieldsTitle")}
+      </h3>
+      <p className={styles.sectionLead}>
+        {t("formattingCustomFieldsDescription")}
+      </p>
 
       {message && (
         <p
           className={
-            message.type === "ok" ? fmtStyles.messageSuccess : fmtStyles.messageError
+            message.type === "ok"
+              ? fmtStyles.messageSuccess
+              : fmtStyles.messageError
           }
           role="status"
         >
@@ -120,7 +126,10 @@ export function CustomFieldsSection({
         </p>
       )}
 
-      <nav className={styles.moduleTabs} aria-label={t("customFieldsMediaModule")}>
+      <nav
+        className={styles.moduleTabs}
+        aria-label={t("customFieldsMediaModule")}
+      >
         {modules.map((mod) => (
           <button
             key={mod}
@@ -139,7 +148,10 @@ export function CustomFieldsSection({
       </nav>
 
       {entityTypes.length > 1 && (
-        <nav className={styles.moduleTabs} aria-label={t("customFieldsEntityType")}>
+        <nav
+          className={styles.moduleTabs}
+          aria-label={t("customFieldsEntityType")}
+        >
           {entityTypes.map((type) => (
             <button
               key={type}

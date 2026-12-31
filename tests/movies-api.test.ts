@@ -46,7 +46,9 @@ describe("Movies API", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "movies-api@test.local",
-      username: "moviesapi",
+      displayNameNormalized: "test user",
+      discriminator: "2052",
+      profileHandle: "moviesapi",
       displayName: "Movies API",
       passwordHash: await hash("password123"),
     });

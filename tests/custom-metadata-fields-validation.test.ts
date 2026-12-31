@@ -29,7 +29,9 @@ describe("custom metadata field validation", () => {
   });
 
   it("rejects invalid keys", () => {
-    expect(customFieldKeySchema.safeParse("Reading_Status").success).toBe(false);
+    expect(customFieldKeySchema.safeParse("Reading_Status").success).toBe(
+      false,
+    );
     expect(customFieldKeySchema.safeParse("custom.foo").success).toBe(false);
     expect(customFieldKeySchema.safeParse("title").success).toBe(false);
   });
@@ -65,9 +67,9 @@ describe("custom metadata field validation", () => {
     expect(
       validateCustomFieldValue("multi_select", ["unread", "finished"], opts).ok,
     ).toBe(true);
-    expect(
-      validateCustomFieldValue("multi_select", ["Unread"], opts).ok,
-    ).toBe(false);
+    expect(validateCustomFieldValue("multi_select", ["Unread"], opts).ok).toBe(
+      false,
+    );
   });
 
   it("validateEntityValues supports partial sets", () => {

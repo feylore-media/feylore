@@ -57,7 +57,9 @@ describe("download audio auth", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: userEmail,
-      username: userName,
+      displayNameNormalized: "test user",
+      discriminator: "2030",
+      profileHandle: userName,
       displayName: "DL Audio",
       passwordHash: await hash("password123"),
     });
@@ -87,7 +89,9 @@ describe("download audio auth", () => {
     await db.insert(schema.users).values({
       id: strangerId,
       email: strangerEmail,
-      username: `dlaudiostranger-${generateId()}`,
+      displayNameNormalized: "test user",
+      discriminator: "2031",
+      profileHandle: `dlaudiostranger-${generateId()}`,
       displayName: "DL Audio Stranger",
       passwordHash: await hash("password123"),
     });

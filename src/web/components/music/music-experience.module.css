@@ -357,7 +357,11 @@
     color-mix(in srgb, var(--color-accent) 16%, var(--color-surface)) 0%,
     var(--color-surface) 78%
   );
-  border-color: color-mix(in srgb, var(--color-accent) 32%, var(--color-border));
+  border-color: color-mix(
+    in srgb,
+    var(--color-accent) 32%,
+    var(--color-border)
+  );
 }
 
 .mixCardFavorites {

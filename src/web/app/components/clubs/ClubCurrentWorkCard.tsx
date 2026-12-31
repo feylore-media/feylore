@@ -19,18 +19,22 @@ export function ClubCurrentWorkCard({
 }: ClubCurrentWorkCardProps) {
   const { t } = useTranslation("clubs");
 
-  if (context !== "book" && context !== "video" && context !== "ttrpg" && !work) {
+  if (
+    context !== "book" &&
+    context !== "video" &&
+    context !== "ttrpg" &&
+    !work
+  ) {
     return null;
   }
 
-  const sectionLabel = clubWorkSectionLabel(
-    context,
-    work?.workSubjectType,
-    t,
-  );
+  const sectionLabel = clubWorkSectionLabel(context, work?.workSubjectType, t);
 
   return (
-    <section className={styles.clubSection} aria-labelledby="club-current-work-heading">
+    <section
+      className={styles.clubSection}
+      aria-labelledby="club-current-work-heading"
+    >
       <h2 id="club-current-work-heading" className={styles.clubSectionLabel}>
         {sectionLabel}
       </h2>

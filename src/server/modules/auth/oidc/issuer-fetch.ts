@@ -65,7 +65,9 @@ export async function issuerBoundFetch(
 
     assertSameOrigin(initialUrl, options.issuerOrigin);
 
-    let resolvedAddresses: Awaited<ReturnType<typeof resolveSafeUrl>>["resolvedAddresses"] = [];
+    let resolvedAddresses: Awaited<
+      ReturnType<typeof resolveSafeUrl>
+    >["resolvedAddresses"] = [];
     try {
       const resolved = await resolveSafeUrl(initialUrl.toString(), {
         allowPrivate: options.allowPrivateIssuer,

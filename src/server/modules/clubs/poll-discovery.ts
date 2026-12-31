@@ -42,7 +42,10 @@ export class ClubPollDiscoveryService {
         memberCount: sql<number>`count(distinct ${schema.shelves.ownerUserId})::int`,
       })
       .from(schema.shelfItems)
-      .innerJoin(schema.shelves, eq(schema.shelfItems.shelfId, schema.shelves.id))
+      .innerJoin(
+        schema.shelves,
+        eq(schema.shelfItems.shelfId, schema.shelves.id),
+      )
       .where(
         and(
           inArray(schema.shelves.ownerUserId, memberIds),
@@ -139,9 +142,7 @@ export class ClubPollDiscoveryService {
       );
 
     return new Set(
-      rows.map((row) =>
-        workSubjectKey(row.workSubjectType, row.workSubjectId),
-      ),
+      rows.map((row) => workSubjectKey(row.workSubjectType, row.workSubjectId)),
     );
   }
 }

@@ -45,7 +45,9 @@ describe("RBAC bootstrap repair", () => {
     await db.insert(schema.users).values({
       id: userId,
       email,
-      username: `boot${generateId().slice(0, 8)}`,
+      displayNameNormalized: "test user",
+      discriminator: "2081",
+      profileHandle: `boot${generateId().slice(0, 8)}`,
       displayName: "Bootstrap User",
       passwordHash: await hash("password123"),
     });
@@ -78,7 +80,9 @@ describe("RBAC bootstrap repair", () => {
     await db.insert(schema.users).values({
       id: userId,
       email,
-      username: `badmin${generateId().slice(0, 8)}`,
+      displayNameNormalized: "test user",
+      discriminator: "2082",
+      profileHandle: `badmin${generateId().slice(0, 8)}`,
       displayName: "Bootstrap Admin",
       passwordHash: await hash("password123"),
       createdAt: new Date("2020-01-01"),

@@ -28,7 +28,8 @@ function ProviderFieldRow({
       </div>
       {providerSources.map((column) => {
         const cell = cellByKey.get(column.key);
-        const hasValue = cell?.value !== null && cell?.value !== undefined && !cell.gap;
+        const hasValue =
+          cell?.value !== null && cell?.value !== undefined && !cell.gap;
         return (
           <div key={column.key} className={styles.providerCell}>
             <span
@@ -61,7 +62,9 @@ export function MetadataProviderFieldsSection({
     <div className={styles.matrix}>
       <div className={styles.matrixInner} style={gridStyle}>
         <div className={styles.providerMatrixHeader} style={gridStyle}>
-          <div className={styles.matrixHeaderCell}>{t("metadataColumnField")}</div>
+          <div className={styles.matrixHeaderCell}>
+            {t("metadataColumnField")}
+          </div>
           {providerSources.map((source) => (
             <div key={source.key} className={styles.matrixHeaderCell}>
               {source.label}

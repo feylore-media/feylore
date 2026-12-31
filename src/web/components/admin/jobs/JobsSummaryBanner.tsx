@@ -23,9 +23,7 @@ export function JobsSummaryBanner({
 
   const parts: string[] = [];
   if (summary.failedCount > 0) {
-    parts.push(
-      t("jobsSummaryFailed", { count: summary.failedCount }),
-    );
+    parts.push(t("jobsSummaryFailed", { count: summary.failedCount }));
   }
   if (summary.keepsFailingCount > 0) {
     parts.push(

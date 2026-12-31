@@ -1,15 +1,5 @@
 import { createHash } from "node:crypto";
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  gt,
-  inArray,
-  isNull,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   ForbiddenError,
   NotFoundError,
@@ -242,7 +232,9 @@ export class FeyloreChannelsService {
       if (!(await this.canUserViewChannel(channel, user))) {
         throw new NotFoundError("Channel not found");
       }
-      throw new ForbiddenError("You do not have permission to edit this channel");
+      throw new ForbiddenError(
+        "You do not have permission to edit this channel",
+      );
     }
     return channel;
   }
@@ -267,7 +259,10 @@ export class FeyloreChannelsService {
     }
 
     const movieIds = Array.from(byType.get("movie") ?? []);
-    if (movieIds.length > 0 && viewer.permissions.has(PERMISSIONS.MOVIES_READ)) {
+    if (
+      movieIds.length > 0 &&
+      viewer.permissions.has(PERMISSIONS.MOVIES_READ)
+    ) {
       const ok = await this.libraryMembership.accessibleIdsForUser(
         viewer.id,
         "movie",
@@ -466,7 +461,10 @@ export class FeyloreChannelsService {
   private async findPrimaryRepresentationForWork(
     workType: "movie" | "tv_episode" | "audiobook" | "podcast_episode",
     workId: string,
-  ): Promise<{ representationId: string | null; durationSeconds: number | null }> {
+  ): Promise<{
+    representationId: string | null;
+    durationSeconds: number | null;
+  }> {
     const rows = await this.db
       .select({
         repId: schema.representations.id,
@@ -552,7 +550,10 @@ export class FeyloreChannelsService {
         where: eq(schema.movies.id, ref.workId),
       });
       if (!movie) return { item: null, isPrivateOrPersonalSource: false };
-      const rep = await this.findPrimaryRepresentationForWork("movie", movie.id);
+      const rep = await this.findPrimaryRepresentationForWork(
+        "movie",
+        movie.id,
+      );
       const dur =
         movie.runtimeSeconds ??
         rep.durationSeconds ??
@@ -628,8 +629,9 @@ export class FeyloreChannelsService {
           workId: track.id,
           title: track.title,
           subtitle:
-            [track.artistCreditText, album?.title].filter(Boolean).join(" · ") ||
-            null,
+            [track.artistCreditText, album?.title]
+              .filter(Boolean)
+              .join(" · ") || null,
           mediaKind: "audio",
           durationSeconds:
             track.durationSeconds ?? ref.maxDurationSeconds ?? 210,
@@ -842,7 +844,10 @@ export class FeyloreChannelsService {
         .select()
         .from(schema.shelfItems)
         .where(eq(schema.shelfItems.shelfId, shelf.id))
-        .orderBy(asc(schema.shelfItems.sortOrder), asc(schema.shelfItems.addedAt))
+        .orderBy(
+          asc(schema.shelfItems.sortOrder),
+          asc(schema.shelfItems.addedAt),
+        )
         .limit(500);
       const out: FeyloreChannelManualItemInput[] = [];
       for (const item of items) {
@@ -957,7 +962,9 @@ export class FeyloreChannelsService {
       )
       .where(eq(schema.userRoles.userId, ownerUserId));
 
-    const perms = new Set<import("../../../shared/permissions.js").Permission>();
+    const perms = new Set<
+      import("../../../shared/permissions.js").Permission
+    >();
     const roles = new Set<string>();
     for (const r of permRows) {
       if (r.key) {
@@ -969,8 +976,9 @@ export class FeyloreChannelsService {
     return {
       id: user.id,
       email: user.email,
-      username: user.username,
       displayName: user.displayName,
+      discriminator: user.discriminator,
+      profileHandle: user.profileHandle,
       locale: user.locale,
       permissions: perms,
       roleNames: Array.from(roles),
@@ -1074,7 +1082,9 @@ export class FeyloreChannelsService {
         JSON.stringify(
           snapshotBlocks.map((b) => [
             b.id,
-            b.items.map((i) => `${i.workType}:${i.workId}:${i.durationSeconds}`),
+            b.items.map(
+              (i) => `${i.workType}:${i.workId}:${i.durationSeconds}`,
+            ),
           ]),
         ),
       )
@@ -1190,9 +1200,7 @@ export class FeyloreChannelsService {
             .where(
               eq(schema.feyloreChannelScheduleRevisions.channelId, channel.id),
             )
-            .orderBy(
-              asc(schema.feyloreChannelScheduleRevisions.revisionNumber),
-            )
+            .orderBy(asc(schema.feyloreChannelScheduleRevisions.revisionNumber))
             .then((updated) =>
               updated.map((r) => ({
                 revisionNumber: r.revisionNumber,
@@ -1994,12 +2002,9 @@ export class FeyloreChannelsService {
     }>;
   }> {
     const nowMs = Date.now();
-    const defaultStartMs =
-      Math.floor(nowMs / (30 * 60_000)) * (30 * 60_000);
+    const defaultStartMs = Math.floor(nowMs / (30 * 60_000)) * (30 * 60_000);
     const startMs = query.start ? Date.parse(query.start) : defaultStartMs;
-    const endMs = query.end
-      ? Date.parse(query.end)
-      : startMs + 4 * 3600_000;
+    const endMs = query.end ? Date.parse(query.end) : startMs + 4 * 3600_000;
     const clampedEndMs = Math.min(endMs, startMs + 24 * 3600_000);
 
     let rows = await this.listVisibleChannelRows(
@@ -2162,8 +2167,13 @@ export class FeyloreChannelsService {
     }).slice(0, 12);
 
     const refs = rawSlots
-      .filter((s): s is AuthoritativeResolvedSlot & { workType: FeyloreChannelWorkType; workId: string } =>
-        Boolean(s.workType && s.workId),
+      .filter(
+        (
+          s,
+        ): s is AuthoritativeResolvedSlot & {
+          workType: FeyloreChannelWorkType;
+          workId: string;
+        } => Boolean(s.workType && s.workId),
       )
       .map((s) => ({ workType: s.workType, workId: s.workId }));
     const authorizedKeys = await this.batchAuthorizedWorkKeysForViewer(
@@ -2237,8 +2247,9 @@ export class FeyloreChannelsService {
       this.db
         .select({
           member: schema.feyloreChannelMembers,
-          username: schema.users.username,
           displayName: schema.users.displayName,
+          discriminator: schema.users.discriminator,
+          profileHandle: schema.users.profileHandle,
         })
         .from(schema.feyloreChannelMembers)
         .innerJoin(
@@ -2264,8 +2275,7 @@ export class FeyloreChannelsService {
       repeatAvoidanceWindow: b.repeatAvoidanceWindow,
       sourceKind: b.sourceKind as FeyloreBlockSourceKind,
       sourceId: b.sourceId ?? null,
-      manualItems: (b.manualItemsJson ??
-        []) as FeyloreChannelManualItemInput[],
+      manualItems: (b.manualItemsJson ?? []) as FeyloreChannelManualItemInput[],
       scheduleRule: (b.scheduleRuleJson ?? {}) as FeyloreBlockScheduleRule,
       weight: b.weight,
       isIntermission: b.isIntermission,
@@ -2296,8 +2306,9 @@ export class FeyloreChannelsService {
       scheduleConflicts,
       members: memberRows.map((r) => ({
         userId: r.member.userId,
-        username: r.username,
         displayName: r.displayName,
+        discriminator: r.discriminator,
+        profileHandle: r.profileHandle,
         role:
           r.member.role === "moderator"
             ? ("moderator" as const)
@@ -2515,8 +2526,9 @@ export class FeyloreChannelsService {
     const rows = await this.db
       .select({
         msg: schema.feyloreChannelMessages,
-        username: schema.users.username,
         displayName: schema.users.displayName,
+        discriminator: schema.users.discriminator,
+        profileHandle: schema.users.profileHandle,
       })
       .from(schema.feyloreChannelMessages)
       .innerJoin(
@@ -2532,17 +2544,16 @@ export class FeyloreChannelsService {
       .orderBy(desc(schema.feyloreChannelMessages.createdAt))
       .limit(Math.min(200, chatSettings.historyRetentionCount));
 
-    return rows
-      .reverse()
-      .map((r) => ({
-        id: r.msg.id,
-        channelId: r.msg.channelId,
-        userId: r.msg.userId,
-        username: r.username,
-        displayName: r.displayName,
-        body: r.msg.body,
-        createdAt: r.msg.createdAt.toISOString(),
-      }));
+    return rows.reverse().map((r) => ({
+      id: r.msg.id,
+      channelId: r.msg.channelId,
+      userId: r.msg.userId,
+      displayName: r.displayName,
+      discriminator: r.discriminator,
+      profileHandle: r.profileHandle,
+      body: r.msg.body,
+      createdAt: r.msg.createdAt.toISOString(),
+    }));
   }
 
   async postChatMessage(
@@ -2627,8 +2638,9 @@ export class FeyloreChannelsService {
       id,
       channelId: channel.id,
       userId: sender.id,
-      username: sender.username,
       displayName: sender.displayName,
+      discriminator: sender.discriminator,
+      profileHandle: sender.profileHandle,
       body,
       createdAt: now.toISOString(),
     };
@@ -2744,7 +2756,9 @@ export class FeyloreChannelsService {
 
     for (const ch of feyloreChannels) {
       const tvgId = `feylore-ch-${ch.slug}`;
-      const chnoAttr = ch.channelNumber ? ` tvg-chno="${ch.channelNumber}"` : "";
+      const chnoAttr = ch.channelNumber
+        ? ` tvg-chno="${ch.channelNumber}"`
+        : "";
       const radioAttr = ch.channelKind === "audio" ? ' radio="true"' : "";
       const group =
         ch.channelKind === "audio" ? "Feylore Radio" : "Feylore Channels";

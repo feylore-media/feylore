@@ -55,7 +55,9 @@ describe("Music Module Maturity (Waves 1-4)", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "music-maturity@test.local",
-      username: "musicmature",
+      displayNameNormalized: "test user",
+      discriminator: "2053",
+      profileHandle: "musicmature",
       displayName: "Music Maturity",
       passwordHash: await hash("PrimaryPassword123!"),
     });
@@ -86,11 +88,7 @@ describe("Music Module Maturity (Waves 1-4)", () => {
 
   it("verifies ReplayGain math, qualifying play thresholds, LRC parsing, and MusicBrainz mapping", () => {
     expect(
-      computeReplayGainLinear(
-        { trackGainDb: -6, trackPeak: 0.9 },
-        "track",
-        0,
-      ),
+      computeReplayGainLinear({ trackGainDb: -6, trackPeak: 0.9 }, "track", 0),
     ).toBeCloseTo(0.501, 2);
     // Clipping prevention caps linear gain at 1 / peak
     expect(
@@ -473,14 +471,18 @@ describe("Music Module Maturity (Waves 1-4)", () => {
         (a: { providerKey: string }) => a.providerKey === "listenbrainz",
       );
     expect(lbEntry?.syncPreferences?.scrobble ?? "disabled").toBe("disabled");
-    expect(lbEntry?.syncPreferences?.now_playing ?? "disabled").toBe("disabled");
+    expect(lbEntry?.syncPreferences?.now_playing ?? "disabled").toBe(
+      "disabled",
+    );
 
     // Verify OpenSubsonic library isolation: another user without access to album1 cannot fetch it
     const otherUserId = generateId();
     await ctx.db.insert(schema.users).values({
       id: otherUserId,
       email: "music-other@test.local",
-      username: "musicother",
+      displayNameNormalized: "test user",
+      discriminator: "2054",
+      profileHandle: "musicother",
       displayName: "Other User",
       passwordHash: await hash("OtherPassword123!"),
     });
@@ -512,7 +514,9 @@ describe("Music Module Maturity (Waves 1-4)", () => {
         membershipExpression: {
           type: "group",
           operator: "and",
-          children: [{ type: "rule", field: "genre", operator: "eq", value: "Art Rock" }],
+          children: [
+            { type: "rule", field: "genre", operator: "eq", value: "Art Rock" },
+          ],
         },
       },
     });
@@ -529,7 +533,9 @@ describe("Music Module Maturity (Waves 1-4)", () => {
       method: "GET",
       url: `/rest/getOpenSubsonicExtensions.view?${authQs}`,
     });
-    expect(extRes.json()["subsonic-response"].openSubsonicExtensions.length).toBeGreaterThanOrEqual(2);
+    expect(
+      extRes.json()["subsonic-response"].openSubsonicExtensions.length,
+    ).toBeGreaterThanOrEqual(2);
 
     const albumSubRes = await app.inject({
       method: "GET",

@@ -404,29 +404,23 @@ async function publish(
         if (added) await tx.insert(s.files).values(added);
         if (action === "convert") {
           const child = next.converted!;
-          await tx
-            .insert(s.representations)
-            .values({
-              id: child,
-              manifestationId: src.rep.manifestationId,
-              domainModule: "comics",
-              format: "cbz",
-            });
-          await tx
-            .insert(s.representationFiles)
-            .values({
-              representationId: child,
-              fileId: targetId,
-              role: "primary",
-            });
-          await tx
-            .insert(details)
-            .values({
-              ...detail,
-              representationId: child,
-              archive: { source: rep, revision: contents.revision },
-              contentRevision: contents.revision,
-            });
+          await tx.insert(s.representations).values({
+            id: child,
+            manifestationId: src.rep.manifestationId,
+            domainModule: "comics",
+            format: "cbz",
+          });
+          await tx.insert(s.representationFiles).values({
+            representationId: child,
+            fileId: targetId,
+            role: "primary",
+          });
+          await tx.insert(details).values({
+            ...detail,
+            representationId: child,
+            archive: { source: rep, revision: contents.revision },
+            contentRevision: contents.revision,
+          });
         } else {
           const changed = await tx
             .update(s.representationFiles)

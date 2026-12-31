@@ -53,18 +53,22 @@ export function PodcastsHomePage() {
   const loadAll = useCallback(async () => {
     try {
       const [showsRes, contRes, inboxRes, queueRes] = await Promise.all([
-        api<{ data: PodcastShowListItem[] }>("/podcasts?limit=24").catch(() => ({
-          data: [],
-        })),
+        api<{ data: PodcastShowListItem[] }>("/podcasts?limit=24").catch(
+          () => ({
+            data: [],
+          }),
+        ),
         api<{ data: PodcastContinueListeningItem[] }>(
           "/podcasts/continue-listening",
         ).catch(() => ({ data: [] })),
         api<{ data: PodcastEpisodeListItem[] }>(
           "/podcasts/inbox?status=inbox&limit=16",
         ).catch(() => ({ data: [] })),
-        api<{ data: PodcastEpisodeListItem[] }>("/podcasts/queue").catch(() => ({
-          data: [],
-        })),
+        api<{ data: PodcastEpisodeListItem[] }>("/podcasts/queue").catch(
+          () => ({
+            data: [],
+          }),
+        ),
       ]);
       setShows(showsRes.data ?? []);
       setContinueItems(contRes.data ?? []);
@@ -246,7 +250,14 @@ export function PodcastsHomePage() {
           <div className={mx.cardList}>
             {liveEpisodes.map((ep) => (
               <div key={ep.id} className={mx.itemCard}>
-                <div style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: 0 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "12px",
+                    minWidth: 0,
+                  }}
+                >
                   <div className={px.epThumb}>
                     <AlbumCover
                       coverFileId={ep.coverFileId ?? null}
@@ -255,7 +266,9 @@ export function PodcastsHomePage() {
                   </div>
                   <div className={mx.itemCardMain}>
                     <div className={mx.badgeRow}>
-                      <span className={`${mx.pill} ${mx.pillAccent}`}>LIVE</span>
+                      <span className={`${mx.pill} ${mx.pillAccent}`}>
+                        LIVE
+                      </span>
                       <span className={mx.itemCardTitle}>{ep.title}</span>
                     </div>
                     <span className={mx.itemCardSub}>{ep.showTitle}</span>
@@ -289,7 +302,10 @@ export function PodcastsHomePage() {
                   "podcast_episode",
                   ep.id,
                 ) && playbackState.status === "playing";
-              const pct = progressPercent(ep.positionSeconds, ep.durationSeconds);
+              const pct = progressPercent(
+                ep.positionSeconds,
+                ep.durationSeconds,
+              );
               const remaining = formatPodcastRemaining(
                 ep.durationSeconds,
                 ep.positionSeconds,
@@ -454,7 +470,9 @@ export function PodcastsHomePage() {
                   </Link>
                   <span className={px.epSub}>
                     <span>{ep.showTitle}</span>
-                    {ep.publishedAt && <span>· {ep.publishedAt.slice(0, 10)}</span>}
+                    {ep.publishedAt && (
+                      <span>· {ep.publishedAt.slice(0, 10)}</span>
+                    )}
                     {ep.durationSeconds ? (
                       <span>· {formatPodcastDuration(ep.durationSeconds)}</span>
                     ) : null}
@@ -544,11 +562,25 @@ export function PodcastsHomePage() {
           <DialogHeader>
             <DialogTitle>Up Next Queue ({queueItems.length})</DialogTitle>
             <DialogDescription>
-              Reorder or remove episodes in your persistent podcast listening queue.
+              Reorder or remove episodes in your persistent podcast listening
+              queue.
             </DialogDescription>
           </DialogHeader>
-          <div style={{ padding: "var(--space-4)", display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", gap: "var(--space-2)" }}>
+          <div
+            style={{
+              padding: "var(--space-4)",
+              display: "flex",
+              flexDirection: "column",
+              gap: "var(--space-3)",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                gap: "var(--space-2)",
+              }}
+            >
               <Button
                 type="button"
                 variant="primary"
@@ -589,7 +621,9 @@ export function PodcastsHomePage() {
                       <span className={px.epSub}>
                         <span>{ep.showTitle}</span>
                         {ep.durationSeconds ? (
-                          <span>· {formatPodcastDuration(ep.durationSeconds)}</span>
+                          <span>
+                            · {formatPodcastDuration(ep.durationSeconds)}
+                          </span>
                         ) : null}
                       </span>
                     </div>

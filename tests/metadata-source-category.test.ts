@@ -5,7 +5,9 @@ import { hardcoverDescriptor } from "../src/providers/hardcover/descriptor.js";
 
 describe("metadata source category", () => {
   it("classifies embedded sources as imported", () => {
-    expect(getMetadataSourceCategory(embeddedEpubOpfDescriptor)).toBe("imported");
+    expect(getMetadataSourceCategory(embeddedEpubOpfDescriptor)).toBe(
+      "imported",
+    );
   });
 
   it("classifies API sources as provider", () => {

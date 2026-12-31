@@ -2,7 +2,11 @@ import { createHash } from "node:crypto";
 import { and, eq, or, sql } from "drizzle-orm";
 import type { AppContext } from "../../context.js";
 import * as schema from "../../db/schema.js";
-import { AppError, ForbiddenError, ValidationError } from "../../../shared/errors.js";
+import {
+  AppError,
+  ForbiddenError,
+  ValidationError,
+} from "../../../shared/errors.js";
 import {
   goodreadsImportOptionsSchema,
   goodreadsImportRecordSchema,
@@ -126,12 +130,13 @@ function localCandidate(
   const local = candidates.filter(
     (candidate) => candidate.source === "local" && candidate.workId,
   );
-  const uniqueByWork = new Map(local.map((candidate) => [candidate.workId!, candidate]));
+  const uniqueByWork = new Map(
+    local.map((candidate) => [candidate.workId!, candidate]),
+  );
   const exact = [...uniqueByWork.values()].filter((candidate) => {
     if (isbn) {
-      return candidate.manifestations.some(
-        (manifestation) =>
-          sameIsbn(manifestation.externalId, isbn),
+      return candidate.manifestations.some((manifestation) =>
+        sameIsbn(manifestation.externalId, isbn),
       );
     }
     return (
@@ -144,9 +149,8 @@ function localCandidate(
   if (exact.length === 0) return { match: null, ambiguous: false };
   const candidate = exact[0]!;
   const manifestationId = isbn
-    ? (candidate.manifestations.find(
-        (manifestation) =>
-          sameIsbn(manifestation.externalId, isbn),
+    ? (candidate.manifestations.find((manifestation) =>
+        sameIsbn(manifestation.externalId, isbn),
       )?.id ?? null)
     : null;
   return {
@@ -366,7 +370,10 @@ async function storeGoodreadsIdentity(
   });
 }
 
-async function importedUser(ctx: AppContext, userId: string): Promise<AuthUser> {
+async function importedUser(
+  ctx: AppContext,
+  userId: string,
+): Promise<AuthUser> {
   const user = await ctx.db.query.users.findFirst({
     where: eq(schema.users.id, userId),
   });
@@ -374,8 +381,9 @@ async function importedUser(ctx: AppContext, userId: string): Promise<AuthUser> 
   return {
     id: user.id,
     email: user.email,
-    username: user.username,
     displayName: user.displayName,
+    discriminator: user.discriminator,
+    profileHandle: user.profileHandle,
     locale: user.locale,
     permissions: await ctx.authz.loadUserPermissions(userId),
     roleNames: await ctx.authz.loadUserRoleNames(userId),
@@ -446,8 +454,7 @@ async function importWorkData(
   const token = sourceToken(record);
 
   if (!workId) {
-    if (options.unmatchedHandling === "skip")
-      return { outcome: "skipped" };
+    if (options.unmatchedHandling === "skip") return { outcome: "skipped" };
     if (!user.permissions.has(PERMISSIONS.MEDIA_REFERENCE_CREATE))
       return { outcome: "skipped" };
 
@@ -519,10 +526,7 @@ async function importWorkData(
         "book",
         workId,
       );
-      if (
-        existingRating === null ||
-        options.updateExistingPersonalData
-      )
+      if (existingRating === null || options.updateExistingPersonalData)
         await ctx.userState.setRating(user.id, "book", workId, record.rating);
     }
 
@@ -695,9 +699,7 @@ export async function runGoodreadsImport(
     signal: AbortSignal;
   },
 ): Promise<TaskImportResultSummary> {
-  const records = goodreadsImportRecordSchema
-    .array()
-    .parse(input.records);
+  const records = goodreadsImportRecordSchema.array().parse(input.records);
   const options = goodreadsImportOptionsSchema.parse(input.options);
   const user = await importedUser(ctx, input.userId);
   if (!user.permissions.has(PERMISSIONS.MEDIA_IMPORT_COLLECTION))

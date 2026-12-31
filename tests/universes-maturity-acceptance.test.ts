@@ -55,7 +55,9 @@ describePg("Universes maturity acceptance (Module 12)", () => {
     await ctx.db.insert(schema.users).values({
       id,
       email,
-      username,
+      displayNameNormalized: "test user",
+      discriminator: "7026",
+      profileHandle: username,
       displayName,
       passwordHash,
     });
@@ -1035,10 +1037,12 @@ describePg("Universes maturity acceptance (Module 12)", () => {
     });
     expect(completeSeg.statusCode).toBe(200);
     expect(completeSeg.json().data.completedRequiredEntries).toBe(2);
-    const segCanonicalRec = await ctx.db.query.workConsumptionRecords.findFirst({
-      where: (t, { and: a, eq: e }) =>
-        a(e(t.userId, ownerId), e(t.workId, segBook.id)),
-    });
+    const segCanonicalRec = await ctx.db.query.workConsumptionRecords.findFirst(
+      {
+        where: (t, { and: a, eq: e }) =>
+          a(e(t.userId, ownerId), e(t.workId, segBook.id)),
+      },
+    );
     expect(segCanonicalRec).toBeUndefined();
 
     // 3. Skip + Undo skip advances nextEntry without fabricating progress

@@ -26,7 +26,9 @@ function resolveHref(href: string | null, appUrl: string): string | null {
 }
 
 /** Build the subject/text/html message for an in-app notification email. */
-export function renderNotificationEmail(input: RenderingInput): NotificationEmailContent {
+export function renderNotificationEmail(
+  input: RenderingInput,
+): NotificationEmailContent {
   const href = resolveHref(input.href, input.appUrl);
   const subject = `Feylore: ${input.title}`;
 
@@ -47,7 +49,9 @@ export function renderNotificationEmail(input: RenderingInput): NotificationEmai
       `<p style="margin:0 0 12px;"><a href="${escapeHtml(href)}">${escapeHtml(href)}</a></p>`,
     );
   }
-  htmlParts.push(`<p style="margin:0;color:#6b7280;font-size:12px;">${FOOTER_TEXT}</p>`);
+  htmlParts.push(
+    `<p style="margin:0;color:#6b7280;font-size:12px;">${FOOTER_TEXT}</p>`,
+  );
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#111827;">${htmlParts.join("")}</div>`;
 
   return { subject, text, html };

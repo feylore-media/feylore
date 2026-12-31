@@ -214,8 +214,9 @@ export class UserReviewService {
         visibility: schema.journalEntries.visibility,
         spoilerProtected: schema.journalEntries.spoilerProtected,
         createdAt: schema.journalEntries.createdAt,
-        username: schema.users.username,
         displayName: schema.users.displayName,
+        discriminator: schema.users.discriminator,
+        profileHandle: schema.users.profileHandle,
       })
       .from(schema.journalEntries)
       .innerJoin(

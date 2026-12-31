@@ -2,7 +2,11 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import Fastify from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createDb, createPool, type Database } from "../src/server/db/client.js";
+import {
+  createDb,
+  createPool,
+  type Database,
+} from "../src/server/db/client.js";
 import * as schema from "../src/server/db/schema.js";
 import { ContentAudiencePolicyService } from "../src/server/modules/audience/policy.js";
 import { ConsumptionProgressService } from "../src/server/modules/consumption-progress/service.js";
@@ -41,28 +45,36 @@ describe("Module 14 Wave 5 — Canonical Progress, Sessions, Journal, Audience &
       {
         id: ownerId,
         email: `m14-owner-${ownerId.slice(0, 6)}@test.local`,
-        username: `m14_owner_${ownerId.slice(0, 6)}`,
+        displayNameNormalized: "test user",
+        discriminator: "2042",
+        profileHandle: `m14_owner_${ownerId.slice(0, 6)}`,
         displayName: "M14 Owner",
         passwordHash: "hash",
       },
       {
         id: followerId,
         email: `m14-follower-${followerId.slice(0, 6)}@test.local`,
-        username: `m14_follower_${followerId.slice(0, 6)}`,
+        displayNameNormalized: "test user",
+        discriminator: "2043",
+        profileHandle: `m14_follower_${followerId.slice(0, 6)}`,
         displayName: "M14 Follower",
         passwordHash: "hash",
       },
       {
         id: blockedId,
         email: `m14-blocked-${blockedId.slice(0, 6)}@test.local`,
-        username: `m14_blocked_${blockedId.slice(0, 6)}`,
+        displayNameNormalized: "test user",
+        discriminator: "2044",
+        profileHandle: `m14_blocked_${blockedId.slice(0, 6)}`,
         displayName: "M14 Blocked",
         passwordHash: "hash",
       },
       {
         id: outsiderId,
         email: `m14-outsider-${outsiderId.slice(0, 6)}@test.local`,
-        username: `m14_outsider_${outsiderId.slice(0, 6)}`,
+        displayNameNormalized: "test user",
+        discriminator: "2045",
+        profileHandle: `m14_outsider_${outsiderId.slice(0, 6)}`,
         displayName: "M14 Outsider",
         passwordHash: "hash",
       },
@@ -78,7 +90,12 @@ describe("Module 14 Wave 5 — Canonical Progress, Sessions, Journal, Audience &
     });
     await db.insert(schema.representations).values([
       { id: repEpub, format: "epub", domainModule: "books", status: "active" },
-      { id: repAudio, format: "m4b", domainModule: "audiobooks", status: "active" },
+      {
+        id: repAudio,
+        format: "m4b",
+        domainModule: "audiobooks",
+        status: "active",
+      },
     ]);
     await db.insert(schema.libraryMemberships).values([
       { userId: ownerId, targetType: "book", targetId: bookId },
@@ -112,8 +129,12 @@ describe("Module 14 Wave 5 — Canonical Progress, Sessions, Journal, Audience &
     await db.delete(schema.users).where(eq(schema.users.id, followerId));
     await db.delete(schema.users).where(eq(schema.users.id, blockedId));
     await db.delete(schema.users).where(eq(schema.users.id, outsiderId));
-    await db.delete(schema.representations).where(eq(schema.representations.id, repEpub));
-    await db.delete(schema.representations).where(eq(schema.representations.id, repAudio));
+    await db
+      .delete(schema.representations)
+      .where(eq(schema.representations.id, repEpub));
+    await db
+      .delete(schema.representations)
+      .where(eq(schema.representations.id, repAudio));
     await pool.end();
   });
 
@@ -303,7 +324,9 @@ describe("Module 14 Wave 5 — Canonical Progress, Sessions, Journal, Audience &
     });
     const proj = await journal.projectWorkJournal(ownerId, "book", bookId);
     expect(
-      proj.some((i) => i.isEquivalentWork && i.content === "Shared equivalent note"),
+      proj.some(
+        (i) => i.isEquivalentWork && i.content === "Shared equivalent note",
+      ),
     ).toBe(true);
 
     await reviews.upsertReview(ownerId, {
@@ -369,7 +392,8 @@ describe("Module 14 Wave 5 — Canonical Progress, Sessions, Journal, Audience &
         request.user = {
           id: uid,
           email: "t@test.local",
-          username: "t",
+          discriminator: "2046",
+          profileHandle: "t",
           displayName: "T",
           locale: "en",
           permissions: new Set(["books.read"]), // NO library-mutation write permission!
@@ -395,7 +419,12 @@ describe("Module 14 Wave 5 — Canonical Progress, Sessions, Journal, Audience &
       method: "POST",
       url: "/api/v1/journal/entries",
       headers: { "x-test-user-id": outsiderId },
-      payload: { workType: "book", workId: bookId, kind: "note", content: "Nope" },
+      payload: {
+        workType: "book",
+        workId: bookId,
+        kind: "note",
+        content: "Nope",
+      },
     });
     expect(denied.statusCode, denied.body).toBe(403);
 
@@ -404,7 +433,12 @@ describe("Module 14 Wave 5 — Canonical Progress, Sessions, Journal, Audience &
       method: "POST",
       url: "/api/v1/journal/entries",
       headers: { "x-test-user-id": followerId },
-      payload: { workType: "book", workId: bookId, kind: "note", content: "Read-only allowed" },
+      payload: {
+        workType: "book",
+        workId: bookId,
+        kind: "note",
+        content: "Read-only allowed",
+      },
     });
     expect(allowed.statusCode).toBe(201);
 
@@ -483,7 +517,7 @@ describe("Module 14 Wave 5 — Canonical Progress, Sessions, Journal, Audience &
       method: "GET",
       url: "/api/v1/sync/kosync/users/auth",
       headers: {
-        "x-auth-user": created.username,
+        "x-auth-user": created.clientLogin,
         "x-auth-key": created.appPassword,
       },
     });
@@ -495,7 +529,7 @@ describe("Module 14 Wave 5 — Canonical Progress, Sessions, Journal, Audience &
       method: "PUT",
       url: "/api/v1/sync/kosync/syncs/progress",
       headers: {
-        "x-auth-user": created.username,
+        "x-auth-user": created.clientLogin,
         "x-auth-key": created.appPassword,
       },
       payload: {
@@ -512,7 +546,7 @@ describe("Module 14 Wave 5 — Canonical Progress, Sessions, Journal, Audience &
       method: "GET",
       url: `/api/v1/sync/kosync/syncs/progress/${md5Doc}`,
       headers: {
-        "x-auth-user": created.username,
+        "x-auth-user": created.clientLogin,
         "x-auth-key": created.appPassword,
       },
     });
@@ -527,14 +561,18 @@ describe("Module 14 Wave 5 — Canonical Progress, Sessions, Journal, Audience &
       method: "GET",
       url: "/api/v1/sync/kosync/users/auth",
       headers: {
-        "x-auth-user": created.username,
+        "x-auth-user": created.clientLogin,
         "x-auth-key": created.appPassword,
       },
     });
     expect(afterRevoke.statusCode).toBe(401);
 
     await app.close();
-    await db.delete(schema.representations).where(eq(schema.representations.id, kosyncRep));
-    await db.delete(schema.creativeWorkExpressions).where(eq(schema.creativeWorkExpressions.id, exprId));
+    await db
+      .delete(schema.representations)
+      .where(eq(schema.representations.id, kosyncRep));
+    await db
+      .delete(schema.creativeWorkExpressions)
+      .where(eq(schema.creativeWorkExpressions.id, exprId));
   });
 });

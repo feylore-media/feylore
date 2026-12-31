@@ -632,13 +632,10 @@ export class ProfilePlatformService {
 
   bannerUrl(
     bannerFileId: string | null | undefined,
-    username?: string,
+    userId?: string,
   ): string | undefined {
-    if (!bannerFileId) return undefined;
-    if (username) {
-      return `/api/v1/profiles/${encodeURIComponent(username)}/banner?v=${encodeURIComponent(bannerFileId)}`;
-    }
-    return `/api/v1/files/${bannerFileId}/content`;
+    if (!bannerFileId || !userId) return undefined;
+    return `/api/v1/users/${encodeURIComponent(userId)}/banner?v=${encodeURIComponent(bannerFileId)}`;
   }
 
   selfBannerUrl(bannerFileId: string | null | undefined): string | undefined {

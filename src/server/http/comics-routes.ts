@@ -1046,18 +1046,11 @@ export function registerComicsRoutes(app: FastifyInstance, ctx: AppContext) {
       .parse(request.params);
     const comic = await ctx.comics.getForUser(user.id, ref);
     const body = editionPatchSchema.parse(request.body);
-    return reply
-      .code(201)
-      .send({
-        data: {
-          id: await ctx.editions.createEdition(
-            "comic",
-            comic.id,
-            user.id,
-            body,
-          ),
-        },
-      });
+    return reply.code(201).send({
+      data: {
+        id: await ctx.editions.createEdition("comic", comic.id, user.id, body),
+      },
+    });
   });
   app.patch("/api/v1/comics/:ref/editions/:editionId", async (request) => {
     const user = requireAuth(request);

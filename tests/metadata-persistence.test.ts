@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vitest";
+import { canonicalFieldsToBibliographic } from "../src/server/modules/metadata/epub-opf-write.js";
 import {
-  canonicalFieldsToBibliographic,
-} from "../src/server/modules/metadata/epub-opf-write.js";
-import { sidecarPathForFile, SIDECAR_SUFFIX } from "../src/server/modules/metadata/metadata-persistence-sync.js";
+  sidecarPathForFile,
+  SIDECAR_SUFFIX,
+} from "../src/server/modules/metadata/metadata-persistence-sync.js";
 
 describe("metadata persistence helpers", () => {
   it("maps canonical fields to bibliographic shape", () => {

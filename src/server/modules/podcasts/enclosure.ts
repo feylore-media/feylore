@@ -8,7 +8,10 @@ import { normalizeRelativePath } from "../../security/paths.js";
 import type { FileService } from "../files/service.js";
 import type { RepresentationService } from "../representations/service.js";
 import type { JobService } from "../jobs/service.js";
-import { outboundFetchBuffer, OutboundFetchError } from "../metadata/outbound-fetch.js";
+import {
+  outboundFetchBuffer,
+  OutboundFetchError,
+} from "../metadata/outbound-fetch.js";
 import { validateEnclosureAudio } from "./enclosure-validation.js";
 import { buildFeedAuthHeaders } from "./feed-sync.js";
 

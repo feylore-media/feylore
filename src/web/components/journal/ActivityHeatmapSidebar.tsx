@@ -64,9 +64,7 @@ export function ActivityHeatmapSidebar({
   onMonthSelect,
   onDateSelect,
 }: ActivityHeatmapSidebarProps) {
-  const byDate = new Map(
-    (summary?.dailyHeatmap ?? []).map((d) => [d.date, d]),
-  );
+  const byDate = new Map((summary?.dailyHeatmap ?? []).map((d) => [d.date, d]));
 
   const monthSummary = summary?.monthSummary;
   const mediaEntries = Object.entries(monthSummary?.byMediaType ?? {}).sort(
@@ -78,7 +76,10 @@ export function ActivityHeatmapSidebar({
   const totalMediaSeconds = mediaEntries.reduce((sum, [, v]) => sum + v, 0);
 
   return (
-    <aside className={styles.sidebarColumn} aria-label="Activity calendar and summary">
+    <aside
+      className={styles.sidebarColumn}
+      aria-label="Activity calendar and summary"
+    >
       <div className={styles.surfaceCard}>
         <div
           style={{
@@ -184,10 +185,22 @@ export function ActivityHeatmapSidebar({
         >
           <span>Less</span>
           <span className={styles.dayCell} style={{ width: 9, height: 9 }} />
-          <span className={`${styles.dayCell} ${styles.dayCellLvl1}`} style={{ width: 9, height: 9 }} />
-          <span className={`${styles.dayCell} ${styles.dayCellLvl2}`} style={{ width: 9, height: 9 }} />
-          <span className={`${styles.dayCell} ${styles.dayCellLvl3}`} style={{ width: 9, height: 9 }} />
-          <span className={`${styles.dayCell} ${styles.dayCellLvl4}`} style={{ width: 9, height: 9 }} />
+          <span
+            className={`${styles.dayCell} ${styles.dayCellLvl1}`}
+            style={{ width: 9, height: 9 }}
+          />
+          <span
+            className={`${styles.dayCell} ${styles.dayCellLvl2}`}
+            style={{ width: 9, height: 9 }}
+          />
+          <span
+            className={`${styles.dayCell} ${styles.dayCellLvl3}`}
+            style={{ width: 9, height: 9 }}
+          />
+          <span
+            className={`${styles.dayCell} ${styles.dayCellLvl4}`}
+            style={{ width: 9, height: 9 }}
+          />
           <span>More</span>
         </div>
       </div>
@@ -231,15 +244,21 @@ export function ActivityHeatmapSidebar({
             <div className={styles.kpiLabel}>Time</div>
           </div>
           <div>
-            <div className={styles.kpiValue}>{monthSummary?.activeDays ?? 0}</div>
+            <div className={styles.kpiValue}>
+              {monthSummary?.activeDays ?? 0}
+            </div>
             <div className={styles.kpiLabel}>Days active</div>
           </div>
           <div>
-            <div className={styles.kpiValue}>{monthSummary?.uniqueWorks ?? 0}</div>
+            <div className={styles.kpiValue}>
+              {monthSummary?.uniqueWorks ?? 0}
+            </div>
             <div className={styles.kpiLabel}>Works</div>
           </div>
           <div>
-            <div className={styles.kpiValue}>{monthSummary?.completedCount ?? 0}</div>
+            <div className={styles.kpiValue}>
+              {monthSummary?.completedCount ?? 0}
+            </div>
             <div className={styles.kpiLabel}>Finished</div>
           </div>
           <div>

@@ -47,7 +47,10 @@ export async function writeFontPolicy(
   if (existing) {
     await db
       .update(schema.systemSettings)
-      .set({ value: validated as unknown as Record<string, unknown>, updatedAt: new Date() })
+      .set({
+        value: validated as unknown as Record<string, unknown>,
+        updatedAt: new Date(),
+      })
       .where(eq(schema.systemSettings.key, FONT_POLICY_KEY));
   } else {
     await db.insert(schema.systemSettings).values({

@@ -121,9 +121,7 @@ export function ClubCreateModal({
                 <ClubContextSelect
                   id="clubCreateContext"
                   value={values.context}
-                  onChange={(context) =>
-                    setValues((v) => ({ ...v, context }))
-                  }
+                  onChange={(context) => setValues((v) => ({ ...v, context }))}
                 />
               </FormField>
             </div>
@@ -131,10 +129,7 @@ export function ClubCreateModal({
 
           {step === 2 && (
             <div className={styles.wizardField}>
-              <FormField
-                label={t("visibility")}
-                htmlFor="clubCreateVisibility"
-              >
+              <FormField label={t("visibility")} htmlFor="clubCreateVisibility">
                 <Select
                   id="clubCreateVisibility"
                   value={values.visibility}
@@ -160,7 +155,9 @@ export function ClubCreateModal({
               </li>
               {values.description && (
                 <li className={styles.summaryItem}>
-                  <span className={styles.summaryLabel}>{t("description")}</span>
+                  <span className={styles.summaryLabel}>
+                    {t("description")}
+                  </span>
                   {values.description}
                 </li>
               )}

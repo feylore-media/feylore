@@ -1,10 +1,7 @@
 import type { WorkSubjectType } from "./subject.js";
 
 export type ClubPollDiscoverySource =
-  | "tbr"
-  | "club_queued"
-  | "manual"
-  | "library";
+  "tbr" | "club_queued" | "manual" | "library";
 
 export interface ClubPollDiscoveryCandidate {
   workSubjectType: WorkSubjectType;
@@ -51,9 +48,9 @@ export function scoreLibraryCandidate(libraryMemberCount: number): number {
   return 10 + libraryMemberCount;
 }
 
-export function pickPollWinner<T extends { id: string; voteCount: number; sortOrder: number }>(
-  options: T[],
-): T | null {
+export function pickPollWinner<
+  T extends { id: string; voteCount: number; sortOrder: number },
+>(options: T[]): T | null {
   const active = options.filter((option) => option.voteCount >= 0);
   if (active.length === 0) return null;
 

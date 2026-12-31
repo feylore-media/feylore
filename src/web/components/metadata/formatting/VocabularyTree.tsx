@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { VocabularyKind, VocabularyTermDto } from "@shared/metadata-formatting";
+import type {
+  VocabularyKind,
+  VocabularyTermDto,
+} from "@shared/metadata-formatting";
 import fmtStyles from "./formatting.module.css";
 
 function collectIds(terms: VocabularyTermDto[]): string[] {
@@ -12,7 +15,10 @@ function collectIds(terms: VocabularyTermDto[]): string[] {
   return ids;
 }
 
-function defaultCollapsedIds(terms: VocabularyTermDto[], depth = 0): Set<string> {
+function defaultCollapsedIds(
+  terms: VocabularyTermDto[],
+  depth = 0,
+): Set<string> {
   const collapsed = new Set<string>();
   for (const term of terms) {
     if (term.children.length > 0) {
@@ -82,17 +88,27 @@ export function VocabularyTree({
                     type="button"
                     className={fmtStyles.treeToggle}
                     aria-expanded={!isCollapsed}
-                    aria-label={isCollapsed ? t("formattingExpand") : t("formattingCollapse")}
+                    aria-label={
+                      isCollapsed
+                        ? t("formattingExpand")
+                        : t("formattingCollapse")
+                    }
                     onClick={() => toggle(term.id)}
                   >
                     {isCollapsed ? "▸" : "▾"}
                   </button>
                 ) : (
-                  <span className={fmtStyles.treeTogglePlaceholder} aria-hidden />
+                  <span
+                    className={fmtStyles.treeTogglePlaceholder}
+                    aria-hidden
+                  />
                 )}
                 <span className={fmtStyles.treeLabel}>
                   {term.name}
-                  <span className={fmtStyles.treeCount}> ({term.usageCount})</span>
+                  <span className={fmtStyles.treeCount}>
+                    {" "}
+                    ({term.usageCount})
+                  </span>
                 </span>
                 {canWrite && (
                   <span className={fmtStyles.treeActions}>
@@ -127,7 +143,9 @@ export function VocabularyTree({
                   </span>
                 )}
               </div>
-              {hasChildren && !isCollapsed && renderTerms(term.children, depth + 1)}
+              {hasChildren &&
+                !isCollapsed &&
+                renderTerms(term.children, depth + 1)}
             </li>
           );
         })}
@@ -136,7 +154,9 @@ export function VocabularyTree({
   }
 
   if (terms.length === 0) {
-    return <p className={fmtStyles.emptyState}>{t("formattingVocabularyEmpty")}</p>;
+    return (
+      <p className={fmtStyles.emptyState}>{t("formattingVocabularyEmpty")}</p>
+    );
   }
 
   return (

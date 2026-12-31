@@ -45,7 +45,10 @@ export async function discoverLocalAlbumCover(
   audioFilePath: string,
 ): Promise<{ buffer: Buffer; mediaType: string } | null> {
   const dir = path.dirname(audioFilePath);
-  if (!isContainedInside(storageRoot, dir) && path.resolve(dir) !== path.resolve(storageRoot)) {
+  if (
+    !isContainedInside(storageRoot, dir) &&
+    path.resolve(dir) !== path.resolve(storageRoot)
+  ) {
     return null;
   }
   let entries: string[];
@@ -63,7 +66,11 @@ export async function discoverLocalAlbumCover(
       const realRoot = await fs.realpath(storageRoot);
       if (!isContainedInside(realRoot, real)) continue;
       const stat = await fs.stat(real);
-      if (!stat.isFile() || stat.size <= 0 || stat.size > MAX_EMBEDDED_ARTWORK_BYTES) {
+      if (
+        !stat.isFile() ||
+        stat.size <= 0 ||
+        stat.size > MAX_EMBEDDED_ARTWORK_BYTES
+      ) {
         continue;
       }
       const ext = path.extname(name).toLowerCase();
@@ -104,7 +111,11 @@ export async function discoverLocalTrackLyrics(
       const real = await fs.realpath(cand.filePath);
       if (!isContainedInside(realRoot, real)) continue;
       const stat = await fs.stat(real);
-      if (!stat.isFile() || stat.size <= 0 || stat.size > MAX_EMBEDDED_LYRICS_CHARS) {
+      if (
+        !stat.isFile() ||
+        stat.size <= 0 ||
+        stat.size > MAX_EMBEDDED_LYRICS_CHARS
+      ) {
         continue;
       }
       const text = (await fs.readFile(real, "utf8")).trim();

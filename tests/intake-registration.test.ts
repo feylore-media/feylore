@@ -30,11 +30,14 @@ describe("lightweight intake and domain-owned registration", () => {
     const memberRole = await ctx.ctx.db.query.roles.findFirst({
       where: eq(schema.roles.name, ROLE_NAMES.MEMBER),
     });
-    memberUserId = await ensureTestUser(ctx.ctx.db, "ordinary-member@test.local", {
-      username: "ordinary-member",
-      displayName: "Ordinary Member",
-      roleId: memberRole?.id,
-    });
+    memberUserId = await ensureTestUser(
+      ctx.ctx.db,
+      "ordinary-member@test.local",
+      {
+        displayName: "Ordinary Member",
+        roleId: memberRole?.id,
+      },
+    );
     const login = await ctx.app.inject({
       method: "POST",
       url: "/api/v1/auth/login",
@@ -45,7 +48,9 @@ describe("lightweight intake and domain-owned registration", () => {
       payload: { email: "ordinary-member@test.local", password: "password123" },
     });
     const sc = login.headers["set-cookie"];
-    memberCookie = Array.isArray(sc) ? (sc[0]?.split(";")[0] ?? "") : (sc?.split(";")[0] ?? "");
+    memberCookie = Array.isArray(sc)
+      ? (sc[0]?.split(";")[0] ?? "")
+      : (sc?.split(";")[0] ?? "");
   });
 
   afterAll(async () => {
@@ -151,11 +156,19 @@ describe("lightweight intake and domain-owned registration", () => {
     await fs.mkdir(albumDir, { recursive: true });
     await fs.writeFile(
       path.join(albumDir, "01-so-what.mp3"),
-      buildTaggedMp3("So What", { album: "Kind of Blue", artist: "Miles Davis", track: 1 }),
+      buildTaggedMp3("So What", {
+        album: "Kind of Blue",
+        artist: "Miles Davis",
+        track: 1,
+      }),
     );
     await fs.writeFile(
       path.join(albumDir, "02-freddie.mp3"),
-      buildTaggedMp3("Freddie Freeloader", { album: "Kind of Blue", artist: "Miles Davis", track: 2 }),
+      buildTaggedMp3("Freddie Freeloader", {
+        album: "Kind of Blue",
+        artist: "Miles Davis",
+        track: 2,
+      }),
     );
 
     const scan = await ctx.ctx.intake.scanDirectory({

@@ -14,21 +14,42 @@ export function ComicWishlistButton({ comicId }: { comicId: string }) {
   const queryKey = ["account", "planned", "comic"];
   const query = useQuery({
     queryKey,
-    queryFn: ({ signal }) => api<{ data: PlannedItemPublic[] }>("/planned?subjectType=comic", { signal }),
+    queryFn: ({ signal }) =>
+      api<{ data: PlannedItemPublic[] }>("/planned?subjectType=comic", {
+        signal,
+      }),
     enabled: canRead,
   });
-  const active = query.data?.data.some((item) => item.subjectId === comicId && item.intent === "acquisition_wishlist") ?? false;
+  const active =
+    query.data?.data.some(
+      (item) =>
+        item.subjectId === comicId && item.intent === "acquisition_wishlist",
+    ) ?? false;
   const mutation = useMutation({
-    mutationFn: () => active
-      ? api(`/planned/comic/${comicId}?intent=acquisition_wishlist`, { method: "DELETE" })
-      : api(`/planned/comic/${comicId}`, { method: "PUT", body: JSON.stringify({ intent: "acquisition_wishlist" }) }),
+    mutationFn: () =>
+      active
+        ? api(`/planned/comic/${comicId}?intent=acquisition_wishlist`, {
+            method: "DELETE",
+          })
+        : api(`/planned/comic/${comicId}`, {
+            method: "PUT",
+            body: JSON.stringify({ intent: "acquisition_wishlist" }),
+          }),
     onSuccess: () => void client.invalidateQueries({ queryKey }),
   });
   if (!canRead) return null;
-  return <>
-    {query.isError || mutation.isError ? <ErrorState message={t("wishlistError")} /> : null}
-    <Button variant={active ? "subtle" : "default"} isDisabled={mutation.isPending} onPress={() => mutation.mutate()}>
-      {t(active ? "removeFromWishlist" : "addToWishlist")}
-    </Button>
-  </>;
+  return (
+    <>
+      {query.isError || mutation.isError ? (
+        <ErrorState message={t("wishlistError")} />
+      ) : null}
+      <Button
+        variant={active ? "subtle" : "default"}
+        isDisabled={mutation.isPending}
+        onPress={() => mutation.mutate()}
+      >
+        {t(active ? "removeFromWishlist" : "addToWishlist")}
+      </Button>
+    </>
+  );
 }

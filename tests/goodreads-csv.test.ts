@@ -51,8 +51,6 @@ describe("Goodreads CSV parser", () => {
     expect(() => parseGoodreadsCsv('Title\n"unfinished')).toThrow(
       "unclosed quote",
     );
-    expect(() => parseGoodreadsCsv("Name\nA Book")).toThrow(
-      "Title column",
-    );
+    expect(() => parseGoodreadsCsv("Name\nA Book")).toThrow("Title column");
   });
 });

@@ -34,9 +34,7 @@ async function request(
     url: "/api/v1" + url,
     headers: {
       cookie: test.cookie,
-      ...(payload === undefined
-        ? {}
-        : { "content-type": "application/json" }),
+      ...(payload === undefined ? {} : { "content-type": "application/json" }),
     },
     ...(payload === undefined ? {} : { payload: JSON.stringify(payload) }),
   });

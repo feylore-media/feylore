@@ -52,9 +52,7 @@ export function PlaybackLabPage() {
       const historyRes = await api<{ data: HistoryRow[] }>("/playback/history");
       setHistory(historyRes.data);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : t("errorLoadingManifest"),
-      );
+      setError(err instanceof Error ? err.message : t("errorLoadingManifest"));
     }
   }
 

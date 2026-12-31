@@ -14,7 +14,11 @@ function clubInitial(name: string): string {
   return trimmed.charAt(0).toUpperCase();
 }
 
-export function ClubAvatar({ name, coverFileId, showUnread = false }: ClubAvatarProps) {
+export function ClubAvatar({
+  name,
+  coverFileId,
+  showUnread = false,
+}: ClubAvatarProps) {
   const { t } = useTranslation("clubs");
   const [imgError, setImgError] = useState(false);
   const showImage = coverFileId && !imgError;
@@ -35,10 +39,7 @@ export function ClubAvatar({ name, coverFileId, showUnread = false }: ClubAvatar
         </span>
       )}
       {showUnread && (
-        <span
-          className={styles.unreadDot}
-          aria-label={t("newActivity")}
-        />
+        <span className={styles.unreadDot} aria-label={t("newActivity")} />
       )}
     </span>
   );

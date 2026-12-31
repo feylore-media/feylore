@@ -6,7 +6,10 @@ import type { MetadataPolicyService } from "../metadata/policy.js";
 import type { MetadataProvenanceService } from "../metadata/provenance.js";
 import type { MetadataProviderRegistry } from "../metadata/registry.js";
 import type { PeopleService } from "./service.js";
-import type { PersonEvidenceLink, PersonEvidenceIdentifier } from "../../../shared/person-metadata-editor.js";
+import type {
+  PersonEvidenceLink,
+  PersonEvidenceIdentifier,
+} from "../../../shared/person-metadata-editor.js";
 import type {
   PersonMetadataEditorData,
   PersonProviderStatus,
@@ -27,10 +30,7 @@ import {
 } from "../../../shared/person-metadata-field-kinds.js";
 import { getCanonicalFieldsForModule } from "../../../shared/metadata-fields.js";
 
-export type {
-  PersonMetadataEditorData,
-  PersonProviderStatus,
-};
+export type { PersonMetadataEditorData, PersonProviderStatus };
 
 function extractPersonPayloadValue(
   payload: Record<string, unknown>,
@@ -49,7 +49,10 @@ function extractPersonPayloadValue(
 
 function formatPhotoSourceCell(
   payload: Record<string, unknown> | undefined,
-): Pick<MetadataEditorSourceCell, "value" | "gap" | "coverFileId" | "coverUrl"> {
+): Pick<
+  MetadataEditorSourceCell,
+  "value" | "gap" | "coverFileId" | "coverUrl"
+> {
   if (!payload) {
     return { value: null, gap: true, coverFileId: null, coverUrl: null };
   }
@@ -93,11 +96,11 @@ export async function buildPersonMetadataEditor(
   }
 
   const [overrides, provenanceMap, links, credits] = await Promise.all([
-      metadata.getOverrides("person", personId),
-      provenanceService.listProvenance("person", personId),
-      people.listPersonLinks(personId),
-      people.creditCountsForPerson(personId),
-    ]);
+    metadata.getOverrides("person", personId),
+    provenanceService.listProvenance("person", personId),
+    people.listPersonLinks(personId),
+    people.creditCountsForPerson(personId),
+  ]);
 
   const records = await db
     .select()
@@ -125,9 +128,8 @@ export async function buildPersonMetadataEditor(
     overrideMap[o.field] = o.value;
   }
 
-  const policySources = await metadataPolicy.getProviderFieldPriorities(
-    "people",
-  );
+  const policySources =
+    await metadataPolicy.getProviderFieldPriorities("people");
   const sourceKeys = new Set<string>();
   for (const record of records) {
     const descriptor = registry.getDescriptor(record.providerKey);
@@ -206,34 +208,49 @@ export async function buildPersonMetadataEditor(
     available: true,
   }));
 
-  const identifiers = (await people.listPersonProviderIdentifiers(personId)).map(
-    (row) => ({
-      provider: row.provider,
-      providerLabel: nameByKey.get(row.provider) ?? row.provider,
-      identifier: row.identifier,
-      sourceLabel: row.sourceLabel ?? null,
-    }),
-  );
+  const identifiers = (
+    await people.listPersonProviderIdentifiers(personId)
+  ).map((row) => ({
+    provider: row.provider,
+    providerLabel: nameByKey.get(row.provider) ?? row.provider,
+    identifier: row.identifier,
+    sourceLabel: row.sourceLabel ?? null,
+  }));
 
   const linkCandidates: PersonEvidenceLink[] = [];
   const identifierCandidates: PersonEvidenceIdentifier[] = [];
   for (const [sourceKey, payload] of sourcePayloads) {
     if (Array.isArray(payload.links)) {
       for (const candidate of payload.links) {
-        if (candidate && typeof candidate === "object" &&
-          typeof candidate.kind === "string" && typeof candidate.label === "string" &&
-          typeof candidate.url === "string") {
-          linkCandidates.push({ kind: candidate.kind as PersonEvidenceLink["kind"],
-            label: candidate.label, url: candidate.url, sourceKey });
+        if (
+          candidate &&
+          typeof candidate === "object" &&
+          typeof candidate.kind === "string" &&
+          typeof candidate.label === "string" &&
+          typeof candidate.url === "string"
+        ) {
+          linkCandidates.push({
+            kind: candidate.kind as PersonEvidenceLink["kind"],
+            label: candidate.label,
+            url: candidate.url,
+            sourceKey,
+          });
         }
       }
     }
     if (Array.isArray(payload.identifiers)) {
       for (const candidate of payload.identifiers) {
-        if (candidate && typeof candidate === "object" &&
-          typeof candidate.provider === "string" && typeof candidate.identifier === "string") {
-          identifierCandidates.push({ provider: candidate.provider,
-            identifier: candidate.identifier, sourceKey });
+        if (
+          candidate &&
+          typeof candidate === "object" &&
+          typeof candidate.provider === "string" &&
+          typeof candidate.identifier === "string"
+        ) {
+          identifierCandidates.push({
+            provider: candidate.provider,
+            identifier: candidate.identifier,
+            sourceKey,
+          });
         }
       }
     }

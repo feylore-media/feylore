@@ -3,7 +3,6 @@ import styles from "./UserAvatar.module.css";
 
 export interface UserAvatarProps {
   displayName?: string | null;
-  username?: string;
   avatarUrl?: string | null;
   size?: "sm" | "md" | "lg" | "xl";
   showUnreadIndicator?: boolean;
@@ -11,19 +10,17 @@ export interface UserAvatarProps {
 }
 
 /**
- * Canonical user avatar. Initial derives from display name, falling back to
- * the bare username (never `@`). Decorative image; identity text lives with
- * `UserHandle` / `UserIdentity`.
+ * Canonical user avatar. Initial derives from display name.
+ * Decorative image; identity text lives with `UserIdentity`.
  */
 export function UserAvatar({
   displayName,
-  username,
   avatarUrl,
   size = "sm",
   showUnreadIndicator = false,
   className,
 }: UserAvatarProps) {
-  const seed = (displayName ?? "").trim() || (username ?? "").trim();
+  const seed = (displayName ?? "").trim();
   const initial = seed.slice(0, 1).toUpperCase() || "?";
   const [imageFailed, setImageFailed] = useState(false);
 
