@@ -584,5 +584,40 @@ describe("Module 14 Wave 7 Final Acceptance", () => {
       });
       return r.statusCode;
     });
+
+    await bench("GET /api/v1/journal/entries (work detail)", async () => {
+      const r = await app.inject({
+        method: "GET",
+        url: `/api/v1/journal/entries?workType=book&workId=${perfBookId}&limit=40`,
+        headers: { cookie },
+      });
+      return r.statusCode;
+    });
+
+    await bench(
+      "GET /api/v1/works/:type/:id/community (work detail)",
+      async () => {
+        const r = await app.inject({
+          method: "GET",
+          url: `/api/v1/works/book/${perfBookId}/community?limit=20`,
+          headers: { cookie },
+        });
+        return r.statusCode;
+      },
+    );
+
+    await bench("PATCH /api/v1/sessions/:id (correction)", async (idx) => {
+      const targetId = sessionBatch[idx % sessionBatch.length]!.id;
+      const r = await app.inject({
+        method: "PATCH",
+        url: `/api/v1/sessions/${targetId}`,
+        headers,
+        payload: {
+          activeDurationSeconds: 960 + idx * 5,
+          notes: `Corrected bench #${idx}`,
+        },
+      });
+      return r.statusCode;
+    });
   }, 120_000);
 });

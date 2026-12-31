@@ -272,18 +272,15 @@ export function ConsumptionHistoryTimeline({
           </Button>
         ) : null}
 
-        <Button
-          variant="primary"
-          size="sm"
-          onClick={() => setManualOpen(true)}
-        >
+        <Button variant="primary" size="sm" onClick={() => setManualOpen(true)}>
           + Log session
         </Button>
       </div>
 
       {summary?.hasUncertainOverlap ? (
         <Notice tone="info">
-          Some overlapping sessions have aggregate-only timing. Total active time is shown as an honest range (
+          Some overlapping sessions have aggregate-only timing. Total active
+          time is shown as an honest range (
           {formatDurationShort(summary.minTotalActiveSeconds)} to{" "}
           {formatDurationShort(summary.maxTotalActiveSeconds)}).
         </Notice>
@@ -312,7 +309,8 @@ export function ConsumptionHistoryTimeline({
                 const s = item.session;
                 const isExpanded = expandedId === s.id;
                 const title =
-                  s.workSnapshotJson?.title ?? `${formatMediaLabel(s.mediaType)} (${s.workId})`;
+                  s.workSnapshotJson?.title ??
+                  `${formatMediaLabel(s.mediaType)} (${s.workId})`;
                 const creator = s.workSnapshotJson?.creators
                   ?.map((c) => c.name)
                   .filter(Boolean)
@@ -326,9 +324,7 @@ export function ConsumptionHistoryTimeline({
                       role="button"
                       tabIndex={0}
                       aria-expanded={isExpanded}
-                      onClick={() =>
-                        setExpandedId(isExpanded ? null : s.id)
-                      }
+                      onClick={() => setExpandedId(isExpanded ? null : s.id)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {
                           e.preventDefault();
@@ -341,13 +337,13 @@ export function ConsumptionHistoryTimeline({
                       </span>
 
                       <div className={styles.sessionArtwork} aria-hidden>
-                        {formatMediaLabel(s.mediaType).slice(0, 2).toUpperCase()}
+                        {formatMediaLabel(s.mediaType)
+                          .slice(0, 2)
+                          .toUpperCase()}
                       </div>
 
                       <div className={styles.sessionWork}>
-                        <span className={styles.sessionWorkTitle}>
-                          {title}
-                        </span>
+                        <span className={styles.sessionWorkTitle}>{title}</span>
                         <span className={styles.sessionWorkMeta}>
                           {creator ? <span>{creator}</span> : null}
                           <Tag role="neutral">
@@ -384,6 +380,12 @@ export function ConsumptionHistoryTimeline({
                         {s.activeDurationSeconds != null
                           ? formatDurationShort(s.activeDurationSeconds)
                           : "Unknown"}
+                        <span
+                          aria-hidden
+                          style={{ marginLeft: 6, opacity: 0.6 }}
+                        >
+                          {isExpanded ? "▴" : "▾"}
+                        </span>
                       </span>
                     </div>
 
@@ -554,7 +556,13 @@ export function ConsumptionHistoryTimeline({
             <DialogTitle>Log Manual Consumption Session</DialogTitle>
           </DialogHeader>
           <DialogBody>
-            <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "var(--space-3)",
+              }}
+            >
               <FormField label="Media domain">
                 <Select
                   value={manualMediaType}
@@ -616,7 +624,13 @@ export function ConsumptionHistoryTimeline({
                   onChange={(e) => setManualNotes(e.target.value)}
                 />
               </FormField>
-              <label style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+              <label
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "var(--space-2)",
+                }}
+              >
                 <input
                   type="checkbox"
                   checked={manualCompleted}
@@ -642,13 +656,22 @@ export function ConsumptionHistoryTimeline({
       </Dialog>
 
       {/* Edit session dialog */}
-      <Dialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
+      <Dialog
+        open={editing !== null}
+        onOpenChange={(o) => !o && setEditing(null)}
+      >
         <DialogContent size="default">
           <DialogHeader>
             <DialogTitle>Edit Session</DialogTitle>
           </DialogHeader>
           <DialogBody>
-            <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "var(--space-3)",
+              }}
+            >
               <FormField label="Active duration (minutes)">
                 <Input
                   type="number"

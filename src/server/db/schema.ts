@@ -8219,7 +8219,6 @@ export const syncConflicts = pgTable(
       () => representations.id,
       { onDelete: "set null" },
     ),
-    isFilelessManual: boolean("is_fileless_manual").notNull().default(false),
     occurrenceId: uuid("occurrence_id").references(
       () => consumptionOccurrences.id,
       { onDelete: "set null" },

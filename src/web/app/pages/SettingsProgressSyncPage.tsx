@@ -39,9 +39,22 @@ interface SyncConflictRow {
   adapterKey: string;
   workType: string;
   workId: string;
-  localProgressPercent: number | null;
-  remoteProgressPercent: number | null;
+  serverSnapshotJson?: Record<string, unknown> | null;
+  externalSnapshotJson?: Record<string, unknown> | null;
+  reason?: string;
   detectedAt: string;
+}
+
+function snapshotPercent(snap?: Record<string, unknown> | null): string {
+  if (!snap) return "?";
+  const loc = snap.locations as Record<string, unknown> | undefined;
+  const tp =
+    typeof snap.totalProgression === "number"
+      ? snap.totalProgression
+      : typeof loc?.totalProgression === "number"
+        ? loc.totalProgression
+        : null;
+  return tp !== null ? String(Math.round(tp * 100)) : "?";
 }
 
 /**
@@ -70,18 +83,17 @@ export function SettingsProgressSyncPage() {
     void Promise.all([
       api<{ data: ReaderSettings }>("/settings/reader"),
       api<{ data: PlaybackSettings }>("/settings/playback"),
-      api<{ data: { adapters: SyncAdapterDescriptor[]; policies: SyncPolicyRow[] } }>(
-        "/progress-sync/adapters",
-      ),
+      api<{ data: SyncAdapterDescriptor[] }>("/progress-sync/adapters"),
+      api<{ data: SyncPolicyRow[] }>("/progress-sync/policies"),
       api<{ data: SyncConflictRow[] }>("/progress-sync/conflicts"),
     ])
-      .then(([readerRes, playbackRes, adapterRes, conflictRes]) => {
+      .then(([readerRes, playbackRes, adapterRes, policyRes, conflictRes]) => {
         if (!active) return;
         setReaderSyncEnabled(readerRes.data.progressSyncEnabled);
         setPlaybackSyncEnabled(playbackRes.data.progressSyncEnabled);
-        setAdapters(adapterRes.data.adapters);
-        setPolicies(adapterRes.data.policies);
-        setConflicts(conflictRes.data);
+        setAdapters(Array.isArray(adapterRes.data) ? adapterRes.data : []);
+        setPolicies(Array.isArray(policyRes.data) ? policyRes.data : []);
+        setConflicts(Array.isArray(conflictRes.data) ? conflictRes.data : []);
       })
       .catch((err) => {
         if (!active) return;
@@ -171,14 +183,17 @@ export function SettingsProgressSyncPage() {
     setSaving(true);
     setFeedback(null);
     try {
-      const res = await api<{ data: SyncPolicyRow }>("/progress-sync/policies", {
-        method: "PUT",
-        body: JSON.stringify({
-          adapterKey,
-          category: "progress",
-          direction,
-        }),
-      });
+      const res = await api<{ data: SyncPolicyRow }>(
+        "/progress-sync/policies",
+        {
+          method: "PUT",
+          body: JSON.stringify({
+            adapterKey,
+            category: "progress",
+            direction,
+          }),
+        },
+      );
       setPolicies((prev) => {
         const next = prev.filter(
           (p) => !(p.adapterKey === adapterKey && p.category === "progress"),
@@ -202,7 +217,7 @@ export function SettingsProgressSyncPage() {
 
   async function resolveConflict(
     conflictId: string,
-    resolution: "keep_local" | "accept_remote",
+    resolution: "resolved_server" | "resolved_external",
   ) {
     setSaving(true);
     setFeedback(null);
@@ -290,11 +305,23 @@ export function SettingsProgressSyncPage() {
             "Per-integration sync policies (disabled, import only, export only, or two-way) are managed separately from native progress recording. Revocable app credentials for KOReader, OPDS, and gPodder are managed under Connections.",
         })}
       >
-        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "var(--space-2)" }}>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "flex-end",
+            marginBottom: "var(--space-2)",
+          }}
+        >
           <Link to="/settings/connections">Manage app credentials &rarr;</Link>
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: "var(--space-3)",
+          }}
+        >
           {adapters.map((adapter) => {
             const policy = policies.find(
               (p) => p.adapterKey === adapter.key && p.category === "progress",
@@ -303,8 +330,9 @@ export function SettingsProgressSyncPage() {
               policy?.direction ??
               (adapter.supportedDirections.includes("bidirectional")
                 ? "bidirectional"
-                : adapter.supportedDirections[0] ?? "disabled");
-            const isUnimplemented = adapter.verificationTier === "unimplemented";
+                : (adapter.supportedDirections[0] ?? "disabled"));
+            const isUnimplemented =
+              adapter.verificationTier === "unimplemented";
 
             return (
               <SettingsRow
@@ -312,18 +340,35 @@ export function SettingsProgressSyncPage() {
                 label={adapter.name}
                 description={adapter.notes}
               >
-                <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", flexWrap: "wrap" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "var(--space-2)",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "var(--space-2)",
+                      flexWrap: "wrap",
+                    }}
+                  >
                     <Tag role={isUnimplemented ? "warning" : "neutral"}>
                       {adapter.verificationTier.replaceAll("_", " ")}
                     </Tag>
-                    {adapter.supportedDirections.length > 1 && !isUnimplemented ? (
+                    {adapter.supportedDirections.length > 1 &&
+                    !isUnimplemented ? (
                       <Select
                         aria-label={`${adapter.name} sync direction`}
                         value={currentDir}
                         disabled={saving}
                         onChange={(e) =>
-                          void updateAdapterDirection(adapter.key, e.target.value)
+                          void updateAdapterDirection(
+                            adapter.key,
+                            e.target.value,
+                          )
                         }
                       >
                         {adapter.supportedDirections.map((dir) => (
@@ -333,17 +378,28 @@ export function SettingsProgressSyncPage() {
                         ))}
                       </Select>
                     ) : (
-                      <Tag role="neutral">{currentDir.replaceAll("_", " ")}</Tag>
+                      <Tag role="neutral">
+                        {currentDir.replaceAll("_", " ")}
+                      </Tag>
                     )}
                   </div>
-                  <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap", fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: "var(--space-2)",
+                      flexWrap: "wrap",
+                      fontSize: "var(--font-size-xs)",
+                      color: "var(--color-text-muted)",
+                    }}
+                  >
                     <span>Domains: {adapter.domains.join(", ")}</span>
                     {adapter.capabilities.length > 0 ? (
                       <span>Categories: {adapter.capabilities.join(", ")}</span>
                     ) : null}
                     {policy?.lastSyncedAt ? (
                       <span>
-                        Last sync: {new Date(policy.lastSyncedAt).toLocaleString()}
+                        Last sync:{" "}
+                        {new Date(policy.lastSyncedAt).toLocaleString()}
                       </span>
                     ) : null}
                     {policy?.lastError ? (
@@ -359,22 +415,39 @@ export function SettingsProgressSyncPage() {
         </div>
 
         {conflicts.length > 0 ? (
-          <div style={{ marginTop: "var(--space-4)", display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+          <div
+            style={{
+              marginTop: "var(--space-4)",
+              display: "flex",
+              flexDirection: "column",
+              gap: "var(--space-2)",
+            }}
+          >
             <strong>Pending sync conflicts ({conflicts.length})</strong>
             {conflicts.map((c) => (
               <Notice key={c.id} tone="warning">
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "var(--space-2)", flexWrap: "wrap" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "var(--space-2)",
+                    flexWrap: "wrap",
+                  }}
+                >
                   <span>
                     {c.adapterKey} · {c.workType} {c.workId} — Local:{" "}
-                    {c.localProgressPercent ?? "?"}% vs Remote:{" "}
-                    {c.remoteProgressPercent ?? "?"}%
+                    {snapshotPercent(c.serverSnapshotJson)}% vs Remote:{" "}
+                    {snapshotPercent(c.externalSnapshotJson)}%
                   </span>
                   <div style={{ display: "flex", gap: "var(--space-2)" }}>
                     <Button
                       size="sm"
                       variant="default"
                       disabled={saving}
-                      onClick={() => void resolveConflict(c.id, "keep_local")}
+                      onClick={() =>
+                        void resolveConflict(c.id, "resolved_server")
+                      }
                     >
                       Keep local
                     </Button>
@@ -382,7 +455,9 @@ export function SettingsProgressSyncPage() {
                       size="sm"
                       variant="primary"
                       disabled={saving}
-                      onClick={() => void resolveConflict(c.id, "accept_remote")}
+                      onClick={() =>
+                        void resolveConflict(c.id, "resolved_external")
+                      }
                     >
                       Accept remote
                     </Button>
@@ -395,8 +470,18 @@ export function SettingsProgressSyncPage() {
 
         <div style={{ marginTop: "var(--space-3)" }}>
           <Disclosure title="Advanced locator & synchronization diagnostics">
-            <p style={{ margin: 0, fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)" }}>
-              Feylore stores canonical Readium Locators and Storyteller URI fragments per representation. External adapters (KOReader XPointer, OPDS Progression, gPodder temporal actions) translate at the adapter boundary without overwriting exact native positions when mapping quality is approximate.
+            <p
+              style={{
+                margin: 0,
+                fontSize: "var(--font-size-xs)",
+                color: "var(--color-text-muted)",
+              }}
+            >
+              Feylore stores canonical Readium Locators and Storyteller URI
+              fragments per representation. External adapters (KOReader
+              XPointer, OPDS Progression, gPodder temporal actions) translate at
+              the adapter boundary without overwriting exact native positions
+              when mapping quality is approximate.
             </p>
           </Disclosure>
         </div>

@@ -385,7 +385,7 @@ export function registerCanonicalJournalRoutes(
         prioritizeFollowed: true,
       },
     );
-    return { data: { reviews } };
+    return { data: { reviews, quotes: [] } };
   });
 
   // --- Cross-media reviews ---
@@ -882,6 +882,16 @@ export function registerCanonicalJournalRoutes(
   app.get("/api/v1/progress-sync/adapters", async (request) => {
     requireAuth(request);
     return { data: syncEngine.getAdapterRegistry() };
+  });
+
+  app.get("/api/v1/progress-sync/policies", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    const policies = await db
+      .select()
+      .from(schema.syncPolicies)
+      .where(eq(schema.syncPolicies.userId, user.id));
+    return { data: policies };
   });
 
   app.put("/api/v1/progress-sync/policies", async (request) => {

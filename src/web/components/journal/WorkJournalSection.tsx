@@ -62,10 +62,15 @@ export function WorkJournalSection({
           `/works/${encodeURIComponent(workType)}/${encodeURIComponent(workId)}/community`,
         ),
       ]);
-      setPersonal(pRes.data);
-      setCommunity(cRes.data);
+      setPersonal(Array.isArray(pRes.data) ? pRes.data : []);
+      setCommunity({
+        reviews: Array.isArray(cRes.data?.reviews) ? cRes.data.reviews : [],
+        quotes: Array.isArray(cRes.data?.quotes) ? cRes.data.quotes : [],
+      });
     } catch (err) {
-      setError(formatApiError(err, "Could not load journal and community entries."));
+      setError(
+        formatApiError(err, "Could not load journal and community entries."),
+      );
     } finally {
       setLoading(false);
     }
@@ -85,10 +90,27 @@ export function WorkJournalSection({
   }
 
   return (
-    <section style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "var(--space-2)" }}>
+    <section
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: "var(--space-4)",
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: "var(--space-2)",
+        }}
+      >
         <h3 style={{ margin: 0 }}>Your Journal</h3>
-        <Button variant="primary" size="sm" onClick={() => setComposerOpen(true)}>
+        <Button
+          variant="primary"
+          size="sm"
+          onClick={() => setComposerOpen(true)}
+        >
           + Add entry
         </Button>
       </div>
@@ -101,9 +123,18 @@ export function WorkJournalSection({
           detail="Notes, quotes, highlights, bookmarks, and reviews for this work (and verified equivalent editions) appear here."
         />
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: "var(--space-3)",
+          }}
+        >
           {personal.map((item) => (
-            <article key={`${item.kind}-${item.id}`} className={styles.entryCard}>
+            <article
+              key={`${item.kind}-${item.id}`}
+              className={styles.entryCard}
+            >
               <div className={styles.entryHeader}>
                 <div className={styles.entryMeta}>
                   <Tag role="accent">{item.kind}</Tag>
@@ -127,12 +158,20 @@ export function WorkJournalSection({
                 ) : null}
               </div>
               {item.kind === "quote" ? (
-                <blockquote className={styles.entryQuote}>{item.content}</blockquote>
+                <blockquote className={styles.entryQuote}>
+                  {item.content}
+                </blockquote>
               ) : item.content ? (
                 <p style={{ margin: 0 }}>{item.content}</p>
               ) : null}
               {item.note ? (
-                <p style={{ margin: 0, fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)" }}>
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: "var(--font-size-sm)",
+                    color: "var(--color-text-muted)",
+                  }}
+                >
                   {item.note}
                 </p>
               ) : null}
@@ -141,8 +180,17 @@ export function WorkJournalSection({
         </div>
       )}
 
-      {community && (community.reviews.length > 0 || community.quotes.length > 0) ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)", marginTop: "var(--space-3)" }}>
+      {community &&
+      ((community.reviews?.length ?? 0) > 0 ||
+        (community.quotes?.length ?? 0) > 0) ? (
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: "var(--space-3)",
+            marginTop: "var(--space-3)",
+          }}
+        >
           <h3 style={{ margin: 0 }}>Community</h3>
           {community.reviews.map((rv) => (
             <article key={rv.id} className={styles.entryCard}>
@@ -166,7 +214,13 @@ export function WorkJournalSection({
               </div>
               <blockquote className={styles.entryQuote}>{q.content}</blockquote>
               {q.note ? (
-                <p style={{ margin: 0, fontSize: "var(--font-size-sm)", color: "var(--color-text-muted)" }}>
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: "var(--font-size-sm)",
+                    color: "var(--color-text-muted)",
+                  }}
+                >
                   {q.note}
                 </p>
               ) : null}
