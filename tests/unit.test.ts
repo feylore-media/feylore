@@ -183,7 +183,7 @@ describe("Unified Shelf filter contract", () => {
     expect(ctes).toContain("AS physical_owned");
     expect(ctes).toContain("library_memberships digital_membership");
     const progressCtes = buildCandidateValuesCtes("$1", new Set(["status"]));
-    expect(progressCtes).toContain("FROM reading_progress reading");
+    expect(progressCtes).toContain("FROM representation_progress reading");
     expect(progressCtes).toContain("reading.work_type='book'");
   });
 
@@ -196,7 +196,7 @@ describe("Unified Shelf filter contract", () => {
     expect(ctes).toContain("comic_people.names");
     expect(ctes).toContain("comic_genres.names");
     expect(ctes).toContain("entry.coverage_type='full'");
-    expect(ctes).toContain("reading_occurrences occurrence");
+    expect(ctes).toContain("consumption_occurrences occurrence");
     expect(ctes).toContain("comic_collection_entries entry");
   });
 });

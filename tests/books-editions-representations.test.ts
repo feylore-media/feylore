@@ -376,7 +376,7 @@ describe("Books Editions, Custom Metadata, Representation Lifecycle, Series & Pa
     ]);
 
     // Reading progress, session, bookmark, annotation for BOTH memberA and memberB on epubRepId
-    await appDb.insert(schema.readingProgress).values([
+    await appDb.insert(schema.representationProgress).values([
       {
         id: generateId(),
         userId: memberAId,
@@ -399,20 +399,28 @@ describe("Books Editions, Custom Metadata, Representation Lifecycle, Series & Pa
         locatorJson: { type: "epub", href: "ch2.xhtml", progression: 0.8 },
       },
     ]);
-    await appDb.insert(schema.readingSessions).values([
+    await appDb.insert(schema.consumptionSessions).values([
       {
         id: generateId(),
         userId: memberAId,
+        mediaType: "books",
+        workType: "book",
+        workId: bookId,
         representationId: epubRepId,
-        activeDuration: 900,
-        status: "qualified",
+        startedAt: new Date(),
+        activeDurationSeconds: 900,
+        status: "ended",
       },
       {
         id: generateId(),
         userId: memberBId,
+        mediaType: "books",
+        workType: "book",
+        workId: bookId,
         representationId: epubRepId,
-        activeDuration: 1200,
-        status: "qualified",
+        startedAt: new Date(),
+        activeDurationSeconds: 1200,
+        status: "ended",
       },
     ]);
     await appDb.insert(schema.userBookmarks).values([
@@ -680,15 +688,15 @@ describe("Books Editions, Custom Metadata, Representation Lifecycle, Series & Pa
     // Verify historical reading progress, sessions, and bookmarks remain intact on old repId (NEVER migrated, NEVER wiped!)
     const oldProgress = await db
       .select()
-      .from(schema.readingProgress)
-      .where(eq(schema.readingProgress.representationId, epubRepId));
+      .from(schema.representationProgress)
+      .where(eq(schema.representationProgress.representationId, epubRepId));
     expect(oldProgress.length).toBe(2);
     const newProgress = await db
       .select()
-      .from(schema.readingProgress)
+      .from(schema.representationProgress)
       .where(
         eq(
-          schema.readingProgress.representationId,
+          schema.representationProgress.representationId,
           repResult.newRepresentationId,
         ),
       );

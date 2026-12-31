@@ -340,21 +340,26 @@ export class PodcastDomainService {
     const { episode } = await this.assertCanAccessEpisode(userId, episodeId);
 
     if (input.clientActionId) {
-      const dup = await this.db.query.podcastListeningEvents.findFirst({
+      const dup = await this.db.query.consumptionSessions.findFirst({
         where: and(
-          eq(schema.podcastListeningEvents.userId, userId),
-          eq(schema.podcastListeningEvents.clientActionId, input.clientActionId),
+          eq(schema.consumptionSessions.userId, userId),
+          eq(schema.consumptionSessions.mediaType, "podcasts"),
+          eq(schema.consumptionSessions.externalRecordId, input.clientActionId),
         ),
       });
       if (dup) {
+        const orig = (dup.originalValuesJson ?? {}) as {
+          showId?: string;
+          mediaPositionSeconds?: number;
+        };
         return {
           id: dup.id,
-          episodeId: dup.episodeId,
-          showId: dup.showId,
-          playedAt: dup.playedAt.toISOString(),
-          actualListenedSeconds: dup.actualListenedSeconds,
-          mediaPositionSeconds: dup.mediaPositionSeconds,
-          completed: dup.completed,
+          episodeId: dup.workId,
+          showId: orig.showId ?? episode.showId,
+          playedAt: (dup.endedAt ?? dup.startedAt).toISOString(),
+          actualListenedSeconds: dup.activeDurationSeconds ?? 0,
+          mediaPositionSeconds: orig.mediaPositionSeconds ?? 0,
+          completed: dup.completedDuringSession,
           deduplicated: true,
         };
       }
@@ -364,20 +369,40 @@ export class PodcastDomainService {
     const playedAt = input.playedAt ? new Date(input.playedAt) : new Date();
     const completed = Boolean(input.completed);
     const mediaPos = input.mediaPositionSeconds ?? 0;
+    const actionType = input.actionType ?? (completed ? "complete" : "play");
 
-    await this.db.insert(schema.podcastListeningEvents).values({
+    await this.db.insert(schema.consumptionSessions).values({
       id,
       userId,
-      showId: episode.showId,
-      episodeId: episode.id,
-      playedAt,
-      actualListenedSeconds: input.actualListenedSeconds,
-      mediaPositionSeconds: mediaPos,
-      durationSeconds: episode.durationSeconds,
-      completed,
-      source: input.source ?? "web",
-      actionType: input.actionType ?? (completed ? "complete" : "play"),
-      clientActionId: input.clientActionId ?? null,
+      mediaType: "podcasts",
+      workType: "podcast_episode",
+      workId: episode.id,
+      status: "ended",
+      startedAt: new Date(
+        playedAt.getTime() - input.actualListenedSeconds * 1000,
+      ),
+      endedAt: playedAt,
+      elapsedSeconds: input.actualListenedSeconds,
+      activeDurationSeconds: input.actualListenedSeconds,
+      contentDurationConsumedSeconds: input.actualListenedSeconds,
+      intervalPrecision: "unknown",
+      endingLocatorJson: {
+        type: "temporal",
+        positionSeconds: mediaPos,
+        ...(episode.durationSeconds != null
+          ? { durationSeconds: episode.durationSeconds }
+          : {}),
+      },
+      completedDuringSession: completed,
+      sourceType: input.source ?? "web",
+      externalRecordId: input.clientActionId ?? null,
+      provenance: "observed",
+      originalValuesJson: {
+        showId: episode.showId,
+        mediaPositionSeconds: mediaPos,
+        durationSeconds: episode.durationSeconds,
+        actionType,
+      },
     });
 
     // Update independent episode triage state without losing history on rewinds/repeats
@@ -471,11 +496,11 @@ export class PodcastDomainService {
         .where(eq(schema.podcastEpisodeUserState.userId, userId)),
       this.db
         .select()
-        .from(schema.userProgress)
+        .from(schema.representationProgress)
         .where(
           and(
-            eq(schema.userProgress.userId, userId),
-            eq(schema.userProgress.subjectType, "podcast_episode"),
+            eq(schema.representationProgress.userId, userId),
+            eq(schema.representationProgress.workType, "podcast_episode"),
           ),
         ),
       this.db
@@ -494,9 +519,14 @@ export class PodcastDomainService {
     const favSet = new Set(favRows.map((f) => f.subjectId));
     const posMap = new Map<string, number>();
     for (const p of progressRows) {
-      const loc = p.locatorJson as { positionSeconds?: number } | null;
+      const prov = p.nativeProvenanceJson as {
+        rawValue?: { positionSeconds?: number };
+      } | null;
+      const loc = (prov?.rawValue ?? p.locatorJson) as {
+        positionSeconds?: number;
+      } | null;
       if (loc && typeof loc.positionSeconds === "number") {
-        posMap.set(p.subjectId, loc.positionSeconds);
+        posMap.set(p.workId, loc.positionSeconds);
       }
     }
 
@@ -639,22 +669,31 @@ export class PodcastDomainService {
     await this.assertCanAccessEpisode(userId, episodeId);
     const rows = await this.db
       .select()
-      .from(schema.podcastBookmarks)
+      .from(schema.userBookmarks)
       .where(
         and(
-          eq(schema.podcastBookmarks.userId, userId),
-          eq(schema.podcastBookmarks.episodeId, episodeId),
+          eq(schema.userBookmarks.userId, userId),
+          eq(schema.userBookmarks.subjectType, "podcast_episode"),
+          eq(schema.userBookmarks.subjectId, episodeId),
         ),
       )
-      .orderBy(asc(schema.podcastBookmarks.positionSeconds));
-    return rows.map((r) => ({
-      id: r.id,
-      episodeId: r.episodeId,
-      positionSeconds: r.positionSeconds,
-      title: r.title,
-      note: r.note,
-      createdAt: r.createdAt.toISOString(),
-    }));
+      .orderBy(asc(schema.userBookmarks.createdAt));
+    return rows
+      .map((r) => {
+        const loc = r.locatorJson as {
+          positionSeconds?: number;
+          note?: string | null;
+        };
+        return {
+          id: r.id,
+          episodeId: r.subjectId,
+          positionSeconds: Number(loc.positionSeconds ?? 0),
+          title: r.label,
+          note: typeof loc.note === "string" ? loc.note : null,
+          createdAt: r.createdAt.toISOString(),
+        };
+      })
+      .sort((a, b) => a.positionSeconds - b.positionSeconds);
   }
 
   async createBookmark(
@@ -665,13 +704,17 @@ export class PodcastDomainService {
     await this.assertCanAccessEpisode(userId, episodeId);
     const id = generateId();
     const now = new Date();
-    await this.db.insert(schema.podcastBookmarks).values({
+    await this.db.insert(schema.userBookmarks).values({
       id,
       userId,
-      episodeId,
-      positionSeconds: input.positionSeconds,
-      title: input.title ?? null,
-      note: input.note ?? null,
+      subjectType: "podcast_episode",
+      subjectId: episodeId,
+      label: input.title ?? null,
+      locatorJson: {
+        type: "temporal",
+        positionSeconds: input.positionSeconds,
+        ...(input.note ? { note: input.note } : {}),
+      },
       createdAt: now,
     });
     return {
@@ -686,14 +729,15 @@ export class PodcastDomainService {
 
   async deleteBookmark(userId: string, bookmarkId: string): Promise<void> {
     const deleted = await this.db
-      .delete(schema.podcastBookmarks)
+      .delete(schema.userBookmarks)
       .where(
         and(
-          eq(schema.podcastBookmarks.id, bookmarkId),
-          eq(schema.podcastBookmarks.userId, userId),
+          eq(schema.userBookmarks.id, bookmarkId),
+          eq(schema.userBookmarks.userId, userId),
+          eq(schema.userBookmarks.subjectType, "podcast_episode"),
         ),
       )
-      .returning({ id: schema.podcastBookmarks.id });
+      .returning({ id: schema.userBookmarks.id });
     if (deleted.length === 0) {
       throw new NotFoundError("Bookmark not found");
     }
@@ -1014,47 +1058,57 @@ export class PodcastDomainService {
   async listListeningHistory(userId: string, limit = 50) {
     const rows = await this.db
       .select({
-        event: schema.podcastListeningEvents,
+        event: schema.consumptionSessions,
         episode: schema.podcastEpisodes,
         show: schema.podcastShows,
       })
-      .from(schema.podcastListeningEvents)
+      .from(schema.consumptionSessions)
       .innerJoin(
         schema.podcastEpisodes,
-        eq(schema.podcastListeningEvents.episodeId, schema.podcastEpisodes.id),
+        eq(schema.consumptionSessions.workId, schema.podcastEpisodes.id),
       )
       .innerJoin(
         schema.podcastShows,
-        eq(schema.podcastListeningEvents.showId, schema.podcastShows.id),
+        eq(schema.podcastEpisodes.showId, schema.podcastShows.id),
       )
       .where(
         and(
-          eq(schema.podcastListeningEvents.userId, userId),
+          eq(schema.consumptionSessions.userId, userId),
+          eq(schema.consumptionSessions.mediaType, "podcasts"),
+          eq(schema.consumptionSessions.workType, "podcast_episode"),
+          isNull(schema.consumptionSessions.dismissedAt),
           or(
             isNull(schema.podcastShows.localOwnerId),
             eq(schema.podcastShows.localOwnerId, userId),
           ),
         ),
       )
-      .orderBy(desc(schema.podcastListeningEvents.playedAt))
+      .orderBy(desc(schema.consumptionSessions.endedAt))
       .limit(limit);
 
-    return rows.map(({ event, episode, show }) => ({
-      id: event.id,
-      showId: show.id,
-      showSlug: show.slug,
-      showTitle: show.title,
-      episodeId: episode.id,
-      episodeSlug: episode.slug,
-      episodeTitle: episode.title,
-      coverFileId: episode.coverFileId ?? show.coverFileId,
-      playedAt: event.playedAt.toISOString(),
-      actualListenedSeconds: event.actualListenedSeconds,
-      mediaPositionSeconds: event.mediaPositionSeconds,
-      durationSeconds: event.durationSeconds,
-      completed: event.completed,
-      source: event.source,
-      actionType: event.actionType,
-    }));
+    return rows.map(({ event, episode, show }) => {
+      const orig = (event.originalValuesJson ?? {}) as {
+        mediaPositionSeconds?: number;
+        durationSeconds?: number | null;
+        actionType?: string;
+      };
+      return {
+        id: event.id,
+        showId: show.id,
+        showSlug: show.slug,
+        showTitle: show.title,
+        episodeId: episode.id,
+        episodeSlug: episode.slug,
+        episodeTitle: episode.title,
+        coverFileId: episode.coverFileId ?? show.coverFileId,
+        playedAt: (event.endedAt ?? event.startedAt).toISOString(),
+        actualListenedSeconds: event.activeDurationSeconds ?? 0,
+        mediaPositionSeconds: orig.mediaPositionSeconds ?? 0,
+        durationSeconds: orig.durationSeconds ?? episode.durationSeconds,
+        completed: event.completedDuringSession,
+        source: event.sourceType,
+        actionType: orig.actionType ?? (event.completedDuringSession ? "complete" : "play"),
+      };
+    });
   }
 }

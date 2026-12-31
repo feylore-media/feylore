@@ -1,4 +1,4 @@
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import type { GoalCandidate } from "../../../shared/goal-evaluation.js";
@@ -33,21 +33,11 @@ export function createCompletedReadingProvider(
     domains: ["books", "audiobooks"],
     activities: ["completed"],
     async getCandidates({ userId, period }) {
-      const [readingRows, playbackRows] = await Promise.all([
-        db
-          .select()
-          .from(schema.readingProgress)
-          .where(
-            and(
-              eq(schema.readingProgress.userId, userId),
-              isNotNull(schema.readingProgress.completedAt),
-            ),
-          ),
-        db
-          .select()
-          .from(schema.userProgress)
-          .where(eq(schema.userProgress.userId, userId)),
-      ]);
+      const playbackRows = await db
+        .select()
+        .from(schema.representationProgress)
+        .where(eq(schema.representationProgress.userId, userId));
+      const readingRows = playbackRows.filter((row) => row.completedAt !== null);
 
       const bookIds = readingRows
         .filter((row) => row.workType === "book")
@@ -63,8 +53,8 @@ export function createCompletedReadingProvider(
             .from(schema.bookGenres)
         : [];
       const audiobookIds = playbackRows
-        .filter((row) => row.subjectType === "audiobook")
-        .map((row) => row.subjectId);
+        .filter((row) => row.workType === "audiobook")
+        .map((row) => row.workId);
       const audiobookAuthors = audiobookIds.length
         ? await db
             .select({ audiobookId: schema.audiobookAuthors.audiobookId, peopleId: schema.audiobookAuthors.peopleId })
@@ -128,28 +118,43 @@ export function createCompletedReadingProvider(
         }));
 
       const playbackCandidates: GoalCandidate[] = playbackRows
-        .filter((row) => row.subjectType === "audiobook")
+        .filter((row) => row.workType === "audiobook")
         .filter((row) => {
-          const locator = row.locatorJson as Record<string, unknown>;
-          return playbackCompleted(locator) && inPeriod(row.updatedAt, period);
+          const prov = row.nativeProvenanceJson as {
+            rawValue?: Record<string, unknown>;
+          } | null;
+          const locator = (prov?.rawValue ?? row.locatorJson) as Record<
+            string,
+            unknown
+          >;
+          return (
+            (Boolean(row.completedAt) || playbackCompleted(locator)) &&
+            inPeriod(row.updatedAt, period)
+          );
         })
         .map((row) => {
-          const locator = row.locatorJson as Record<string, unknown>;
+          const prov = row.nativeProvenanceJson as {
+            rawValue?: Record<string, unknown>;
+          } | null;
+          const locator = (prov?.rawValue ?? row.locatorJson) as Record<
+            string,
+            unknown
+          >;
           const durationSeconds =
             typeof locator.durationSeconds === "number"
               ? locator.durationSeconds
               : null;
           return {
-            workType: row.subjectType,
-            workId: row.subjectId,
+            workType: row.workType,
+            workId: row.workId,
             occurredAt: row.updatedAt,
-            distinctKey: `${row.subjectType}:${row.subjectId}`,
+            distinctKey: `${row.workType}:${row.workId}`,
             attributes: {
-              mediaType: row.subjectType,
-              title: titles.get(`audiobook:${row.subjectId}`) ?? "Untitled work",
+              mediaType: row.workType,
+              title: titles.get(`audiobook:${row.workId}`) ?? "Untitled work",
               finished: true,
-              genre: genresByWork.get(`audiobook:${row.subjectId}`) ?? [],
-              creatorPersonIds: authorsByAudiobook.get(row.subjectId) ?? [],
+              genre: genresByWork.get(`audiobook:${row.workId}`) ?? [],
+              creatorPersonIds: authorsByAudiobook.get(row.workId) ?? [],
               consumedDurationMinutes:
                 durationSeconds == null ? null : durationSeconds / 60,
             },
@@ -179,8 +184,15 @@ export function createPodcastListeningProvider(
       const [events, episodes, shows] = await Promise.all([
         db
           .select()
-          .from(schema.podcastListeningEvents)
-          .where(eq(schema.podcastListeningEvents.userId, userId)),
+          .from(schema.consumptionSessions)
+          .where(
+            and(
+              eq(schema.consumptionSessions.userId, userId),
+              eq(schema.consumptionSessions.mediaType, "podcasts"),
+              eq(schema.consumptionSessions.workType, "podcast_episode"),
+              isNull(schema.consumptionSessions.dismissedAt),
+            ),
+          ),
         db.select().from(schema.podcastEpisodes),
         db.select().from(schema.podcastShows),
       ]);
@@ -190,21 +202,23 @@ export function createPodcastListeningProvider(
       const candidates: GoalCandidate[] = [];
 
       for (const ev of events) {
-        if (!inPeriod(ev.playedAt, period)) continue;
-        const ep = epMap.get(ev.episodeId);
-        const show = showMap.get(ev.showId);
-        const actualMinutes = ev.actualListenedSeconds / 60;
+        const playedAt = ev.endedAt ?? ev.startedAt;
+        if (!inPeriod(playedAt, period)) continue;
+        const ep = epMap.get(ev.workId);
+        const orig = (ev.originalValuesJson ?? {}) as { showId?: string };
+        const show = showMap.get(orig.showId ?? ep?.showId ?? "");
+        const actualMinutes = (ev.activeDurationSeconds ?? 0) / 60;
 
         candidates.push({
           workType: "podcast_episode",
-          workId: ev.episodeId,
-          occurredAt: ev.playedAt,
-          distinctKey: ev.completed
-            ? `podcast_episode:${ev.episodeId}`
+          workId: ev.workId,
+          occurredAt: playedAt,
+          distinctKey: ev.completedDuringSession
+            ? `podcast_episode:${ev.workId}`
             : `podcast_listen:${ev.id}`,
           attributes: {
             mediaType: "podcast_episode",
-            finished: ev.completed,
+            finished: ev.completedDuringSession,
             title: ep?.title ?? "Untitled episode",
             genre: show?.categoriesJson ?? [],
             creator: show?.author ? [show.author] : show ? [show.title] : [],
@@ -226,22 +240,45 @@ export function createMusicListeningProvider(
     domains: ["music"],
     activities: ["completed"],
     async getCandidates({ userId, period }) {
-      const [events, progressRows, allTracks, allAlbums, allGenres, allAlbumArtists, allArtists] =
+      const [sessionEvents, progressRows, allTracks, allAlbums, allGenres, allAlbumArtists, allArtists] =
         await Promise.all([
           db
             .select()
-            .from(schema.musicListeningEvents)
-            .where(eq(schema.musicListeningEvents.userId, userId)),
+            .from(schema.consumptionSessions)
+            .where(
+              and(
+                eq(schema.consumptionSessions.userId, userId),
+                eq(schema.consumptionSessions.mediaType, "music"),
+                isNull(schema.consumptionSessions.dismissedAt),
+              ),
+            ),
           db
             .select()
-            .from(schema.userProgress)
-            .where(eq(schema.userProgress.userId, userId)),
+            .from(schema.representationProgress)
+            .where(eq(schema.representationProgress.userId, userId)),
           db.select().from(schema.musicTracks),
           db.select().from(schema.albums),
           db.select().from(schema.albumGenres),
           db.select().from(schema.albumArtists),
           db.select().from(schema.musicArtists),
         ]);
+      const events = sessionEvents.map((ev) => {
+        const orig = (ev.originalValuesJson ?? {}) as {
+          trackId?: string | null;
+          albumId?: string | null;
+          recordingId?: string | null;
+          qualifying?: boolean;
+        };
+        return {
+          id: ev.id,
+          trackId: ev.workType === "track" ? ev.workId : (orig.trackId ?? null),
+          albumId: ev.workType === "album" ? ev.workId : (orig.albumId ?? null),
+          recordingId: orig.recordingId ?? null,
+          qualifying: orig.qualifying ?? ev.completedDuringSession,
+          playedAt: ev.endedAt ?? ev.startedAt,
+          listenedSeconds: ev.activeDurationSeconds ?? 0,
+        };
+      });
 
       const trackById = new Map(allTracks.map((t) => [t.id, t]));
       const albumById = new Map(allAlbums.map((a) => [a.id, a]));
@@ -338,10 +375,16 @@ export function createMusicListeningProvider(
           .map((e) => e.trackId!),
       );
       for (const row of progressRows) {
-        if (row.subjectType !== "track" || !inPeriod(row.updatedAt, period)) continue;
-        const locator = row.locatorJson as Record<string, unknown>;
-        if (!playbackCompleted(locator)) continue;
-        const track = trackById.get(row.subjectId);
+        if (row.workType !== "track" || !inPeriod(row.updatedAt, period)) continue;
+        const prov = row.nativeProvenanceJson as {
+          rawValue?: Record<string, unknown>;
+        } | null;
+        const locator = (prov?.rawValue ?? row.locatorJson) as Record<
+          string,
+          unknown
+        >;
+        if (!row.completedAt && !playbackCompleted(locator)) continue;
+        const track = trackById.get(row.workId);
         if (!track) continue;
         const durationSec =
           typeof locator.durationSeconds === "number"
@@ -406,26 +449,32 @@ export function createMusicListeningProvider(
 
       for (const row of progressRows) {
         if (
-          row.subjectType !== "album" ||
-          completedAlbumIds.has(row.subjectId) ||
+          row.workType !== "album" ||
+          completedAlbumIds.has(row.workId) ||
           !inPeriod(row.updatedAt, period)
         ) {
           continue;
         }
-        const locator = row.locatorJson as Record<string, unknown>;
-        if (!playbackCompleted(locator)) continue;
-        const album = albumById.get(row.subjectId);
+        const prov = row.nativeProvenanceJson as {
+          rawValue?: Record<string, unknown>;
+        } | null;
+        const locator = (prov?.rawValue ?? row.locatorJson) as Record<
+          string,
+          unknown
+        >;
+        if (!row.completedAt && !playbackCompleted(locator)) continue;
+        const album = albumById.get(row.workId);
         candidates.push({
           workType: "album",
-          workId: row.subjectId,
+          workId: row.workId,
           occurredAt: row.updatedAt,
-          distinctKey: `album:${row.subjectId}`,
+          distinctKey: `album:${row.workId}`,
           attributes: {
             mediaType: "album",
             finished: true,
             title: album?.title ?? "Untitled album",
-            genre: genresByAlbum.get(row.subjectId) ?? [],
-            creatorPersonIds: peopleByAlbum.get(row.subjectId) ?? [],
+            genre: genresByAlbum.get(row.workId) ?? [],
+            creatorPersonIds: peopleByAlbum.get(row.workId) ?? [],
           },
         });
       }
@@ -446,28 +495,37 @@ export function createCompletedPlaybackProvider(
     async getCandidates({ userId, period }) {
       const rows = await db
         .select()
-        .from(schema.userProgress)
+        .from(schema.representationProgress)
         .where(
           and(
-            eq(schema.userProgress.userId, userId),
-            eq(schema.userProgress.subjectType, config.subjectType),
+            eq(schema.representationProgress.userId, userId),
+            eq(schema.representationProgress.workType, config.subjectType),
           ),
         );
       const candidates = rows.filter((row) => {
-        const locator = row.locatorJson as Record<string, unknown>;
-        return playbackCompleted(locator) && inPeriod(row.updatedAt, period);
+        const prov = row.nativeProvenanceJson as {
+          rawValue?: Record<string, unknown>;
+        } | null;
+        const locator = (prov?.rawValue ?? row.locatorJson) as Record<
+          string,
+          unknown
+        >;
+        return (
+          (Boolean(row.completedAt) || playbackCompleted(locator)) &&
+          inPeriod(row.updatedAt, period)
+        );
       });
       if (candidates.length === 0) return [];
 
-      const ids = candidates.map((row) => row.subjectId);
+      const ids = candidates.map((row) => row.workId);
       const attributes = await loadCandidateAttributes(db, config.subjectType, ids);
       return candidates.map((row) => {
-        const value = attributes.get(row.subjectId) ?? {};
+        const value = attributes.get(row.workId) ?? {};
         return {
           workType: config.subjectType,
-          workId: row.subjectId,
+          workId: row.workId,
           occurredAt: row.updatedAt,
-          distinctKey: `${config.subjectType}:${row.subjectId}`,
+          distinctKey: `${config.subjectType}:${row.workId}`,
           attributes: {
             mediaType: config.subjectType,
             finished: true,

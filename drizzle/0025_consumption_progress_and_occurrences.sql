@@ -109,6 +109,7 @@ CREATE TABLE IF NOT EXISTS "representation_progress" (
   "work_type" text NOT NULL,
   "work_id" text NOT NULL,
   "representation_id" uuid REFERENCES "representations"("id") ON DELETE SET NULL,
+  "is_fileless_manual" boolean NOT NULL DEFAULT false,
   "occurrence_id" uuid REFERENCES "consumption_occurrences"("id") ON DELETE SET NULL,
   "locator_json" jsonb NOT NULL,
   "native_provenance_json" jsonb,
@@ -135,7 +136,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS "representation_progress_user_rep_unique"
 --> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS "representation_progress_user_work_fileless_unique"
   ON "representation_progress" ("user_id", "work_type", "work_id")
-  WHERE "representation_id" IS NULL AND "source_type" = 'manual';
+  WHERE "representation_id" IS NULL AND "is_fileless_manual" = true;
 --> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "representation_progress_user_work_idx"
   ON "representation_progress" ("user_id", "work_type", "work_id");
@@ -173,6 +174,7 @@ CREATE TABLE IF NOT EXISTS "progress_observations" (
   "work_type" text NOT NULL,
   "work_id" text NOT NULL,
   "representation_id" uuid REFERENCES "representations"("id") ON DELETE SET NULL,
+  "is_fileless_manual" boolean NOT NULL DEFAULT false,
   "occurrence_id" uuid REFERENCES "consumption_occurrences"("id") ON DELETE SET NULL,
   "source_type" text NOT NULL,
   "source_app" text,

@@ -1,9 +1,10 @@
-﻿import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { AppContext } from "../context.js";
 import { PERMISSIONS as P } from "../../shared/permissions.js";
 import { ForbiddenError, NotFoundError } from "../../shared/errors.js";
 import { comicCatalog } from "../modules/comics/opds.js";
+import { bookCatalog } from "../modules/books/opds.js";
 import {
   root,
   catalogQuery,
@@ -14,7 +15,9 @@ import {
 } from "../modules/opds/catalog.js";
 import { authenticate, byteRange } from "../modules/opds/access.js";
 import {
+  genericProgressionDocument,
   progressionDocument,
+  writeGenericProgress,
   writeProgress,
 } from "../modules/opds/progression.js";
 import { ensureProgressSyncEnabled } from "../modules/reading-progress/sync-preference.js";
@@ -24,7 +27,7 @@ export async function registerOpdsRoutes(
   ctx: AppContext,
 ) {
   const base = ctx.config.APP_URL ? new URL(ctx.config.APP_URL).origin : "";
-  const contributors = [comicCatalog(ctx, base)];
+  const contributors = [comicCatalog(ctx, base), bookCatalog(ctx, base)];
   await app.register(
     async (api) => {
       api.addContentTypeParser(
@@ -223,20 +226,62 @@ export async function registerOpdsRoutes(
         url: path + "/progression",
         bodyLimit: 16384,
         async handler(request, reply) {
-          const { user, rep, path, pages, progressWrite } =
-            await pagesFor(request);
+          const { user, contributor, work, rep, path: reqPath } =
+            resource(request);
           if (!user.sync) throw new ForbiddenError();
           await ensureProgressSyncEnabled(ctx.db, user.userId);
+          if (contributor.images) {
+            const { pages, progressWrite } = await pagesFor(request);
+            let progress;
+            if (request.method === "PUT") {
+              if (!user.permissions.has(progressWrite))
+                throw new ForbiddenError();
+              const result = await writeProgress(
+                ctx.readingProgress,
+                user,
+                rep,
+                pages,
+                reqPath,
+                request.body,
+              );
+              if (!result.accepted)
+                return reply
+                  .code(409)
+                  .type("application/problem+json")
+                  .send({
+                    type: "about:blank",
+                    title: "Stale progression",
+                    status: 409,
+                    current: progressionDocument(result.current, pages, reqPath),
+                  });
+              progress = result.progress;
+            } else
+              progress = await ctx.readingProgress.getProgress(user.userId, rep);
+            const body =
+              progress && progressionDocument(progress, pages, reqPath);
+            if (!body) return reply.code(204).send();
+            return reply.type(progressionType).send(body);
+          }
+
+          // Non-image representations (e.g. Books EPUB/PDF)
+          const check = await ctx.db.$client.query<{ id: string }>(
+            `SELECT r.id
+             FROM library_memberships lm
+             JOIN creative_work_expressions e ON e.work_type = 'book' AND e.work_id = lm.target_id
+             JOIN creative_work_manifestations m ON m.expression_id = e.id
+             JOIN representations r ON r.manifestation_id = m.id
+             WHERE lm.user_id = $1 AND lm.target_type = 'book' AND lm.target_id = $2
+               AND r.id = $3 AND r.status = 'active' AND r.unavailable_at IS NULL
+             LIMIT 1`,
+            [user.userId, work, rep],
+          );
+          if (!check.rows.length) throw new NotFoundError();
           let progress;
           if (request.method === "PUT") {
-            if (!user.permissions.has(progressWrite))
-              throw new ForbiddenError();
-            const result = await writeProgress(
+            const result = await writeGenericProgress(
               ctx.readingProgress,
               user,
               rep,
-              pages,
-              path,
               request.body,
             );
             if (!result.accepted)
@@ -247,12 +292,14 @@ export async function registerOpdsRoutes(
                   type: "about:blank",
                   title: "Stale progression",
                   status: 409,
-                  current: progressionDocument(result.current, pages, path),
+                  current: genericProgressionDocument(result.current, reqPath),
                 });
             progress = result.progress;
-          } else
+          } else {
             progress = await ctx.readingProgress.getProgress(user.userId, rep);
-          const body = progress && progressionDocument(progress, pages, path);
+          }
+          const body =
+            progress && genericProgressionDocument(progress, reqPath);
           if (!body) return reply.code(204).send();
           return reply.type(progressionType).send(body);
         },

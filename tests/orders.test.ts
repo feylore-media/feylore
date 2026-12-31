@@ -362,9 +362,9 @@ describe("Shared Orders API", () => {
       id: generateId(), collectionComicId: collectionId, collectedComicId: secondComicId,
       coverageType: "full", sortOrder: 0,
     });
-    await testDb.insert(schema.workReadingRecords).values({
+    await testDb.insert(schema.workConsumptionRecords).values({
       id: generateId(), userId: (await testDb.query.users.findFirst({ where: eq(schema.users.email, emails[0]!) }))!.id,
-      workType: "comic", workId: collectionId, status: "finished",
+      workType: "comic", workId: collectionId, status: "completed",
     });
     const afterCollection = await app.inject({ method: "GET", url: `/api/v1/orders/${comicOrderId}/comics/next?entry=${firstEntry!.id}`, headers: { cookie: adminCookie } });
     expect(afterCollection.json().data).toBeNull();

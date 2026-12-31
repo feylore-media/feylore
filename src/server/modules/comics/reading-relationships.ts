@@ -68,14 +68,15 @@ export async function comicReadingStates(
         SELECT max(completed_at) AS completed_at
         FROM (
           SELECT ro.completed_at
-          FROM reading_occurrences ro
+          FROM consumption_occurrences ro
           WHERE ro.user_id = $1 AND ro.work_type = 'comic'
             AND ro.work_id = c.id AND ro.status = 'completed'
+            AND ro.dismissed_at IS NULL
           UNION ALL
           SELECT wrr.updated_at
-          FROM work_reading_records wrr
+          FROM work_consumption_records wrr
           WHERE wrr.user_id = $1 AND wrr.work_type = 'comic'
-            AND wrr.work_id = c.id AND wrr.status = 'finished'
+            AND wrr.work_id = c.id AND wrr.status = 'completed'
         ) completions
       ) direct ON true
       LEFT JOIN LATERAL (
@@ -84,12 +85,12 @@ export async function comicReadingStates(
         FROM comic_collection_entries ce
         JOIN library_memberships own ON own.user_id = $1
           AND own.target_type = 'comic' AND own.target_id = ce.collection_comic_id
-        LEFT JOIN reading_occurrences ro ON ro.user_id = $1
+        LEFT JOIN consumption_occurrences ro ON ro.user_id = $1
           AND ro.work_type = 'comic' AND ro.work_id = ce.collection_comic_id
-          AND ro.status = 'completed'
-        LEFT JOIN work_reading_records wrr ON wrr.user_id = $1
+          AND ro.status = 'completed' AND ro.dismissed_at IS NULL
+        LEFT JOIN work_consumption_records wrr ON wrr.user_id = $1
           AND wrr.work_type = 'comic' AND wrr.work_id = ce.collection_comic_id
-          AND wrr.status = 'finished'
+          AND wrr.status = 'completed'
         WHERE ce.coverage_type = 'full' AND (
           ce.collected_comic_id = c.id OR (
             ce.collected_comic_id IS NULL AND ce.issue_number_text = c.issue_number_text
@@ -130,9 +131,9 @@ export async function comicReadingStates(
 export function comicCompleted(userId: string, work: SQL): SQL {
   return sql`(
     EXISTS (
-      SELECT 1 FROM work_reading_records wrr
+      SELECT 1 FROM work_consumption_records wrr
       WHERE wrr.user_id = ${userId} AND wrr.work_type = 'comic'
-        AND wrr.work_id = ${work} AND wrr.status = 'finished'
+        AND wrr.work_id = ${work} AND wrr.status = 'completed'
     )
     OR EXISTS (
       SELECT 1
@@ -152,9 +153,9 @@ export function comicCompleted(userId: string, work: SQL): SQL {
       )
         AND (
           EXISTS (
-            SELECT 1 FROM work_reading_records wrr
+            SELECT 1 FROM work_consumption_records wrr
             WHERE wrr.user_id = ${userId} AND wrr.work_type = 'comic'
-              AND wrr.work_id = ce.collection_comic_id AND wrr.status = 'finished'
+              AND wrr.work_id = ce.collection_comic_id AND wrr.status = 'completed'
           )
         )
     )

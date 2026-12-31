@@ -326,14 +326,14 @@ export class MoviesService {
     if (query.view === "continue") {
       const progressRows = await this.db
         .select({
-          subjectId: schema.userProgress.subjectId,
-          updatedAt: schema.userProgress.updatedAt,
+          subjectId: schema.representationProgress.workId,
+          updatedAt: schema.representationProgress.updatedAt,
         })
-        .from(schema.userProgress)
+        .from(schema.representationProgress)
         .where(
           and(
-            eq(schema.userProgress.userId, userId),
-            eq(schema.userProgress.subjectType, "movie"),
+            eq(schema.representationProgress.userId, userId),
+            eq(schema.representationProgress.workType, "movie"),
           ),
         );
       progressUpdatedMap = new Map(

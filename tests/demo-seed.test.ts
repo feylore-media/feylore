@@ -61,7 +61,7 @@ describe("demo initialization", () => {
     expect(await db.select().from(schema.albums)).toHaveLength(0);
     expect(await db.select().from(schema.movies)).toHaveLength(0);
     expect(await db.select().from(schema.challenges)).toHaveLength(0);
-    expect(await db.select().from(schema.bookReviews)).toHaveLength(1);
+    expect(await db.select().from(schema.userReviews)).toHaveLength(1);
     expect(await db.select().from(schema.shelves)).toHaveLength(1);
     expect(
       (await db.select({ count: count() }).from(schema.files))[0]!.count,

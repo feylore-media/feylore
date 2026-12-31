@@ -1868,42 +1868,59 @@ export class LiveTvService {
 
     // If underlyingWorkType is a local media item (movie, tv_episode, track, podcast_episode, audiobook),
     // PlaybackProvider already reports progress/history for that item when played directly; only record
-    // channel-level live_consumption_events and deduplicate by clientSessionId!
+    // channel-level live_tv consumption_sessions and deduplicate by clientSessionId!
     if (input.clientSessionId) {
-      const existing = await this.db.query.liveConsumptionEvents.findFirst({
+      const existing = await this.db.query.consumptionSessions.findFirst({
         where: and(
-          eq(schema.liveConsumptionEvents.userId, userId),
-          eq(schema.liveConsumptionEvents.clientSessionId, input.clientSessionId),
+          eq(schema.consumptionSessions.userId, userId),
+          eq(schema.consumptionSessions.mediaType, "live_tv"),
+          eq(schema.consumptionSessions.externalRecordId, input.clientSessionId),
         ),
       });
       if (existing) {
         const nextSeconds = Math.min(
           86_400,
-          Math.max(existing.actualSeconds, input.actualSeconds),
+          Math.max(existing.activeDurationSeconds ?? 0, input.actualSeconds),
         );
+        const now = new Date();
         await this.db
-          .update(schema.liveConsumptionEvents)
+          .update(schema.consumptionSessions)
           .set({
-            actualSeconds: nextSeconds,
-            occurredAt: new Date(),
+            activeDurationSeconds: nextSeconds,
+            elapsedSeconds: nextSeconds,
+            contentDurationConsumedSeconds: nextSeconds,
+            endedAt: now,
+            updatedAt: now,
           })
-          .where(eq(schema.liveConsumptionEvents.id, existing.id));
+          .where(eq(schema.consumptionSessions.id, existing.id));
         return { recordedSeconds: nextSeconds, deduplicated: true };
       }
     }
 
     const now = new Date();
-    await this.db.insert(schema.liveConsumptionEvents).values({
+    await this.db.insert(schema.consumptionSessions).values({
       id: generateId(),
       userId,
-      sourceType: input.sourceType,
-      sourceId: input.sourceId,
-      underlyingWorkType: input.underlyingWorkType ?? null,
-      underlyingWorkId: input.underlyingWorkId ?? null,
-      actualSeconds: input.actualSeconds,
-      mediaKind: input.mediaKind,
-      clientSessionId: input.clientSessionId ?? null,
-      occurredAt: now,
+      mediaType: "live_tv",
+      workType: input.sourceType,
+      workId: input.sourceId,
+      status: "ended",
+      startedAt: new Date(now.getTime() - input.actualSeconds * 1000),
+      endedAt: now,
+      elapsedSeconds: input.actualSeconds,
+      activeDurationSeconds: input.actualSeconds,
+      contentDurationConsumedSeconds: input.actualSeconds,
+      intervalPrecision: "unknown",
+      sourceType: "feylore_live_tv",
+      sourceApp: input.mediaKind,
+      clientId: input.clientSessionId ?? null,
+      externalRecordId: input.clientSessionId ?? null,
+      provenance: "observed",
+      originalValuesJson: {
+        mediaKind: input.mediaKind,
+        underlyingWorkType: input.underlyingWorkType ?? null,
+        underlyingWorkId: input.underlyingWorkId ?? null,
+      },
     });
     return { recordedSeconds: input.actualSeconds, deduplicated: false };
   }

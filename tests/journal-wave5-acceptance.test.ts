@@ -81,9 +81,9 @@ describe("Module 14 Wave 5 — Canonical Progress, Sessions, Journal, Audience &
       { id: repAudio, format: "m4b", domainModule: "audiobooks", status: "active" },
     ]);
     await db.insert(schema.libraryMemberships).values([
-      { id: randomUUID(), userId: ownerId, targetType: "book", targetId: bookId },
-      { id: randomUUID(), userId: ownerId, targetType: "audiobook", targetId: audioId },
-      { id: randomUUID(), userId: followerId, targetType: "book", targetId: bookId },
+      { userId: ownerId, targetType: "book", targetId: bookId },
+      { userId: ownerId, targetType: "audiobook", targetId: audioId },
+      { userId: followerId, targetType: "book", targetId: bookId },
     ]);
     await db.insert(schema.creativeWorkRelationships).values([
       {

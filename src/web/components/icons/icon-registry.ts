@@ -48,6 +48,7 @@ export type NavIconName =
   | "photos"
   | "ttrpg"
   | "calendar"
+  | "journal"
   | "clubs"
   | "activity"
   | "downloads"
@@ -80,6 +81,7 @@ export const NAV_ICONS: Record<NavIconName, IconPair> = {
     outline: CalendarMinimalisticOutlineIcon,
     identity: CalendarMinimalisticDuotoneIcon,
   },
+  journal: { outline: BookOutlineIcon, identity: BookDuotoneIcon },
   clubs: { outline: UsersGroupOutlineIcon, identity: UsersGroupDuotoneIcon },
   activity: { outline: HistoryOutlineIcon, identity: HistoryDuotoneIcon },
   downloads: { outline: DownloadOutlineIcon, identity: DownloadDuotoneIcon },

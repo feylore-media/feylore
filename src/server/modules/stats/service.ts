@@ -246,29 +246,36 @@ export class StatsService {
     // and strictly owner-only so personal IPTV / private channel sessions never leak).
     if (isOwner) {
       const liveWhere: SQL[] = [
-        eq(schema.liveConsumptionEvents.userId, userId),
-        isNull(schema.liveConsumptionEvents.underlyingWorkId),
-        gte(schema.liveConsumptionEvents.occurredAt, fromDate),
+        eq(schema.consumptionSessions.userId, userId),
+        eq(schema.consumptionSessions.mediaType, "live_tv"),
+        isNull(schema.consumptionSessions.dismissedAt),
+        gte(schema.consumptionSessions.startedAt, fromDate),
       ];
       if (toDate !== null) {
-        liveWhere.push(lte(schema.liveConsumptionEvents.occurredAt, toDate));
+        liveWhere.push(lte(schema.consumptionSessions.startedAt, toDate));
       }
       const liveRows = await this.db
         .select()
-        .from(schema.liveConsumptionEvents)
+        .from(schema.consumptionSessions)
         .where(and(...liveWhere));
 
       for (const lr of liveRows) {
+        const orig = lr.originalValuesJson as {
+          mediaKind?: string;
+          underlyingWorkId?: string | null;
+        } | null;
+        if (orig?.underlyingWorkId != null) continue;
+        const mediaKind = orig?.mediaKind ?? lr.sourceApp;
         const mappedMediaType: StatsMediaType =
-          lr.mediaKind === "audio" ? "music" : "tv";
+          mediaKind === "audio" ? "music" : "tv";
         if (mediaType !== null && mediaType !== mappedMediaType) continue;
         facts.push({
           kind: "session",
           mediaType: mappedMediaType,
-          subjectType: lr.sourceType,
-          subjectId: lr.sourceId,
-          occurredAt: lr.occurredAt,
-          value: lr.actualSeconds,
+          subjectType: lr.workType,
+          subjectId: lr.workId,
+          occurredAt: lr.endedAt ?? lr.startedAt,
+          value: lr.activeDurationSeconds ?? 0,
           unit: "seconds",
           ratingScale: null,
           snapshot: {},
@@ -302,24 +309,27 @@ export class StatsService {
            JOIN library_memberships source_lm ON source_lm.user_id = $1
              AND source_lm.target_type = 'comic' AND source_lm.target_id = ce.collection_comic_id
            JOIN LATERAL (
-             SELECT ro.completed_at FROM reading_occurrences ro
+             SELECT ro.completed_at FROM consumption_occurrences ro
              WHERE ro.user_id = $1 AND ro.work_type = 'comic'
                AND ro.work_id = ce.collection_comic_id AND ro.status = 'completed'
+               AND ro.dismissed_at IS NULL
              UNION ALL
-             SELECT wrr.updated_at FROM work_reading_records wrr
+             SELECT wrr.updated_at FROM work_consumption_records wrr
              WHERE wrr.user_id = $1 AND wrr.work_type = 'comic'
-               AND wrr.work_id = ce.collection_comic_id AND wrr.status = 'finished'
-               AND NOT EXISTS (SELECT 1 FROM reading_occurrences ro
+               AND wrr.work_id = ce.collection_comic_id AND wrr.status = 'completed'
+               AND NOT EXISTS (SELECT 1 FROM consumption_occurrences ro
                  WHERE ro.user_id = $1 AND ro.work_type = 'comic'
-                   AND ro.work_id = wrr.work_id AND ro.status = 'completed')
+                   AND ro.work_id = wrr.work_id AND ro.status = 'completed'
+                   AND ro.dismissed_at IS NULL)
            ) source ON ($2::timestamptz IS NULL OR source.completed_at >= $2)
              AND ($3::timestamptz IS NULL OR source.completed_at < $3)
            WHERE NOT EXISTS (
-             SELECT 1 FROM reading_occurrences ro WHERE ro.user_id = $1
+             SELECT 1 FROM consumption_occurrences ro WHERE ro.user_id = $1
                AND ro.work_type = 'comic' AND ro.work_id = c.id AND ro.status = 'completed'
+               AND ro.dismissed_at IS NULL
            ) AND NOT EXISTS (
-             SELECT 1 FROM work_reading_records wrr WHERE wrr.user_id = $1
-               AND wrr.work_type = 'comic' AND wrr.work_id = c.id AND wrr.status = 'finished'
+             SELECT 1 FROM work_consumption_records wrr WHERE wrr.user_id = $1
+               AND wrr.work_type = 'comic' AND wrr.work_id = c.id AND wrr.status = 'completed'
            )
            ORDER BY c.id, source.completed_at DESC, ce.collection_comic_id`,
           [userId, fromDate, toDate],

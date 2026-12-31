@@ -220,7 +220,7 @@ export class PersonalScrobbleService {
     // Persist per-event scrobble delivery state for duplicate prevention & audit
     if (payload.eventId) {
       await this.db
-        .update(schema.musicListeningEvents)
+        .update(schema.consumptionSessions)
         .set({
           scrobbleStateJson: {
             listenbrainz: result.listenbrainz,
@@ -231,7 +231,7 @@ export class PersonalScrobbleService {
               : {}),
           },
         })
-        .where(eq(schema.musicListeningEvents.id, payload.eventId));
+        .where(eq(schema.consumptionSessions.id, payload.eventId));
     }
 
     return result;

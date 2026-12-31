@@ -1286,20 +1286,20 @@ export class ComicsService {
     ];
     const records = await this.db
       .select({
-        workId: schema.workReadingRecords.workId,
-        status: schema.workReadingRecords.status,
+        workId: schema.workConsumptionRecords.workId,
+        status: schema.workConsumptionRecords.status,
       })
-      .from(schema.workReadingRecords)
+      .from(schema.workConsumptionRecords)
       .where(
         and(
-          eq(schema.workReadingRecords.userId, userId),
-          eq(schema.workReadingRecords.workType, "comic"),
-          inArray(schema.workReadingRecords.workId, comicIds),
+          eq(schema.workConsumptionRecords.userId, userId),
+          eq(schema.workConsumptionRecords.workType, "comic"),
+          inArray(schema.workConsumptionRecords.workId, comicIds),
         ),
       );
     const finished = new Set(
       records
-        .filter((record) => record.status === "finished")
+        .filter((record) => record.status === "completed")
         .map((record) => record.workId),
     );
     const collectionRead = finished.has(collection.id);
@@ -1451,7 +1451,7 @@ export class ComicsService {
     const isRead = comicCompleted(userId, sql`${schema.comics.id}`);
     const scope = selection?.view;
     const work = schema.comics.id;
-    const lastRead = sql`(select max(rp.updated_at) from reading_progress rp
+    const lastRead = sql`(select max(rp.updated_at) from representation_progress rp
       join representations active on active.id=rp.representation_id and active.status='active' and active.unavailable_at is null
       where rp.user_id=${userId} and rp.work_type='comic' and rp.work_id=${work} and rp.completed_at is null)`;
     const shelfPosition = sql`(select si.sort_order from shelf_items si join shelves sh on sh.id=si.shelf_id

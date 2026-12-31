@@ -481,7 +481,7 @@ describe("Presence 1.0", () => {
       format: "epub",
     });
     // User B has 88% progress on the shared representation; User A has none.
-    await db.insert(schema.readingProgress).values({
+    await db.insert(schema.representationProgress).values({
       id: generateId(),
       userId: userBId,
       representationId: repId,

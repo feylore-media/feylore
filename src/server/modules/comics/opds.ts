@@ -1,4 +1,4 @@
-﻿import { PERMISSIONS as P } from "../../../shared/permissions.js";
+import { PERMISSIONS as P } from "../../../shared/permissions.js";
 import { ForbiddenError, NotFoundError } from "../../../shared/errors.js";
 import type { AppContext } from "../../context.js";
 import {
@@ -61,7 +61,7 @@ async function resources(
  join representation_files rf on rf.representation_id=r.id and (rf.role is null or rf.role='primary')
  join files f on f.id=rf.file_id and f.missing_at is null and f.size>0
  left join comic_representation_details d on d.representation_id=r.id
- left join reading_progress p on p.user_id=lm.user_id and p.representation_id=coalesce((d.archive_state->>'source')::uuid,r.id)
+ left join representation_progress p on p.user_id=lm.user_id and p.representation_id=coalesce((d.archive_state->>'source')::uuid,r.id)
  where lm.user_id=$1 and lm.target_type='comic' and e.work_id=any($2::text[])
  and r.status='active' and r.removed_at is null and r.unavailable_at is null and lower(r.format) in ('cbz','cbr','cb7','pdf')
  and ($3::uuid is null or r.id=$3) order by e.work_id,r.id,rf.sort_order limit 128`,

@@ -971,38 +971,38 @@ export class UniverseService {
       readingIds.length
         ? this.db
             .select({
-              workType: schema.readingProgress.workType,
-              workId: schema.readingProgress.workId,
-              locatorJson: schema.readingProgress.locatorJson,
-              completedAt: schema.readingProgress.completedAt,
-              updatedAt: schema.readingProgress.updatedAt,
+              workType: schema.representationProgress.workType,
+              workId: schema.representationProgress.workId,
+              locatorJson: schema.representationProgress.locatorJson,
+              completedAt: schema.representationProgress.completedAt,
+              updatedAt: schema.representationProgress.updatedAt,
             })
-            .from(schema.readingProgress)
+            .from(schema.representationProgress)
             .where(
               and(
-                eq(schema.readingProgress.userId, userId),
-                inArray(schema.readingProgress.workId, readingIds),
+                eq(schema.representationProgress.userId, userId),
+                inArray(schema.representationProgress.workId, readingIds),
               ),
             )
-            .orderBy(desc(schema.readingProgress.updatedAt))
+            .orderBy(desc(schema.representationProgress.updatedAt))
             .limit(16)
         : Promise.resolve([]),
       mediaIds.length
         ? this.db
             .select({
-              subjectType: schema.userProgress.subjectType,
-              subjectId: schema.userProgress.subjectId,
-              locatorJson: schema.userProgress.locatorJson,
-              updatedAt: schema.userProgress.updatedAt,
+              subjectType: schema.representationProgress.workType,
+              subjectId: schema.representationProgress.workId,
+              locatorJson: schema.representationProgress.locatorJson,
+              updatedAt: schema.representationProgress.updatedAt,
             })
-            .from(schema.userProgress)
+            .from(schema.representationProgress)
             .where(
               and(
-                eq(schema.userProgress.userId, userId),
-                inArray(schema.userProgress.subjectId, mediaIds),
+                eq(schema.representationProgress.userId, userId),
+                inArray(schema.representationProgress.workId, mediaIds),
               ),
             )
-            .orderBy(desc(schema.userProgress.updatedAt))
+            .orderBy(desc(schema.representationProgress.updatedAt))
             .limit(16)
         : Promise.resolve([]),
     ]);
@@ -1792,41 +1792,42 @@ export class UniverseService {
       const [rpRows, wrRows, upRows] = await Promise.all([
         this.db
           .select({
-            workType: schema.readingProgress.workType,
-            workId: schema.readingProgress.workId,
-            completedAt: schema.readingProgress.completedAt,
+            workType: schema.representationProgress.workType,
+            workId: schema.representationProgress.workId,
+            completedAt: schema.representationProgress.completedAt,
           })
-          .from(schema.readingProgress)
+          .from(schema.representationProgress)
           .where(
             and(
-              eq(schema.readingProgress.userId, user.id),
-              inArray(schema.readingProgress.workId, spoilerWorkIds),
+              eq(schema.representationProgress.userId, user.id),
+              inArray(schema.representationProgress.workId, spoilerWorkIds),
             ),
           ),
         this.db
           .select({
-            workType: schema.workReadingRecords.workType,
-            workId: schema.workReadingRecords.workId,
+            workType: schema.workConsumptionRecords.workType,
+            workId: schema.workConsumptionRecords.workId,
           })
-          .from(schema.workReadingRecords)
+          .from(schema.workConsumptionRecords)
           .where(
             and(
-              eq(schema.workReadingRecords.userId, user.id),
-              eq(schema.workReadingRecords.status, "finished"),
-              inArray(schema.workReadingRecords.workId, spoilerWorkIds),
+              eq(schema.workConsumptionRecords.userId, user.id),
+              eq(schema.workConsumptionRecords.status, "completed"),
+              inArray(schema.workConsumptionRecords.workId, spoilerWorkIds),
             ),
           ),
         this.db
           .select({
-            subjectType: schema.userProgress.subjectType,
-            subjectId: schema.userProgress.subjectId,
-            locatorJson: schema.userProgress.locatorJson,
+            subjectType: schema.representationProgress.workType,
+            subjectId: schema.representationProgress.workId,
+            completedAt: schema.representationProgress.completedAt,
+            locatorJson: schema.representationProgress.locatorJson,
           })
-          .from(schema.userProgress)
+          .from(schema.representationProgress)
           .where(
             and(
-              eq(schema.userProgress.userId, user.id),
-              inArray(schema.userProgress.subjectId, spoilerWorkIds),
+              eq(schema.representationProgress.userId, user.id),
+              inArray(schema.representationProgress.workId, spoilerWorkIds),
             ),
           ),
       ]);
@@ -1837,7 +1838,7 @@ export class UniverseService {
         completedSpoilers.add(`${r.workType}:${r.workId}`);
       }
       for (const r of upRows) {
-        if (r.locatorJson?.completed === true) {
+        if (r.completedAt || r.locatorJson?.completed === true) {
           completedSpoilers.add(`${r.subjectType}:${r.subjectId}`);
         }
       }

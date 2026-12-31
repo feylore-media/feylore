@@ -34,14 +34,14 @@ const dimension: RatingDimension = {
 function fixture() {
   let row: BookReviewRecord | null = null;
   const db = {
-    query: { bookReviews: { findFirst: async () => row } },
+    query: { userReviews: { findFirst: async () => row } },
     insert: () => ({
       values: async (values: Partial<BookReviewRecord>) => {
         row = {
           status: "draft",
-          externalPosts: {},
-          completedAt: null,
-          reviewEdited: false,
+          externalPostsJson: {},
+          publishedAt: null,
+          legacyRubricSnapshotJson: {},
           ...values,
         } as BookReviewRecord;
       },

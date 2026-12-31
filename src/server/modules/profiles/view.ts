@@ -620,9 +620,9 @@ async function resolveCurrentlyReading(
   if (!canSee) return [];
   const rows = await db
     .select()
-    .from(schema.readingProgress)
-    .where(eq(schema.readingProgress.userId, ownerId))
-    .orderBy(desc(schema.readingProgress.updatedAt))
+    .from(schema.representationProgress)
+    .where(eq(schema.representationProgress.userId, ownerId))
+    .orderBy(desc(schema.representationProgress.updatedAt))
     .limit(Math.min(Math.max(limit, 1), 10));
   const items: Array<{
     workType: string;

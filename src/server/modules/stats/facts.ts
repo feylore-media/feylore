@@ -138,6 +138,74 @@ export class StatsFactRecorder {
       );
   }
 
+  /**
+   * Deterministic upsert for mutable session/occurrence facts.
+   */
+  async upsertFact(input: RecordFactInput): Promise<boolean> {
+    const snapshot = input.snapshot ?? (await this.resolveSnapshot(input));
+    const mediaType = input.mediaType ?? mediaTypeForSubjectType(input.subjectType);
+    const value = input.value ?? 0;
+    const unit = input.unit ?? "count";
+    const kind = input.kind ?? "completed";
+
+    const result = await this.db
+      .insert(schema.userStatFacts)
+      .values({
+        id: generateId(),
+        userId: input.userId,
+        kind,
+        mediaType,
+        subjectType: input.subjectType,
+        subjectId: input.subjectId,
+        occurredAt: input.occurredAt,
+        value,
+        unit,
+        ratingScale: input.ratingScale ?? null,
+        snapshot,
+        visibility: input.visibility ?? "private",
+        source: input.source,
+        sourceKey: input.sourceKey,
+      })
+      .onConflictDoUpdate({
+        target: [
+          schema.userStatFacts.userId,
+          schema.userStatFacts.kind,
+          schema.userStatFacts.source,
+          schema.userStatFacts.sourceKey,
+        ],
+        set: {
+          occurredAt: input.occurredAt,
+          value,
+          unit,
+          ratingScale: input.ratingScale ?? null,
+          snapshot,
+          visibility: input.visibility ?? "private",
+          mediaType,
+        },
+      });
+
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  /**
+   * Deterministic deletion for dismissed or permanently deleted sessions/occurrences.
+   */
+  async deleteBySource(
+    userId: string,
+    source: string,
+    sourceKey: string,
+  ): Promise<void> {
+    await this.db
+      .delete(schema.userStatFacts)
+      .where(
+        and(
+          eq(schema.userStatFacts.userId, userId),
+          eq(schema.userStatFacts.source, source),
+          eq(schema.userStatFacts.sourceKey, sourceKey),
+        ),
+      );
+  }
+
   private async resolveSnapshot(
     input: RecordFactInput,
   ): Promise<Record<string, unknown>> {

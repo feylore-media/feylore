@@ -197,6 +197,13 @@
       "when": 1799404800000,
       "tag": "0027_journal_reviews_visibility_and_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1799491200000,
+      "tag": "0028_drop_legacy_progress_and_history_tables",
+      "breakpoints": true
     }
   ]
 }

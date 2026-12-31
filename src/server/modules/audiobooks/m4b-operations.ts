@@ -642,20 +642,23 @@ export async function runAudiobookM4bJob(
       client.release();
     }
 
-    // Exact timeline conversion for reading_progress when converting source -> M4B
+    // Exact timeline conversion for representation_progress when converting source -> M4B
     if (action === "convert" && newRepId !== representationId) {
       const userProgRows = await ctx.db
         .select()
-        .from(s.userProgress)
+        .from(s.representationProgress)
         .where(
           and(
-            eq(s.userProgress.subjectType, "audiobook"),
-            eq(s.userProgress.subjectId, audiobook.id),
-            eq(s.userProgress.representationId, representationId),
+            eq(s.representationProgress.workType, "audiobook"),
+            eq(s.representationProgress.workId, audiobook.id),
+            eq(s.representationProgress.representationId, representationId),
           ),
         );
       for (const row of userProgRows) {
-        const loc = row.locatorJson as {
+        const prov = row.nativeProvenanceJson as {
+          rawValue?: { trackIndex?: number; positionSeconds?: number };
+        } | null;
+        const loc = (prov?.rawValue ?? row.locatorJson) as {
           trackIndex?: number;
           positionSeconds?: number;
         };
@@ -679,15 +682,18 @@ export async function runAudiobookM4bJob(
 
       const existingProgress = await ctx.db
         .select()
-        .from(s.readingProgress)
+        .from(s.representationProgress)
         .where(
           and(
-            eq(s.readingProgress.representationId, representationId),
-            isNull(s.readingProgress.completedAt),
+            eq(s.representationProgress.representationId, representationId),
+            isNull(s.representationProgress.completedAt),
           ),
         );
       for (const row of existingProgress) {
-        const loc = row.locatorJson as {
+        const prov = row.nativeProvenanceJson as {
+          rawValue?: { trackIndex?: number; positionSeconds?: number };
+        } | null;
+        const loc = (prov?.rawValue ?? row.locatorJson) as {
           trackIndex?: number;
           positionSeconds?: number;
         };

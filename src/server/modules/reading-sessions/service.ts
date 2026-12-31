@@ -11,6 +11,13 @@ import type {
 } from "../../../shared/reading-sessions.js";
 import type { ReadingSessionPolicy } from "./policy.js";
 import { maxSessionActiveDuration } from "../reading-activity/validate-duration.js";
+import { resolveWorkFromRepresentation } from "../reading-progress/resolve-work.js";
+
+function mediaTypeForWork(workType: string): "books" | "comics" | "audiobooks" {
+  if (workType === "comic") return "comics";
+  if (workType === "audiobook") return "audiobooks";
+  return "books";
+}
 
 export class ReadingSessionService {
   constructor(
@@ -19,14 +26,14 @@ export class ReadingSessionService {
   ) {}
 
   private toPublic(
-    row: typeof schema.readingSessions.$inferSelect,
+    row: typeof schema.consumptionSessions.$inferSelect,
   ): ReadingSessionPublic {
     return {
       id: row.id,
-      representationId: row.representationId,
+      representationId: row.representationId ?? "",
       startedAt: row.startedAt.toISOString(),
       endedAt: row.endedAt?.toISOString() ?? null,
-      activeDuration: row.activeDuration,
+      activeDuration: row.activeDurationSeconds ?? 0,
       startingLocator: row.startingLocatorJson
         ? readingLocatorSchema.parse(row.startingLocatorJson)
         : null,
@@ -36,7 +43,8 @@ export class ReadingSessionService {
       deviceId: row.deviceId,
       clientId: row.clientId,
       status: row.status as ReadingSessionStatus,
-      qualifiedAt: row.qualifiedAt?.toISOString() ?? null,
+      qualifiedAt:
+        row.status === "qualified" ? row.updatedAt.toISOString() : null,
     };
   }
 
@@ -44,10 +52,10 @@ export class ReadingSessionService {
     userId: string,
     sessionId: string,
   ): Promise<ReadingSessionPublic | null> {
-    const row = await this.db.query.readingSessions.findFirst({
+    const row = await this.db.query.consumptionSessions.findFirst({
       where: and(
-        eq(schema.readingSessions.id, sessionId),
-        eq(schema.readingSessions.userId, userId),
+        eq(schema.consumptionSessions.id, sessionId),
+        eq(schema.consumptionSessions.userId, userId),
       ),
     });
     return row ? this.toPublic(row) : null;
@@ -62,24 +70,28 @@ export class ReadingSessionService {
       limit?: number;
     },
   ): Promise<ReadingSessionPublic[]> {
-    const conditions = [eq(schema.readingSessions.userId, userId)];
+    const conditions = [
+      eq(schema.consumptionSessions.userId, userId),
+      isNull(schema.consumptionSessions.dismissedAt),
+      isNull(schema.consumptionSessions.mergedIntoSessionId),
+    ];
     if (filters.representationId) {
       conditions.push(
-        eq(schema.readingSessions.representationId, filters.representationId),
+        eq(schema.consumptionSessions.representationId, filters.representationId),
       );
     }
     if (filters.status) {
-      conditions.push(eq(schema.readingSessions.status, filters.status));
+      conditions.push(eq(schema.consumptionSessions.status, filters.status));
     }
     if (filters.qualifiedOnly) {
-      conditions.push(eq(schema.readingSessions.status, "qualified"));
+      conditions.push(eq(schema.consumptionSessions.status, "qualified"));
     }
 
     const rows = await this.db
       .select()
-      .from(schema.readingSessions)
+      .from(schema.consumptionSessions)
       .where(and(...conditions))
-      .orderBy(desc(schema.readingSessions.startedAt))
+      .orderBy(desc(schema.consumptionSessions.startedAt))
       .limit(filters.limit ?? 50);
 
     return rows.map((r) => this.toPublic(r));
@@ -91,19 +103,19 @@ export class ReadingSessionService {
     clientId?: string | null,
   ) {
     const openConditions = [
-      eq(schema.readingSessions.userId, userId),
-      eq(schema.readingSessions.representationId, representationId),
-      isNull(schema.readingSessions.endedAt),
+      eq(schema.consumptionSessions.userId, userId),
+      eq(schema.consumptionSessions.representationId, representationId),
+      isNull(schema.consumptionSessions.endedAt),
     ];
     if (clientId) {
-      openConditions.push(eq(schema.readingSessions.clientId, clientId));
+      openConditions.push(eq(schema.consumptionSessions.clientId, clientId));
     }
 
     const rows = await this.db
       .select()
-      .from(schema.readingSessions)
+      .from(schema.consumptionSessions)
       .where(and(...openConditions))
-      .orderBy(desc(schema.readingSessions.startedAt))
+      .orderBy(desc(schema.consumptionSessions.startedAt))
       .limit(1);
 
     return rows[0] ?? null;
@@ -122,17 +134,43 @@ export class ReadingSessionService {
     const id = generateId();
     const now = new Date();
     const startedAt = input.startedAt ?? now;
-    await this.db.insert(schema.readingSessions).values({
+    let workType = "book";
+    let workId = representationId;
+    try {
+      const w = await resolveWorkFromRepresentation(this.db, representationId);
+      workType = w.workType;
+      workId = w.workId;
+    } catch {
+      // Fallback opaque id
+    }
+
+    await this.db.insert(schema.consumptionSessions).values({
       id,
       userId,
+      mediaType: mediaTypeForWork(workType),
+      workType,
+      workId,
       representationId,
       startedAt,
-      startingLocatorJson: input.startingLocator ?? null,
-      endingLocatorJson: input.startingLocator ?? null,
+      activeDurationSeconds: 0,
+      contentDurationConsumedSeconds: 0,
+      intervalPrecision: "exact_intervals",
+      startingLocatorJson: (input.startingLocator ?? null) as Record<
+        string,
+        unknown
+      > | null,
+      endingLocatorJson: (input.startingLocator ?? null) as Record<
+        string,
+        unknown
+      > | null,
       deviceId: input.deviceId,
       clientId: input.clientId,
       status: "pending",
+      sourceType: "feylore",
+      provenance: "observed",
       lastHeartbeatAt: now,
+      createdAt: now,
+      updatedAt: now,
     });
     return this.getSession(userId, id);
   }
@@ -142,8 +180,8 @@ export class ReadingSessionService {
     activeDuration: number,
     now: Date,
   ) {
-    const session = await this.db.query.readingSessions.findFirst({
-      where: eq(schema.readingSessions.id, sessionId),
+    const session = await this.db.query.consumptionSessions.findFirst({
+      where: eq(schema.consumptionSessions.id, sessionId),
     });
     if (!session || session.status === "ended") return;
 
@@ -152,12 +190,12 @@ export class ReadingSessionService {
       activeDuration >= this.policy.qualificationSeconds
     ) {
       await this.db
-        .update(schema.readingSessions)
+        .update(schema.consumptionSessions)
         .set({
           status: "qualified",
-          qualifiedAt: session.qualifiedAt ?? now,
+          updatedAt: now,
         })
-        .where(eq(schema.readingSessions.id, sessionId));
+        .where(eq(schema.consumptionSessions.id, sessionId));
     }
   }
 
@@ -173,10 +211,10 @@ export class ReadingSessionService {
     },
   ): Promise<ReadingSessionPublic> {
     const now = new Date();
-    let session: typeof schema.readingSessions.$inferSelect | null =
+    let session: typeof schema.consumptionSessions.$inferSelect | null =
       await this.findOpenSession(userId, representationId, input.clientId);
 
-    if (session) {
+    if (session && session.lastHeartbeatAt) {
       const gapSeconds =
         (now.getTime() - session.lastHeartbeatAt.getTime()) / 1000;
       if (gapSeconds > this.policy.inactivitySeconds) {
@@ -195,22 +233,21 @@ export class ReadingSessionService {
         startedAt: input.startedAt,
       });
       if (!created) throw new NotFoundError("Session not found");
-      const row = await this.db.query.readingSessions.findFirst({
-        where: eq(schema.readingSessions.id, created.id),
+      const row = await this.db.query.consumptionSessions.findFirst({
+        where: eq(schema.consumptionSessions.id, created.id),
       });
       if (!row) throw new NotFoundError("Session not found");
       session = row;
     }
-
-    if (!session) throw new NotFoundError("Session not found");
 
     const maxAllowed = maxSessionActiveDuration(
       session.startedAt,
       session.endedAt,
       now,
     );
+    const currentActive = session.activeDurationSeconds ?? 0;
     const newActiveDuration = Math.min(
-      session.activeDuration + input.duration,
+      currentActive + input.duration,
       maxAllowed,
     );
 
@@ -219,16 +256,18 @@ export class ReadingSessionService {
       : input.locator;
 
     await this.db
-      .update(schema.readingSessions)
+      .update(schema.consumptionSessions)
       .set({
-        activeDuration: newActiveDuration,
-        startingLocatorJson: startingLocator,
-        endingLocatorJson: input.locator,
+        activeDurationSeconds: newActiveDuration,
+        contentDurationConsumedSeconds: newActiveDuration,
+        startingLocatorJson: startingLocator as Record<string, unknown>,
+        endingLocatorJson: input.locator as Record<string, unknown>,
         lastHeartbeatAt: now,
         deviceId: input.deviceId ?? session.deviceId,
         clientId: input.clientId ?? session.clientId,
+        updatedAt: now,
       })
-      .where(eq(schema.readingSessions.id, session.id));
+      .where(eq(schema.consumptionSessions.id, session.id));
 
     await this.qualifyIfNeeded(session.id, newActiveDuration, now);
 
@@ -241,10 +280,10 @@ export class ReadingSessionService {
     sessionId: string,
     input?: { endingLocator?: ReadingLocator },
   ): Promise<ReadingSessionPublic | null> {
-    const session = await this.db.query.readingSessions.findFirst({
+    const session = await this.db.query.consumptionSessions.findFirst({
       where: and(
-        eq(schema.readingSessions.id, sessionId),
-        eq(schema.readingSessions.userId, userId),
+        eq(schema.consumptionSessions.id, sessionId),
+        eq(schema.consumptionSessions.userId, userId),
       ),
     });
     if (!session) return null;
@@ -252,15 +291,21 @@ export class ReadingSessionService {
 
     const now = new Date();
     await this.db
-      .update(schema.readingSessions)
+      .update(schema.consumptionSessions)
       .set({
         endedAt: now,
+        elapsedSeconds: Math.max(
+          0,
+          Math.round((now.getTime() - session.startedAt.getTime()) / 1000),
+        ),
         status: "ended",
-        endingLocatorJson:
-          input?.endingLocator ?? session.endingLocatorJson ?? null,
+        endingLocatorJson: (input?.endingLocator ??
+          session.endingLocatorJson ??
+          null) as Record<string, unknown> | null,
         lastHeartbeatAt: now,
+        updatedAt: now,
       })
-      .where(eq(schema.readingSessions.id, sessionId));
+      .where(eq(schema.consumptionSessions.id, sessionId));
 
     return this.getSession(userId, sessionId);
   }

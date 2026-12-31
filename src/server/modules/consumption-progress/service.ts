@@ -130,6 +130,7 @@ export class ConsumptionProgressService {
         eq(schema.representationProgress.workType, work.workType),
         eq(schema.representationProgress.workId, work.workId),
         isNull(schema.representationProgress.representationId),
+        eq(schema.representationProgress.isFilelessManual, true),
       ),
     });
   }
@@ -300,6 +301,7 @@ export class ConsumptionProgressService {
           workType: work.workType,
           workId: work.workId,
           representationId,
+          isFilelessManual: representationId === null,
           occurrenceId,
           locatorJson: nextLocator as unknown as Record<string, unknown>,
           nativeProvenanceJson: (input.nativeProvenance ??

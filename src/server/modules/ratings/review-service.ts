@@ -19,7 +19,7 @@ import {
 } from "../../../shared/ratings.js";
 import type { RatingConfigService } from "./config-service.js";
 
-export type BookReviewRecord = typeof schema.bookReviews.$inferSelect;
+export type BookReviewRecord = typeof schema.userReviews.$inferSelect;
 
 export interface ReviewContext {
   userId: string;
@@ -30,23 +30,36 @@ export interface ReviewContext {
 
 type VocabTermRow = typeof schema.metadataVocabularyTerms.$inferSelect;
 
+interface RubricSnapshot {
+  suggestedRating?: number | null;
+  finalRating?: number | null;
+  coreValues?: Record<string, number>;
+  genreValues?: Record<string, Record<string, number>>;
+  reviewEdited?: boolean;
+}
+
+function getRubric(row: BookReviewRecord): RubricSnapshot {
+  return (row.legacyRubricSnapshotJson ?? {}) as RubricSnapshot;
+}
+
 function mapReview(row: BookReviewRecord): BookReview {
+  const rubric = getRubric(row);
   return {
-    status: row.status as BookReviewStatus,
-    recommendation: row.recommendation,
-    suggestedRating: row.suggestedRating,
-    finalRating: row.finalRating,
-    coreValues: row.coreValues ?? {},
-    genreValues: row.genreValues ?? {},
-    trajectory: (row.trajectory ?? []) as TrajectoryPoint[],
+    status: (row.status === "published" ? "completed" : "draft") as BookReviewStatus,
+    recommendation: (row.recommendation as "yes" | "no" | null) ?? null,
+    suggestedRating: rubric.suggestedRating ?? null,
+    finalRating: rubric.finalRating ?? null,
+    coreValues: rubric.coreValues ?? {},
+    genreValues: rubric.genreValues ?? {},
+    trajectory: (row.trajectoryJson ?? []) as TrajectoryPoint[],
     summary: row.summary,
-    review: row.review,
-    reviewEdited: row.reviewEdited,
-    externalPosts: (row.externalPosts ?? {}) as Record<
+    review: row.body,
+    reviewEdited: Boolean(rubric.reviewEdited),
+    externalPosts: (row.externalPostsJson ?? {}) as Record<
       string,
       ExternalPostState
     >,
-    completedAt: row.completedAt ? row.completedAt.toISOString() : null,
+    completedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
   };
 }
 
@@ -57,12 +70,7 @@ export class ReviewService {
   ) {}
 
   async getReview(userId: string, bookId: string): Promise<BookReview | null> {
-    const row = await this.db.query.bookReviews.findFirst({
-      where: and(
-        eq(schema.bookReviews.userId, userId),
-        eq(schema.bookReviews.bookId, bookId),
-      ),
-    });
+    const row = await this.getRow(userId, bookId);
     return row ? mapReview(row) : null;
   }
 
@@ -98,17 +106,18 @@ export class ReviewService {
         this.config.listEnabledGenreDefinitions(),
       ]);
 
+    const existingRubric = existing ? getRubric(existing) : {};
     const coreKeys = new Set(coreDimensions.map((d) => d.key));
     const coreValues = filterDimensionValues(
-      draft.coreValues ?? existing?.coreValues ?? {},
+      draft.coreValues ?? existingRubric.coreValues ?? {},
       [...coreKeys],
     );
     const genreValues = filterGenreValues(
-      draft.genreValues ?? existing?.genreValues ?? {},
+      draft.genreValues ?? existingRubric.genreValues ?? {},
       genreDefinitions,
     );
     const trajectory = normalizeTrajectory(
-      draft.trajectory ?? existing?.trajectory ?? [],
+      draft.trajectory ?? existing?.trajectoryJson ?? [],
     );
     const suggestedRating = this.computeSuggestedRating(
       coreValues,
@@ -120,25 +129,23 @@ export class ReviewService {
     );
 
     const now = new Date();
+    const existingExternalPosts = (existing?.externalPostsJson ?? {}) as Record<
+      string,
+      ExternalPostState
+    >;
     const contentChanged =
       existing &&
       ((draft.finalRating !== undefined &&
-        draft.finalRating !== existing.finalRating) ||
+        draft.finalRating !== (existingRubric.finalRating ?? null)) ||
         (draft.recommendation !== undefined &&
           draft.recommendation !== existing.recommendation) ||
         (draft.summary !== undefined && draft.summary !== existing.summary) ||
-        (draft.review !== undefined && draft.review !== existing.review));
+        (draft.review !== undefined && draft.review !== existing.body));
     const values = {
       userId: context.userId,
-      bookId: context.bookId,
-      coreValues,
-      genreValues,
-      trajectory,
-      suggestedRating,
-      finalRating:
-        draft.finalRating !== undefined
-          ? draft.finalRating
-          : (existing?.finalRating ?? null),
+      workType: "book",
+      workId: context.bookId,
+      trajectoryJson: trajectory,
       recommendation:
         draft.recommendation !== undefined
           ? draft.recommendation
@@ -147,23 +154,33 @@ export class ReviewService {
         draft.summary !== undefined
           ? draft.summary
           : (existing?.summary ?? null),
-      review:
-        draft.review !== undefined ? draft.review : (existing?.review ?? null),
+      body:
+        draft.review !== undefined ? draft.review : (existing?.body ?? null),
       // Draft edits must be finalized again before they can be posted.
       status: "draft" as const,
-      reviewEdited: !!contentChanged || (existing?.reviewEdited ?? false),
+      externalPostsJson: existingExternalPosts,
+      legacyRubricSnapshotJson: {
+        coreValues,
+        genreValues,
+        suggestedRating,
+        finalRating:
+          draft.finalRating !== undefined
+            ? draft.finalRating
+            : (existingRubric.finalRating ?? null),
+        reviewEdited: !!contentChanged || Boolean(existingRubric.reviewEdited),
+      },
       updatedAt: now,
     };
 
     if (existing) {
       await this.db
-        .update(schema.bookReviews)
+        .update(schema.userReviews)
         .set(values)
-        .where(eq(schema.bookReviews.id, existing.id));
+        .where(eq(schema.userReviews.id, existing.id));
       return mapReview((await this.getRow(context.userId, context.bookId))!);
     }
 
-    await this.db.insert(schema.bookReviews).values({
+    await this.db.insert(schema.userReviews).values({
       id: randomUUID(),
       ...values,
     });
@@ -189,17 +206,18 @@ export class ReviewService {
     if (!current) {
       throw new NotFoundError("No rating draft exists for this book");
     }
-    const existingPosts = (current.externalPosts ?? {}) as Record<
+    const currentRubric = getRubric(current);
+    const existingPosts = (current.externalPostsJson ?? {}) as Record<
       string,
       ExternalPostState
     >;
     const externalPosts: Record<string, ExternalPostState> = {};
     for (const [key, state] of Object.entries(existingPosts)) {
       const changed =
-        (current.finalRating !== null &&
-          current.finalRating !== input.finalRating) ||
+        (currentRubric.finalRating != null &&
+          currentRubric.finalRating !== input.finalRating) ||
         input.reviewEdited ||
-        current.reviewEdited;
+        Boolean(currentRubric.reviewEdited);
       if (state.status === "posted" && changed) {
         externalPosts[key] = {
           ...state,
@@ -212,30 +230,34 @@ export class ReviewService {
 
     const now = new Date();
     await this.db
-      .update(schema.bookReviews)
+      .update(schema.userReviews)
       .set({
-        status: "completed",
-        finalRating: input.finalRating,
+        status: "published",
         recommendation: input.recommendation ?? current.recommendation,
         summary: input.summary ?? current.summary,
-        review: input.review ?? current.review,
-        reviewEdited: input.reviewEdited ?? false,
-        externalPosts,
-        completedAt: now,
+        body: input.review ?? current.body,
+        externalPostsJson: externalPosts,
+        legacyRubricSnapshotJson: {
+          ...currentRubric,
+          finalRating: input.finalRating,
+          reviewEdited: input.reviewEdited ?? false,
+        },
+        publishedAt: now,
         updatedAt: now,
       })
-      .where(eq(schema.bookReviews.id, current.id));
+      .where(eq(schema.userReviews.id, current.id));
 
     return mapReview((await this.getRow(context.userId, context.bookId))!);
   }
 
   async removeReview(userId: string, bookId: string): Promise<void> {
     await this.db
-      .delete(schema.bookReviews)
+      .delete(schema.userReviews)
       .where(
         and(
-          eq(schema.bookReviews.userId, userId),
-          eq(schema.bookReviews.bookId, bookId),
+          eq(schema.userReviews.userId, userId),
+          eq(schema.userReviews.workType, "book"),
+          eq(schema.userReviews.workId, bookId),
         ),
       );
   }
@@ -251,13 +273,13 @@ export class ReviewService {
       throw new NotFoundError("No rating review exists for this book");
     }
     const externalPosts = {
-      ...((row.externalPosts ?? {}) as Record<string, ExternalPostState>),
+      ...((row.externalPostsJson ?? {}) as Record<string, ExternalPostState>),
       [providerKey]: state,
     };
     await this.db
-      .update(schema.bookReviews)
-      .set({ externalPosts, updatedAt: new Date() })
-      .where(eq(schema.bookReviews.id, row.id));
+      .update(schema.userReviews)
+      .set({ externalPostsJson: externalPosts, updatedAt: new Date() })
+      .where(eq(schema.userReviews.id, row.id));
     return mapReview((await this.getRow(userId, bookId))!);
   }
 
@@ -352,10 +374,11 @@ export class ReviewService {
     userId: string,
     bookId: string,
   ): Promise<BookReviewRecord | null> {
-    const row = await this.db.query.bookReviews.findFirst({
+    const row = await this.db.query.userReviews.findFirst({
       where: and(
-        eq(schema.bookReviews.userId, userId),
-        eq(schema.bookReviews.bookId, bookId),
+        eq(schema.userReviews.userId, userId),
+        eq(schema.userReviews.workType, "book"),
+        eq(schema.userReviews.workId, bookId),
       ),
     });
     return row ?? null;

@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, lte } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
@@ -30,19 +30,100 @@ type ReadingDb = Pick<
 type WorkRef = { workType: string; workId: string };
 
 function publicPosition(
-  row: typeof schema.readingPositions.$inferSelect,
+  row: typeof schema.occurrencePositions.$inferSelect,
 ): ReadingPositionPublic {
+  const raw = row.locatorJson as Record<string, unknown>;
+  const position: ReadingPositionAnchor =
+    typeof raw.kind === "string" &&
+    ["page", "percentage", "chapter", "temporal", "resource"].includes(
+      raw.kind,
+    )
+      ? (raw as unknown as ReadingPositionAnchor)
+      : (readingPositionFromLocator(raw as unknown as ReadingLocator) ?? {
+          kind: "percentage",
+          value:
+            typeof raw.totalProgression === "number"
+              ? Math.round(raw.totalProgression * 100)
+              : 0,
+        });
   return {
     id: row.id,
     sourceType: row.sourceType,
     sourceKey: row.sourceKey,
-    position: row.positionJson,
+    position,
     mappingQuality:
       row.mappingQuality as ReadingPositionPublic["mappingQuality"],
     manifestationId: row.manifestationId,
     representationId: row.representationId,
     observedAt: row.observedAt.toISOString(),
   };
+}
+
+function toCanonicalMappingQuality(
+  quality: ReadingPositionInput["mappingQuality"] | string,
+): "exact" | "verified" | "user_confirmed" | "approximate" | "unavailable" {
+  switch (quality) {
+    case "exact":
+    case "verified":
+    case "user_confirmed":
+    case "approximate":
+    case "unavailable":
+      return quality;
+    case "independent":
+      return "exact";
+    case "unmapped":
+    default:
+      return "unavailable";
+  }
+}
+
+function toCanonicalOccurrenceStatus(
+  status: ReadingOccurrencePublic["status"],
+): "in_progress" | "paused" | "completed" | "abandoned" {
+  return status === "reading" ? "in_progress" : status;
+}
+
+function fromCanonicalOccurrenceStatus(
+  status: string,
+): ReadingOccurrencePublic["status"] {
+  if (status === "in_progress") return "reading";
+  if (status === "paused" || status === "completed" || status === "abandoned")
+    return status;
+  return "reading";
+}
+
+function toCanonicalWorkStatus(
+  status: ReadingStatus,
+): "planned" | "in_progress" | "paused" | "completed" | "abandoned" {
+  switch (status) {
+    case "to_read":
+      return "planned";
+    case "reading":
+      return "in_progress";
+    case "paused":
+      return "paused";
+    case "finished":
+      return "completed";
+    case "abandoned":
+      return "abandoned";
+  }
+}
+
+function fromCanonicalWorkStatus(status: string): ReadingStatus {
+  switch (status) {
+    case "planned":
+      return "to_read";
+    case "in_progress":
+      return "reading";
+    case "paused":
+      return "paused";
+    case "completed":
+      return "finished";
+    case "abandoned":
+      return "abandoned";
+    default:
+      return "to_read";
+  }
 }
 
 function statusForOccurrence(
@@ -174,12 +255,13 @@ export class ReadingHistoryService {
     if (source.recordId) {
       const [existing] = await db
         .select()
-        .from(schema.readingOccurrences)
+        .from(schema.consumptionOccurrences)
         .where(
           and(
-            eq(schema.readingOccurrences.userId, userId),
-            eq(schema.readingOccurrences.sourceType, source.type),
-            eq(schema.readingOccurrences.sourceRecordId, source.recordId),
+            eq(schema.consumptionOccurrences.userId, userId),
+            eq(schema.consumptionOccurrences.sourceType, source.type),
+            eq(schema.consumptionOccurrences.sourceRecordId, source.recordId),
+            isNull(schema.consumptionOccurrences.dismissedAt),
           ),
         )
         .limit(1);
@@ -195,48 +277,55 @@ export class ReadingHistoryService {
       }
     }
 
+    const [maxRow] = await db
+      .select({
+        maxNum: sql<number>`coalesce(max(${schema.consumptionOccurrences.occurrenceNumber}), 0)::int`,
+      })
+      .from(schema.consumptionOccurrences)
+      .where(
+        and(
+          eq(schema.consumptionOccurrences.userId, userId),
+          eq(schema.consumptionOccurrences.workType, work.workType),
+          eq(schema.consumptionOccurrences.workId, work.workId),
+        ),
+      );
+    const occurrenceNumber = (maxRow?.maxNum ?? 0) + 1;
+    const canonicalStatus = toCanonicalOccurrenceStatus(input.status);
     const occurrenceId = generateId();
     const [occurrence] = await db
-      .insert(schema.readingOccurrences)
+      .insert(schema.consumptionOccurrences)
       .values({
         id: occurrenceId,
         userId,
         workType: work.workType,
         workId: work.workId,
-        status: input.status,
+        occurrenceNumber,
+        isRepeat: occurrenceNumber > 1,
+        status: canonicalStatus,
         startedAt,
         completedAt,
         manifestationId: input.manifestationId ?? null,
         representationId: input.representationId ?? null,
+        provenance: source.type === "feylore" ? "observed" : "imported",
         sourceType: source.type,
         sourceRecordId: source.recordId ?? null,
       })
-      .onConflictDoNothing()
       .returning();
-    if (!occurrence && source.recordId) {
-      const [raced] = await db
-        .select()
-        .from(schema.readingOccurrences)
-        .where(
-          and(
-            eq(schema.readingOccurrences.userId, userId),
-            eq(schema.readingOccurrences.sourceType, source.type),
-            eq(schema.readingOccurrences.sourceRecordId, source.recordId),
-          ),
-        )
-        .limit(1);
-      if (raced) {
-        if (raced.workType !== work.workType || raced.workId !== work.workId)
-          throw new ValidationError(
-            "Source record is already associated with another work",
-          );
-        return raced;
-      }
-    }
     if (!occurrence) throw new Error("Reading occurrence could not be created");
-    const recordStatus = statusForOccurrence(input.status);
     await db
-      .insert(schema.workReadingRecords)
+      .insert(schema.occurrenceWorkLinks)
+      .values({
+        occurrenceId,
+        workType: work.workType,
+        workId: work.workId,
+        role: "primary",
+      })
+      .onConflictDoNothing();
+    const recordStatus = toCanonicalWorkStatus(
+      statusForOccurrence(input.status),
+    );
+    await db
+      .insert(schema.workConsumptionRecords)
       .values({
         id: generateId(),
         userId,
@@ -244,16 +333,18 @@ export class ReadingHistoryService {
         workId: work.workId,
         status: recordStatus,
         currentOccurrenceId: occurrenceId,
+        lastActivityAt: completedAt ?? startedAt ?? new Date(),
       })
       .onConflictDoUpdate({
         target: [
-          schema.workReadingRecords.userId,
-          schema.workReadingRecords.workType,
-          schema.workReadingRecords.workId,
+          schema.workConsumptionRecords.userId,
+          schema.workConsumptionRecords.workType,
+          schema.workConsumptionRecords.workId,
         ],
         set: {
           status: recordStatus,
           currentOccurrenceId: occurrenceId,
+          lastActivityAt: completedAt ?? startedAt ?? new Date(),
           updatedAt: new Date(),
         },
       });
@@ -263,104 +354,69 @@ export class ReadingHistoryService {
   private async savePositionInTransaction(
     db: ReadingDb,
     occurrenceId: string,
+    work: WorkRef,
     input: ReadingPositionInput,
     now = new Date(),
   ) {
     const position = normalizeAnchor(input.position);
+    const locatorJson = position as unknown as Record<string, unknown>;
     const observedAt = input.observedAt ? new Date(input.observedAt) : now;
     const [existing] = await db
       .select()
-      .from(schema.readingPositions)
+      .from(schema.occurrencePositions)
       .where(
         and(
-          eq(schema.readingPositions.occurrenceId, occurrenceId),
-          eq(schema.readingPositions.sourceType, input.sourceType),
-          eq(schema.readingPositions.sourceKey, input.sourceKey),
+          eq(schema.occurrencePositions.occurrenceId, occurrenceId),
+          eq(schema.occurrencePositions.sourceType, input.sourceType),
+          eq(schema.occurrencePositions.sourceKey, input.sourceKey),
         ),
       )
       .limit(1);
     if (existing && existing.observedAt > observedAt) return existing;
     if (existing) {
       const [updated] = await db
-        .update(schema.readingPositions)
+        .update(schema.occurrencePositions)
         .set({
-          positionJson: position,
-          mappingQuality: input.mappingQuality,
+          locatorJson,
+          mappingQuality: toCanonicalMappingQuality(input.mappingQuality),
           manifestationId: input.manifestationId ?? null,
           representationId: input.representationId ?? null,
           observedAt,
         })
         .where(
           and(
-            eq(schema.readingPositions.id, existing.id),
-            lte(schema.readingPositions.observedAt, observedAt),
+            eq(schema.occurrencePositions.id, existing.id),
+            lte(schema.occurrencePositions.observedAt, observedAt),
           ),
         )
         .returning();
       if (updated) return updated;
       const [latest] = await db
         .select()
-        .from(schema.readingPositions)
-        .where(eq(schema.readingPositions.id, existing.id))
+        .from(schema.occurrencePositions)
+        .where(eq(schema.occurrencePositions.id, existing.id))
         .limit(1);
       if (!latest) throw new Error("Reading position could not be saved");
       return latest;
     }
     const [created] = await db
-      .insert(schema.readingPositions)
+      .insert(schema.occurrencePositions)
       .values({
         id: generateId(),
         occurrenceId,
+        workType: work.workType,
+        workId: work.workId,
         sourceType: input.sourceType,
         sourceKey: input.sourceKey,
-        positionJson: position,
-        mappingQuality: input.mappingQuality,
+        locatorJson,
+        mappingQuality: toCanonicalMappingQuality(input.mappingQuality),
         manifestationId: input.manifestationId ?? null,
         representationId: input.representationId ?? null,
         observedAt,
       })
-      .onConflictDoNothing()
       .returning();
-    if (created) return created;
-    const [raced] = await db
-      .select()
-      .from(schema.readingPositions)
-      .where(
-        and(
-          eq(schema.readingPositions.occurrenceId, occurrenceId),
-          eq(schema.readingPositions.sourceType, input.sourceType),
-          eq(schema.readingPositions.sourceKey, input.sourceKey),
-        ),
-      )
-      .limit(1);
-    if (!raced) throw new Error("Reading position could not be saved");
-    if (raced.observedAt <= observedAt) {
-      const [updated] = await db
-        .update(schema.readingPositions)
-        .set({
-          positionJson: position,
-          mappingQuality: input.mappingQuality,
-          manifestationId: input.manifestationId ?? null,
-          representationId: input.representationId ?? null,
-          observedAt,
-        })
-        .where(
-          and(
-            eq(schema.readingPositions.id, raced.id),
-            lte(schema.readingPositions.observedAt, observedAt),
-          ),
-        )
-        .returning();
-      if (updated) return updated;
-      const [latest] = await db
-        .select()
-        .from(schema.readingPositions)
-        .where(eq(schema.readingPositions.id, raced.id))
-        .limit(1);
-      if (!latest) throw new Error("Reading position could not be saved");
-      return latest;
-    }
-    return raced;
+    if (!created) throw new Error("Reading position could not be saved");
+    return created;
   }
 
   async getHistory(
@@ -370,26 +426,43 @@ export class ReadingHistoryService {
   ): Promise<WorkReadingHistoryPublic> {
     const [recordRow] = await this.db
       .select()
-      .from(schema.workReadingRecords)
+      .from(schema.workConsumptionRecords)
       .where(
         and(
-          eq(schema.workReadingRecords.userId, userId),
-          eq(schema.workReadingRecords.workType, workType),
-          eq(schema.workReadingRecords.workId, workId),
+          eq(schema.workConsumptionRecords.userId, userId),
+          eq(schema.workConsumptionRecords.workType, workType),
+          eq(schema.workConsumptionRecords.workId, workId),
         ),
       )
       .limit(1);
     const occurrenceRows = await this.db
-      .select()
-      .from(schema.readingOccurrences)
-      .where(
-        and(
-          eq(schema.readingOccurrences.userId, userId),
-          eq(schema.readingOccurrences.workType, workType),
-          eq(schema.readingOccurrences.workId, workId),
+      .select({
+        id: schema.consumptionOccurrences.id,
+        status: schema.consumptionOccurrences.status,
+        startedAt: schema.consumptionOccurrences.startedAt,
+        completedAt: schema.consumptionOccurrences.completedAt,
+        manifestationId: schema.consumptionOccurrences.manifestationId,
+        representationId: schema.consumptionOccurrences.representationId,
+        sourceType: schema.consumptionOccurrences.sourceType,
+        createdAt: schema.consumptionOccurrences.createdAt,
+      })
+      .from(schema.consumptionOccurrences)
+      .innerJoin(
+        schema.occurrenceWorkLinks,
+        eq(
+          schema.occurrenceWorkLinks.occurrenceId,
+          schema.consumptionOccurrences.id,
         ),
       )
-      .orderBy(desc(schema.readingOccurrences.createdAt))
+      .where(
+        and(
+          eq(schema.consumptionOccurrences.userId, userId),
+          eq(schema.occurrenceWorkLinks.workType, workType),
+          eq(schema.occurrenceWorkLinks.workId, workId),
+          isNull(schema.consumptionOccurrences.dismissedAt),
+        ),
+      )
+      .orderBy(desc(schema.consumptionOccurrences.createdAt))
       .limit(200);
     if (!recordRow && occurrenceRows.length === 0)
       return { record: null, occurrences: [] };
@@ -399,20 +472,28 @@ export class ReadingHistoryService {
       occurrenceIds.length
         ? this.db
             .select()
-            .from(schema.readingPositions)
-            .where(inArray(schema.readingPositions.occurrenceId, occurrenceIds))
-            .orderBy(desc(schema.readingPositions.observedAt))
+            .from(schema.occurrencePositions)
+            .where(inArray(schema.occurrencePositions.occurrenceId, occurrenceIds))
+            .orderBy(desc(schema.occurrencePositions.observedAt))
             .limit(2000)
         : Promise.resolve([]),
       this.db
         .select({ value: count() })
-        .from(schema.readingOccurrences)
+        .from(schema.consumptionOccurrences)
+        .innerJoin(
+          schema.occurrenceWorkLinks,
+          eq(
+            schema.occurrenceWorkLinks.occurrenceId,
+            schema.consumptionOccurrences.id,
+          ),
+        )
         .where(
           and(
-            eq(schema.readingOccurrences.userId, userId),
-            eq(schema.readingOccurrences.workType, workType),
-            eq(schema.readingOccurrences.workId, workId),
-            eq(schema.readingOccurrences.status, "completed"),
+            eq(schema.consumptionOccurrences.userId, userId),
+            eq(schema.occurrenceWorkLinks.workType, workType),
+            eq(schema.occurrenceWorkLinks.workId, workId),
+            eq(schema.consumptionOccurrences.status, "completed"),
+            isNull(schema.consumptionOccurrences.dismissedAt),
           ),
         ),
     ]);
@@ -425,7 +506,7 @@ export class ReadingHistoryService {
     const occurrences: ReadingOccurrencePublic[] = occurrenceRows.map(
       (row) => ({
         id: row.id,
-        status: row.status as ReadingOccurrencePublic["status"],
+        status: fromCanonicalOccurrenceStatus(row.status),
         startedAt: row.startedAt?.toISOString() ?? null,
         completedAt: row.completedAt?.toISOString() ?? null,
         manifestationId: row.manifestationId,
@@ -444,7 +525,7 @@ export class ReadingHistoryService {
       record: recordRow
         ? {
             id: recordRow.id,
-            status: recordRow.status as ReadingStatus,
+            status: fromCanonicalWorkStatus(recordRow.status),
             currentOccurrenceId: recordRow.currentOccurrenceId,
             completedReadCount: completedCounts[0]?.value ?? 0,
             currentOccurrence,
@@ -502,12 +583,12 @@ export class ReadingHistoryService {
     await this.db.transaction(async (tx) => {
       const [previousRecord] = await tx
         .select()
-        .from(schema.workReadingRecords)
+        .from(schema.workConsumptionRecords)
         .where(
           and(
-            eq(schema.workReadingRecords.userId, userId),
-            eq(schema.workReadingRecords.workType, work.workType),
-            eq(schema.workReadingRecords.workId, work.workId),
+            eq(schema.workConsumptionRecords.userId, userId),
+            eq(schema.workConsumptionRecords.workType, work.workType),
+            eq(schema.workConsumptionRecords.workId, work.workId),
           ),
         )
         .limit(1);
@@ -531,41 +612,40 @@ export class ReadingHistoryService {
       }
 
       if (latest && (!preserveCurrent || !previousRecord)) {
+        const canonicalStatus = toCanonicalWorkStatus(
+          statusForOccurrence(fromCanonicalOccurrenceStatus(latest.status)),
+        );
         await tx
-          .insert(schema.workReadingRecords)
+          .insert(schema.workConsumptionRecords)
           .values({
             id: generateId(),
             userId,
             workType: work.workType,
             workId: work.workId,
-            status: statusForOccurrence(
-              latest.status as ReadingOccurrencePublic["status"],
-            ),
+            status: canonicalStatus,
             currentOccurrenceId: latest.id,
           })
           .onConflictDoUpdate({
             target: [
-              schema.workReadingRecords.userId,
-              schema.workReadingRecords.workType,
-              schema.workReadingRecords.workId,
+              schema.workConsumptionRecords.userId,
+              schema.workConsumptionRecords.workType,
+              schema.workConsumptionRecords.workId,
             ],
             set: {
-              status: statusForOccurrence(
-                latest.status as ReadingOccurrencePublic["status"],
-              ),
+              status: canonicalStatus,
               currentOccurrenceId: latest.id,
               updatedAt: new Date(),
             },
           });
       } else if (previousRecord && preserveCurrent) {
         await tx
-          .update(schema.workReadingRecords)
+          .update(schema.workConsumptionRecords)
           .set({
             status: previousRecord.status,
             currentOccurrenceId: previousRecord.currentOccurrenceId,
             updatedAt: previousRecord.updatedAt,
           })
-          .where(eq(schema.workReadingRecords.id, previousRecord.id));
+          .where(eq(schema.workConsumptionRecords.id, previousRecord.id));
       }
     });
     for (const occurrence of completedOccurrences) {
@@ -589,30 +669,30 @@ export class ReadingHistoryService {
     await this.db.transaction(async (tx) => {
       const [record] = await tx
         .select()
-        .from(schema.workReadingRecords)
+        .from(schema.workConsumptionRecords)
         .where(
           and(
-            eq(schema.workReadingRecords.userId, userId),
-            eq(schema.workReadingRecords.workType, work.workType),
-            eq(schema.workReadingRecords.workId, work.workId),
+            eq(schema.workConsumptionRecords.userId, userId),
+            eq(schema.workConsumptionRecords.workType, work.workType),
+            eq(schema.workConsumptionRecords.workId, work.workId),
           ),
         )
         .limit(1);
       const [current] = record?.currentOccurrenceId
         ? await tx
             .select()
-            .from(schema.readingOccurrences)
+            .from(schema.consumptionOccurrences)
             .where(
               and(
-                eq(schema.readingOccurrences.id, record.currentOccurrenceId),
-                eq(schema.readingOccurrences.userId, userId),
+                eq(schema.consumptionOccurrences.id, record.currentOccurrenceId),
+                eq(schema.consumptionOccurrences.userId, userId),
               ),
             )
             .limit(1)
         : [];
       const now = new Date();
       let currentOccurrenceId = record?.currentOccurrenceId ?? null;
-      const nextStatus = status;
+      const nextStatus = toCanonicalWorkStatus(status);
 
       if (status === "reading") {
         if (
@@ -629,16 +709,16 @@ export class ReadingHistoryService {
           currentOccurrenceId = created.id;
         } else {
           await tx
-            .update(schema.readingOccurrences)
-            .set({ status: "reading", updatedAt: now })
-            .where(eq(schema.readingOccurrences.id, current.id));
+            .update(schema.consumptionOccurrences)
+            .set({ status: "in_progress", updatedAt: now })
+            .where(eq(schema.consumptionOccurrences.id, current.id));
         }
       } else if (status === "paused") {
-        if (current && current.status === "reading") {
+        if (current && current.status === "in_progress") {
           await tx
-            .update(schema.readingOccurrences)
+            .update(schema.consumptionOccurrences)
             .set({ status: "paused", updatedAt: now })
-            .where(eq(schema.readingOccurrences.id, current.id));
+            .where(eq(schema.consumptionOccurrences.id, current.id));
         }
       } else if (status === "finished") {
         if (!current || current.status === "abandoned") {
@@ -651,34 +731,34 @@ export class ReadingHistoryService {
           currentOccurrenceId = created.id;
         } else if (current.status !== "completed") {
           await tx
-            .update(schema.readingOccurrences)
+            .update(schema.consumptionOccurrences)
             .set({ status: "completed", completedAt: now, updatedAt: now })
-            .where(eq(schema.readingOccurrences.id, current.id));
+            .where(eq(schema.consumptionOccurrences.id, current.id));
         }
       } else if (status === "abandoned") {
         if (current && current.status !== "completed") {
           await tx
-            .update(schema.readingOccurrences)
+            .update(schema.consumptionOccurrences)
             .set({ status: "abandoned", updatedAt: now })
-            .where(eq(schema.readingOccurrences.id, current.id));
+            .where(eq(schema.consumptionOccurrences.id, current.id));
         } else {
           currentOccurrenceId = null;
         }
       } else {
         if (
           current &&
-          (current.status === "reading" || current.status === "paused")
+          (current.status === "in_progress" || current.status === "paused")
         ) {
           await tx
-            .update(schema.readingOccurrences)
+            .update(schema.consumptionOccurrences)
             .set({ status: "abandoned", updatedAt: now })
-            .where(eq(schema.readingOccurrences.id, current.id));
+            .where(eq(schema.consumptionOccurrences.id, current.id));
         }
         currentOccurrenceId = null;
       }
 
       const [updatedRecord] = await tx
-        .insert(schema.workReadingRecords)
+        .insert(schema.workConsumptionRecords)
         .values({
           id: generateId(),
           userId,
@@ -686,28 +766,34 @@ export class ReadingHistoryService {
           workId: work.workId,
           status: nextStatus,
           currentOccurrenceId,
+          lastActivityAt: now,
         })
         .onConflictDoUpdate({
           target: [
-            schema.workReadingRecords.userId,
-            schema.workReadingRecords.workType,
-            schema.workReadingRecords.workId,
+            schema.workConsumptionRecords.userId,
+            schema.workConsumptionRecords.workType,
+            schema.workConsumptionRecords.workId,
           ],
           set: {
             status: nextStatus,
             currentOccurrenceId,
+            lastActivityAt: now,
             updatedAt: now,
           },
         })
         .returning();
       if (!updatedRecord) throw new Error("Reading status could not be saved");
       if (status === "finished" && currentOccurrenceId) {
-        const occurrence = await tx.query.readingOccurrences.findFirst({
-          where: and(
-            eq(schema.readingOccurrences.id, currentOccurrenceId),
-            eq(schema.readingOccurrences.userId, userId),
-          ),
-        });
+        const [occurrence] = await tx
+          .select()
+          .from(schema.consumptionOccurrences)
+          .where(
+            and(
+              eq(schema.consumptionOccurrences.id, currentOccurrenceId),
+              eq(schema.consumptionOccurrences.userId, userId),
+            ),
+          )
+          .limit(1);
         if (occurrence?.completedAt)
           completedOccurrences.push({
             id: occurrence.id,
@@ -742,7 +828,7 @@ export class ReadingHistoryService {
       occurredAt: completedAt,
       value: 1,
       unit: "count",
-      source: "reading_occurrences",
+      source: "consumption_occurrences",
       sourceKey: occurrenceId,
     });
   }
@@ -768,23 +854,23 @@ export class ReadingHistoryService {
     await this.db.transaction(async (tx) => {
       const [record] = await tx
         .select()
-        .from(schema.workReadingRecords)
+        .from(schema.workConsumptionRecords)
         .where(
           and(
-            eq(schema.workReadingRecords.userId, userId),
-            eq(schema.workReadingRecords.workType, work.workType),
-            eq(schema.workReadingRecords.workId, work.workId),
+            eq(schema.workConsumptionRecords.userId, userId),
+            eq(schema.workConsumptionRecords.workType, work.workType),
+            eq(schema.workConsumptionRecords.workId, work.workId),
           ),
         )
         .limit(1);
       const [current] = record?.currentOccurrenceId
         ? await tx
             .select()
-            .from(schema.readingOccurrences)
+            .from(schema.consumptionOccurrences)
             .where(
               and(
-                eq(schema.readingOccurrences.id, record.currentOccurrenceId),
-                eq(schema.readingOccurrences.userId, userId),
+                eq(schema.consumptionOccurrences.id, record.currentOccurrenceId),
+                eq(schema.consumptionOccurrences.userId, userId),
               ),
             )
             .limit(1)
@@ -810,15 +896,15 @@ export class ReadingHistoryService {
         );
       } else if (occurrence.status === "paused") {
         await tx
-          .update(schema.readingOccurrences)
-          .set({ status: "reading", updatedAt: now })
-          .where(eq(schema.readingOccurrences.id, occurrence.id));
+          .update(schema.consumptionOccurrences)
+          .set({ status: "in_progress", updatedAt: now })
+          .where(eq(schema.consumptionOccurrences.id, occurrence.id));
       }
 
       const sourceKey =
         input.sourceKey?.trim() ||
         `${input.manifestationId ?? "work"}:${input.representationId ?? "physical"}`;
-      await this.savePositionInTransaction(tx, occurrence.id, {
+      await this.savePositionInTransaction(tx, occurrence.id, work, {
         sourceType: "manual",
         sourceKey,
         position,
@@ -827,24 +913,26 @@ export class ReadingHistoryService {
         representationId: input.representationId,
       });
       await tx
-        .insert(schema.workReadingRecords)
+        .insert(schema.workConsumptionRecords)
         .values({
           id: generateId(),
           userId,
           workType: work.workType,
           workId: work.workId,
-          status: "reading",
+          status: "in_progress",
           currentOccurrenceId: occurrence.id,
+          lastActivityAt: now,
         })
         .onConflictDoUpdate({
           target: [
-            schema.workReadingRecords.userId,
-            schema.workReadingRecords.workType,
-            schema.workReadingRecords.workId,
+            schema.workConsumptionRecords.userId,
+            schema.workConsumptionRecords.workType,
+            schema.workConsumptionRecords.workId,
           ],
           set: {
-            status: "reading",
+            status: "in_progress",
             currentOccurrenceId: occurrence.id,
+            lastActivityAt: now,
             updatedAt: now,
           },
         });
@@ -868,23 +956,23 @@ export class ReadingHistoryService {
     await this.db.transaction(async (tx) => {
       const [record] = await tx
         .select()
-        .from(schema.workReadingRecords)
+        .from(schema.workConsumptionRecords)
         .where(
           and(
-            eq(schema.workReadingRecords.userId, userId),
-            eq(schema.workReadingRecords.workType, work.workType),
-            eq(schema.workReadingRecords.workId, work.workId),
+            eq(schema.workConsumptionRecords.userId, userId),
+            eq(schema.workConsumptionRecords.workType, work.workType),
+            eq(schema.workConsumptionRecords.workId, work.workId),
           ),
         )
         .limit(1);
       const [current] = record?.currentOccurrenceId
         ? await tx
             .select()
-            .from(schema.readingOccurrences)
+            .from(schema.consumptionOccurrences)
             .where(
               and(
-                eq(schema.readingOccurrences.id, record.currentOccurrenceId),
-                eq(schema.readingOccurrences.userId, userId),
+                eq(schema.consumptionOccurrences.id, record.currentOccurrenceId),
+                eq(schema.consumptionOccurrences.userId, userId),
               ),
             )
             .limit(1)
@@ -909,34 +997,36 @@ export class ReadingHistoryService {
         );
       } else if (occurrence.status === "paused") {
         await tx
-          .update(schema.readingOccurrences)
-          .set({ status: "reading", updatedAt: now })
-          .where(eq(schema.readingOccurrences.id, occurrence.id));
+          .update(schema.consumptionOccurrences)
+          .set({ status: "in_progress", updatedAt: now })
+          .where(eq(schema.consumptionOccurrences.id, occurrence.id));
       }
 
-      await this.savePositionInTransaction(tx, occurrence.id, {
+      await this.savePositionInTransaction(tx, occurrence.id, work, {
         ...input,
         position,
       });
       await tx
-        .insert(schema.workReadingRecords)
+        .insert(schema.workConsumptionRecords)
         .values({
           id: generateId(),
           userId,
           workType: work.workType,
           workId: work.workId,
-          status: "reading",
+          status: "in_progress",
           currentOccurrenceId: occurrence.id,
+          lastActivityAt: now,
         })
         .onConflictDoUpdate({
           target: [
-            schema.workReadingRecords.userId,
-            schema.workReadingRecords.workType,
-            schema.workReadingRecords.workId,
+            schema.workConsumptionRecords.userId,
+            schema.workConsumptionRecords.workType,
+            schema.workConsumptionRecords.workId,
           ],
           set: {
-            status: "reading",
+            status: "in_progress",
             currentOccurrenceId: occurrence.id,
+            lastActivityAt: now,
             updatedAt: now,
           },
         });
@@ -973,23 +1063,23 @@ export class ReadingHistoryService {
     await this.db.transaction(async (tx) => {
       const [record] = await tx
         .select()
-        .from(schema.workReadingRecords)
+        .from(schema.workConsumptionRecords)
         .where(
           and(
-            eq(schema.workReadingRecords.userId, userId),
-            eq(schema.workReadingRecords.workType, work.workType),
-            eq(schema.workReadingRecords.workId, work.workId),
+            eq(schema.workConsumptionRecords.userId, userId),
+            eq(schema.workConsumptionRecords.workType, work.workType),
+            eq(schema.workConsumptionRecords.workId, work.workId),
           ),
         )
         .limit(1);
       const [current] = record?.currentOccurrenceId
         ? await tx
             .select()
-            .from(schema.readingOccurrences)
+            .from(schema.consumptionOccurrences)
             .where(
               and(
-                eq(schema.readingOccurrences.id, record.currentOccurrenceId),
-                eq(schema.readingOccurrences.userId, userId),
+                eq(schema.consumptionOccurrences.id, record.currentOccurrenceId),
+                eq(schema.consumptionOccurrences.userId, userId),
               ),
             )
             .limit(1)
@@ -1021,7 +1111,7 @@ export class ReadingHistoryService {
         occurrence.status !== "completed"
       ) {
         await tx
-          .update(schema.readingOccurrences)
+          .update(schema.consumptionOccurrences)
           .set({
             status: "completed",
             completedAt: now,
@@ -1030,16 +1120,16 @@ export class ReadingHistoryService {
               representation.manifestationId ?? occurrence.manifestationId,
             representationId,
           })
-          .where(eq(schema.readingOccurrences.id, occurrence.id));
+          .where(eq(schema.consumptionOccurrences.id, occurrence.id));
       } else if (
         !options.replay &&
         !options.completed &&
         occurrence.status === "paused"
       ) {
         await tx
-          .update(schema.readingOccurrences)
-          .set({ status: "reading", updatedAt: now })
-          .where(eq(schema.readingOccurrences.id, occurrence.id));
+          .update(schema.consumptionOccurrences)
+          .set({ status: "in_progress", updatedAt: now })
+          .where(eq(schema.consumptionOccurrences.id, occurrence.id));
       }
 
       const anchor = readingPositionFromLocator(locator) ?? {
@@ -1062,6 +1152,7 @@ export class ReadingHistoryService {
       await this.savePositionInTransaction(
         tx,
         occurrence.id,
+        work,
         {
           sourceType,
           sourceKey,
@@ -1076,7 +1167,7 @@ export class ReadingHistoryService {
 
       const nextStatus: ReadingStatus = options.replay
         ? record
-          ? readingStatusSchema.parse(record.status)
+          ? fromCanonicalWorkStatus(record.status)
           : options.completed
             ? "finished"
             : "reading"
@@ -1084,28 +1175,31 @@ export class ReadingHistoryService {
           ? "finished"
           : occurrence.status === "completed"
             ? record
-              ? readingStatusSchema.parse(record.status)
+              ? fromCanonicalWorkStatus(record.status)
               : "finished"
             : "reading";
+      const canonicalStatus = toCanonicalWorkStatus(nextStatus);
       await tx
-        .insert(schema.workReadingRecords)
+        .insert(schema.workConsumptionRecords)
         .values({
           id: generateId(),
           userId,
           workType: work.workType,
           workId: work.workId,
-          status: nextStatus,
+          status: canonicalStatus,
           currentOccurrenceId: occurrence.id,
+          lastActivityAt: now,
         })
         .onConflictDoUpdate({
           target: [
-            schema.workReadingRecords.userId,
-            schema.workReadingRecords.workType,
-            schema.workReadingRecords.workId,
+            schema.workConsumptionRecords.userId,
+            schema.workConsumptionRecords.workType,
+            schema.workConsumptionRecords.workId,
           ],
           set: {
-            status: nextStatus,
+            status: canonicalStatus,
             currentOccurrenceId: occurrence.id,
+            lastActivityAt: now,
             updatedAt: now,
           },
         });
@@ -1122,7 +1216,7 @@ export class ReadingHistoryService {
         occurredAt: now,
         value: 1,
         unit: "count",
-        source: "reading_occurrences",
+        source: "consumption_occurrences",
         sourceKey: completedOccurrenceId,
       });
     }

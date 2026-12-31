@@ -4846,12 +4846,12 @@ describe("Shelves API", () => {
       targetType: "comic",
       targetId: comicId,
     });
-    await database.insert(schema.workReadingRecords).values({
+    await database.insert(schema.workConsumptionRecords).values({
       id: generateId(),
       userId: ownerId,
       workType: "comic",
       workId: comicId,
-      status: "finished",
+      status: "completed",
     });
 
     const shelfId = await createTestShelf(`Completed Comics ${comicId}`, {

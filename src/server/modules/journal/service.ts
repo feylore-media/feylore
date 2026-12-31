@@ -43,6 +43,7 @@ export interface JournalProjectionItem {
   representationId: string | null;
   occurrenceId: string | null;
   isEquivalentWork: boolean;
+  workSnapshot?: WorkSnapshot | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -416,5 +417,234 @@ export class JournalService {
     void inArray;
     void isNull;
     return items;
+  }
+
+  /**
+   * Unified personal Journal projection across all media domains and standalone entries.
+   */
+  async listPersonalJournal(
+    userId: string,
+    filters?: {
+      kind?: JournalProjectionKind;
+      workType?: string;
+      workId?: string;
+      sourceType?: string;
+      visibility?: ContentVisibility;
+      search?: string;
+      limit?: number;
+      offset?: number;
+    },
+  ): Promise<{
+    items: JournalProjectionItem[];
+    total: number;
+    hasMore: boolean;
+  }> {
+    const limit = Math.min(100, Math.max(1, filters?.limit ?? 40));
+    const offset = Math.max(0, filters?.offset ?? 0);
+    const fetchCap = Math.min(500, limit + offset + 100);
+
+    const [entries, bookmarks, annotations, ratings, reviews] =
+      await Promise.all([
+        !filters?.kind ||
+        filters.kind === "note" ||
+        filters.kind === "quote" ||
+        filters.kind === "highlight"
+          ? this.db
+              .select()
+              .from(schema.journalEntries)
+              .where(eq(schema.journalEntries.userId, userId))
+              .orderBy(desc(schema.journalEntries.createdAt))
+              .limit(fetchCap)
+          : Promise.resolve([]),
+        !filters?.kind || filters.kind === "bookmark"
+          ? this.db
+              .select()
+              .from(schema.userBookmarks)
+              .where(eq(schema.userBookmarks.userId, userId))
+              .orderBy(desc(schema.userBookmarks.createdAt))
+              .limit(fetchCap)
+          : Promise.resolve([]),
+        !filters?.kind || filters.kind === "annotation"
+          ? this.db
+              .select()
+              .from(schema.userAnnotations)
+              .where(eq(schema.userAnnotations.userId, userId))
+              .orderBy(desc(schema.userAnnotations.createdAt))
+              .limit(fetchCap)
+          : Promise.resolve([]),
+        !filters?.kind || filters.kind === "rating"
+          ? this.db
+              .select()
+              .from(schema.userRatings)
+              .where(eq(schema.userRatings.userId, userId))
+              .orderBy(desc(schema.userRatings.updatedAt))
+              .limit(fetchCap)
+          : Promise.resolve([]),
+        !filters?.kind || filters.kind === "review"
+          ? this.db
+              .select()
+              .from(schema.userReviews)
+              .where(eq(schema.userReviews.userId, userId))
+              .orderBy(desc(schema.userReviews.createdAt))
+              .limit(fetchCap)
+          : Promise.resolve([]),
+      ]);
+
+    const items: JournalProjectionItem[] = [];
+
+    for (const e of entries) {
+      items.push({
+        id: e.id,
+        kind: (e.kind as JournalProjectionKind) ?? "note",
+        userId: e.userId,
+        workType: e.subjectType,
+        workId: e.subjectId,
+        title: e.title ?? null,
+        content: e.content,
+        note: e.note,
+        locator: (e.locationJson as Record<string, unknown> | null) ?? null,
+        visibility: e.visibility as ContentVisibility,
+        federateEnabled: e.federateEnabled,
+        spoilerProtected: e.spoilerProtected,
+        sourceType: e.sourceType,
+        representationId: e.representationId,
+        occurrenceId: e.occurrenceId,
+        isEquivalentWork: false,
+        workSnapshot: (e.workSnapshotJson as WorkSnapshot | null) ?? null,
+        createdAt: e.createdAt.toISOString(),
+        updatedAt: e.updatedAt.toISOString(),
+      });
+    }
+
+    for (const b of bookmarks) {
+      items.push({
+        id: b.id,
+        kind: "bookmark",
+        userId: b.userId,
+        workType: b.subjectType,
+        workId: b.subjectId,
+        title: b.label,
+        content: null,
+        note: null,
+        locator: (b.locatorJson as Record<string, unknown> | null) ?? null,
+        visibility: b.visibility as ContentVisibility,
+        federateEnabled: b.federateEnabled,
+        spoilerProtected: b.spoilerProtected,
+        sourceType: "feylore",
+        representationId: b.representationId,
+        occurrenceId: b.occurrenceId,
+        isEquivalentWork: false,
+        workSnapshot: (b.workSnapshotJson as WorkSnapshot | null) ?? null,
+        createdAt: b.createdAt.toISOString(),
+        updatedAt: b.createdAt.toISOString(),
+      });
+    }
+
+    for (const a of annotations) {
+      items.push({
+        id: a.id,
+        kind: "annotation",
+        userId: a.userId,
+        workType: a.subjectType,
+        workId: a.subjectId,
+        title: null,
+        content: a.highlightText,
+        note: a.note,
+        locator: (a.locatorJson as Record<string, unknown> | null) ?? null,
+        visibility: a.visibility as ContentVisibility,
+        federateEnabled: a.federateEnabled,
+        spoilerProtected: a.spoilerProtected,
+        sourceType: "feylore",
+        representationId: a.representationId,
+        occurrenceId: a.occurrenceId,
+        isEquivalentWork: false,
+        workSnapshot: (a.workSnapshotJson as WorkSnapshot | null) ?? null,
+        createdAt: a.createdAt.toISOString(),
+        updatedAt: a.updatedAt.toISOString(),
+      });
+    }
+
+    for (const r of ratings) {
+      items.push({
+        id: `${r.userId}:${r.subjectType}:${r.subjectId}`,
+        kind: "rating",
+        userId: r.userId,
+        workType: r.subjectType,
+        workId: r.subjectId,
+        title: null,
+        content: `${r.rating}`,
+        note: null,
+        locator: null,
+        visibility: "app",
+        federateEnabled: false,
+        spoilerProtected: false,
+        sourceType: "feylore",
+        representationId: null,
+        occurrenceId: null,
+        isEquivalentWork: false,
+        createdAt: r.createdAt.toISOString(),
+        updatedAt: r.updatedAt.toISOString(),
+      });
+    }
+
+    for (const rv of reviews) {
+      items.push({
+        id: rv.id,
+        kind: "review",
+        userId: rv.userId,
+        workType: rv.workType,
+        workId: rv.workId,
+        title: rv.title ?? rv.summary,
+        content: rv.body,
+        note: rv.summary,
+        locator: null,
+        visibility: rv.visibility as ContentVisibility,
+        federateEnabled: rv.federateEnabled,
+        spoilerProtected: rv.spoilerProtected,
+        sourceType: "feylore",
+        representationId: null,
+        occurrenceId: rv.occurrenceId,
+        isEquivalentWork: false,
+        workSnapshot: (rv.workSnapshotJson as WorkSnapshot | null) ?? null,
+        createdAt: rv.createdAt.toISOString(),
+        updatedAt: rv.updatedAt.toISOString(),
+      });
+    }
+
+    const q = filters?.search?.trim().toLowerCase() ?? "";
+    const filtered = items.filter((item) => {
+      if (filters?.kind && item.kind !== filters.kind) return false;
+      if (filters?.workType && item.workType !== filters.workType) return false;
+      if (filters?.workId && item.workId !== filters.workId) return false;
+      if (filters?.sourceType && item.sourceType !== filters.sourceType)
+        return false;
+      if (filters?.visibility && item.visibility !== filters.visibility)
+        return false;
+      if (q) {
+        const hay = [
+          item.title,
+          item.content,
+          item.note,
+          item.workSnapshot?.title,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    filtered.sort(
+      (a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    );
+
+    const paged = filtered.slice(offset, offset + limit);
+    return {
+      items: paged,
+      total: filtered.length,
+      hasMore: offset + paged.length < filtered.length,
+    };
   }
 }

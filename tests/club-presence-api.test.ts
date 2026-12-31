@@ -196,12 +196,7 @@ describe("Club member presence and Stats API", () => {
       title: "Chapter 4: Spoiler title",
       totalProgression: 0.2,
     });
-    await built.ctx.userState.setReadingProgress(users[1]!, "book", bookId, {
-      type: "epub-cfi",
-      title: "Chapter 2",
-      totalProgression: 0.1,
-    });
-    await built.ctx.db.insert(s.readingProgress).values([
+    await built.ctx.db.insert(s.representationProgress).values([
       {
         id: generateId(),
         userId: users[1]!,

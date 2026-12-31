@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
@@ -295,33 +295,47 @@ export class MusicDomainService {
     const playedAt = input.playedAt ? new Date(input.playedAt) : new Date();
 
     const [event] = await this.db
-      .insert(schema.musicListeningEvents)
+      .insert(schema.consumptionSessions)
       .values({
         id: generateId(),
         userId,
-        trackId: track.id,
-        recordingId: track.recordingId,
-        albumId: track.albumId,
-        listenedSeconds: input.listenedSeconds,
-        durationSeconds: duration,
-        qualifying,
-        source: input.source,
+        mediaType: "music",
+        workType: "track",
+        workId: track.id,
+        status: "ended",
+        startedAt: new Date(
+          playedAt.getTime() - input.listenedSeconds * 1000,
+        ),
+        endedAt: playedAt,
+        elapsedSeconds: input.listenedSeconds,
+        activeDurationSeconds: input.listenedSeconds,
+        contentDurationConsumedSeconds: input.listenedSeconds,
+        intervalPrecision: "unknown",
+        completedDuringSession: qualifying,
+        sourceType: input.source,
         deviceId: input.deviceId ?? null,
-        playedAt,
+        provenance: "observed",
+        originalValuesJson: {
+          trackId: track.id,
+          recordingId: track.recordingId,
+          albumId: track.albumId,
+          durationSeconds: duration,
+          qualifying,
+        },
       })
       .returning();
 
     return {
       id: event!.id,
-      trackId: event!.trackId,
-      recordingId: event!.recordingId,
-      albumId: event!.albumId,
-      listenedSeconds: event!.listenedSeconds,
-      durationSeconds: event!.durationSeconds,
-      qualifying: event!.qualifying,
-      source: event!.source,
+      trackId: track.id,
+      recordingId: track.recordingId,
+      albumId: track.albumId,
+      listenedSeconds: event!.activeDurationSeconds ?? 0,
+      durationSeconds: duration,
+      qualifying: event!.completedDuringSession,
+      source: event!.sourceType,
       deviceId: event!.deviceId,
-      playedAt: event!.playedAt.toISOString(),
+      playedAt: (event!.endedAt ?? event!.startedAt).toISOString(),
     };
   }
 
@@ -339,39 +353,72 @@ export class MusicDomainService {
   > {
     const rows = await this.db
       .select({
-        event: schema.musicListeningEvents,
+        event: schema.consumptionSessions,
         trackTitle: schema.musicTracks.title,
+        trackAlbumId: schema.musicTracks.albumId,
+        trackRecordingId: schema.musicTracks.recordingId,
+        trackDurationSeconds: schema.musicTracks.durationSeconds,
         albumTitle: schema.albums.title,
         albumSlug: schema.albums.slug,
       })
-      .from(schema.musicListeningEvents)
+      .from(schema.consumptionSessions)
       .leftJoin(
         schema.musicTracks,
-        eq(schema.musicListeningEvents.trackId, schema.musicTracks.id),
+        and(
+          eq(schema.consumptionSessions.workType, "track"),
+          eq(schema.consumptionSessions.workId, schema.musicTracks.id),
+        ),
       )
       .leftJoin(
         schema.albums,
-        eq(schema.musicListeningEvents.albumId, schema.albums.id),
+        eq(
+          schema.albums.id,
+          sql`coalesce(${schema.musicTracks.albumId}, CASE WHEN ${schema.consumptionSessions.workType} = 'album' THEN ${schema.consumptionSessions.workId} ELSE NULL END)`,
+        ),
       )
-      .where(eq(schema.musicListeningEvents.userId, userId))
-      .orderBy(desc(schema.musicListeningEvents.playedAt))
+      .where(
+        and(
+          eq(schema.consumptionSessions.userId, userId),
+          eq(schema.consumptionSessions.mediaType, "music"),
+          isNull(schema.consumptionSessions.dismissedAt),
+        ),
+      )
+      .orderBy(desc(schema.consumptionSessions.endedAt))
       .limit(Math.min(200, Math.max(1, limit)));
 
-    return rows.map((r) => ({
-      id: r.event.id,
-      trackId: r.event.trackId,
-      recordingId: r.event.recordingId,
-      albumId: r.event.albumId,
-      listenedSeconds: r.event.listenedSeconds,
-      durationSeconds: r.event.durationSeconds,
-      qualifying: r.event.qualifying,
-      source: r.event.source,
-      deviceId: r.event.deviceId,
-      playedAt: r.event.playedAt.toISOString(),
-      trackTitle: r.trackTitle ?? null,
-      albumTitle: r.albumTitle ?? null,
-      albumSlug: r.albumSlug ?? null,
-    }));
+    return rows.map((r) => {
+      const orig = (r.event.originalValuesJson ?? {}) as {
+        trackId?: string | null;
+        recordingId?: string | null;
+        albumId?: string | null;
+        durationSeconds?: number | null;
+        qualifying?: boolean;
+      };
+      const trackId =
+        r.event.workType === "track"
+          ? r.event.workId
+          : (orig.trackId ?? null);
+      const albumId =
+        r.trackAlbumId ??
+        (r.event.workType === "album"
+          ? r.event.workId
+          : (orig.albumId ?? null));
+      return {
+        id: r.event.id,
+        trackId,
+        recordingId: r.trackRecordingId ?? orig.recordingId ?? null,
+        albumId,
+        listenedSeconds: r.event.activeDurationSeconds ?? 0,
+        durationSeconds: orig.durationSeconds ?? r.trackDurationSeconds ?? null,
+        qualifying: orig.qualifying ?? r.event.completedDuringSession,
+        source: r.event.sourceType,
+        deviceId: r.event.deviceId,
+        playedAt: (r.event.endedAt ?? r.event.startedAt).toISOString(),
+        trackTitle: r.trackTitle ?? null,
+        albumTitle: r.albumTitle ?? null,
+        albumSlug: r.albumSlug ?? null,
+      };
+    });
   }
 
   // --- Library Radio / Instant Listening Mixes (local library, no external service required) ---
@@ -460,9 +507,16 @@ export class MusicDomainService {
       const playedIds = new Set(
         (
           await this.db
-            .select({ trackId: schema.musicListeningEvents.trackId })
-            .from(schema.musicListeningEvents)
-            .where(eq(schema.musicListeningEvents.userId, userId))
+            .select({ trackId: schema.consumptionSessions.workId })
+            .from(schema.consumptionSessions)
+            .where(
+              and(
+                eq(schema.consumptionSessions.userId, userId),
+                eq(schema.consumptionSessions.mediaType, "music"),
+                eq(schema.consumptionSessions.workType, "track"),
+                isNull(schema.consumptionSessions.dismissedAt),
+              ),
+            )
         )
           .map((e) => e.trackId)
           .filter((id): id is string => Boolean(id)),

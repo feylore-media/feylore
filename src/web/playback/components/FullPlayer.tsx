@@ -29,12 +29,15 @@ import {
   usePlayerKeyboard,
 } from "./usePlayerKeyboard";
 import { formatPlaybackTime, playbackStatusLabel } from "./playbackUtils";
+import { JournalComposerDialog } from "../../components/journal/JournalComposerDialog";
 import styles from "../playback.module.css";
 
 type SecondaryTab = "chapters" | "transcript" | "lyrics" | "queue";
 
 export function FullPlayer() {
   const { t } = useTranslation("playback");
+  const [journalOpen, setJournalOpen] = useState(false);
+
   const {
     state,
     pause,
@@ -651,6 +654,17 @@ export function FullPlayer() {
                   </Button>
                 )}
 
+                {!isLiveStream && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="subtle"
+                    onClick={() => setJournalOpen(true)}
+                  >
+                    + Journal
+                  </Button>
+                )}
+
                 {isMusic && (
                   <>
                     <Button
@@ -1061,6 +1075,28 @@ export function FullPlayer() {
           </div>
         </div>
       </DialogContent>
+
+      <JournalComposerDialog
+        open={journalOpen}
+        onOpenChange={setJournalOpen}
+        context={{
+          workType: state.currentItem.subject.type,
+          workId: state.currentItem.subject.id,
+          workTitle: state.currentItem.title,
+          representationId: state.currentItem.representationId ?? null,
+          locator: {
+            href: `#t=${Math.floor(state.positionSeconds)}`,
+            type: "audio/mpeg",
+            locations: {
+              totalProgression:
+                state.durationSeconds != null && state.durationSeconds > 0
+                  ? Math.min(1, state.positionSeconds / state.durationSeconds)
+                  : undefined,
+            },
+          },
+          locatorSummary: `At ${formatPlaybackTime(state.positionSeconds)}`,
+        }}
+      />
     </Dialog>
   );
 }

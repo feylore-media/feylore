@@ -1237,63 +1237,70 @@ export class OrderService {
       progressWorkIds.length
         ? this.db
             .select({
-              workType: schema.readingProgress.workType,
-              workId: schema.readingProgress.workId,
-              completedAt: schema.readingProgress.completedAt,
-              locatorJson: schema.readingProgress.locatorJson,
+              workType: schema.representationProgress.workType,
+              workId: schema.representationProgress.workId,
+              completedAt: schema.representationProgress.completedAt,
+              locatorJson: schema.representationProgress.locatorJson,
             })
-            .from(schema.readingProgress)
+            .from(schema.representationProgress)
             .where(
               and(
-                eq(schema.readingProgress.userId, userId),
-                inArray(schema.readingProgress.workId, progressWorkIds),
+                eq(schema.representationProgress.userId, userId),
+                inArray(schema.representationProgress.workId, progressWorkIds),
               ),
             )
         : Promise.resolve([]),
       bookIds.length
         ? this.db
             .select({
-              workId: schema.workReadingRecords.workId,
-              status: schema.workReadingRecords.status,
+              workId: schema.workConsumptionRecords.workId,
+              status: schema.workConsumptionRecords.status,
             })
-            .from(schema.workReadingRecords)
+            .from(schema.workConsumptionRecords)
             .where(
               and(
-                eq(schema.workReadingRecords.userId, userId),
-                eq(schema.workReadingRecords.workType, "book"),
-                inArray(schema.workReadingRecords.workId, bookIds),
+                eq(schema.workConsumptionRecords.userId, userId),
+                eq(schema.workConsumptionRecords.workType, "book"),
+                inArray(schema.workConsumptionRecords.workId, bookIds),
               ),
             )
         : Promise.resolve([]),
       bookIds.length
         ? this.db
             .select({
-              workId: schema.readingOccurrences.workId,
-              status: schema.readingOccurrences.status,
+              workId: schema.occurrenceWorkLinks.workId,
+              status: schema.consumptionOccurrences.status,
             })
-            .from(schema.readingOccurrences)
+            .from(schema.consumptionOccurrences)
+            .innerJoin(
+              schema.occurrenceWorkLinks,
+              eq(
+                schema.occurrenceWorkLinks.occurrenceId,
+                schema.consumptionOccurrences.id,
+              ),
+            )
             .where(
               and(
-                eq(schema.readingOccurrences.userId, userId),
-                eq(schema.readingOccurrences.workType, "book"),
-                eq(schema.readingOccurrences.status, "finished"),
-                inArray(schema.readingOccurrences.workId, bookIds),
+                eq(schema.consumptionOccurrences.userId, userId),
+                eq(schema.occurrenceWorkLinks.workType, "book"),
+                eq(schema.consumptionOccurrences.status, "completed"),
+                inArray(schema.occurrenceWorkLinks.workId, bookIds),
               ),
             )
         : Promise.resolve([]),
       userProgressTargets.length
         ? this.db
             .select({
-              subjectType: schema.userProgress.subjectType,
-              subjectId: schema.userProgress.subjectId,
-              locatorJson: schema.userProgress.locatorJson,
+              subjectType: schema.representationProgress.workType,
+              subjectId: schema.representationProgress.workId,
+              locatorJson: schema.representationProgress.locatorJson,
             })
-            .from(schema.userProgress)
+            .from(schema.representationProgress)
             .where(
               and(
-                eq(schema.userProgress.userId, userId),
+                eq(schema.representationProgress.userId, userId),
                 inArray(
-                  schema.userProgress.subjectId,
+                  schema.representationProgress.workId,
                   userProgressTargets.flatMap((b) => b.ids),
                 ),
               ),
@@ -1384,7 +1391,7 @@ export class OrderService {
 
     const finishedBooks = new Set<string>();
     for (const r of workRecRows) {
-      if (r.status === "finished") finishedBooks.add(r.workId);
+      if (r.status === "completed") finishedBooks.add(r.workId);
     }
     for (const r of occurrenceRows) {
       finishedBooks.add(r.workId);
@@ -1680,43 +1687,10 @@ export class OrderService {
       }
 
       if (state === "none") {
+        // Order participation and personal consumption are distinct:
+        // resetting an Order entry to "none" clears only the Order override
+        // without mutating Work consumption status, progress, or occurrences.
         clearOverrideIds.push(id);
-        if (isWholeResolved) {
-          const sType = entry.resolution.subjectType!;
-          const sId = entry.resolution.subjectId!;
-          if (sType === "book") {
-            await this.db
-              .update(schema.workReadingRecords)
-              .set({ status: "unread", updatedAt: now })
-              .where(
-                and(
-                  eq(schema.workReadingRecords.userId, user.id),
-                  eq(schema.workReadingRecords.workId, sId),
-                  eq(schema.workReadingRecords.status, "finished"),
-                ),
-              );
-          } else if (sType === "audiobook") {
-            await this.db
-              .delete(schema.readingProgress)
-              .where(
-                and(
-                  eq(schema.readingProgress.userId, user.id),
-                  eq(schema.readingProgress.workType, "audiobook"),
-                  eq(schema.readingProgress.workId, sId),
-                ),
-              );
-          } else if (sType !== "comic") {
-            await this.db
-              .delete(schema.userProgress)
-              .where(
-                and(
-                  eq(schema.userProgress.userId, user.id),
-                  eq(schema.userProgress.subjectType, sType),
-                  eq(schema.userProgress.subjectId, sId),
-                ),
-              );
-          }
-        }
         continue;
       }
 
@@ -1734,26 +1708,7 @@ export class OrderService {
         clearOverrideIds.push(id);
         const sType = entry.resolution.subjectType!;
         const sId = entry.resolution.subjectId!;
-        if (sType === "book") {
-          await this.db
-            .insert(schema.workReadingRecords)
-            .values({
-              id: generateId(),
-              userId: user.id,
-              workType: "book",
-              workId: sId,
-              status: "finished",
-              updatedAt: now,
-            })
-            .onConflictDoUpdate({
-              target: [
-                schema.workReadingRecords.userId,
-                schema.workReadingRecords.workType,
-                schema.workReadingRecords.workId,
-              ],
-              set: { status: "finished", updatedAt: now },
-            });
-        } else if (sType === "comic") {
+        if (sType === "comic") {
           // Comics use readingProgress or order_override fallback if no comic representation exists
           overrideRows.push({
             userId: user.id,
@@ -1764,22 +1719,24 @@ export class OrderService {
           });
         } else {
           await this.db
-            .insert(schema.userProgress)
+            .insert(schema.workConsumptionRecords)
             .values({
               id: generateId(),
               userId: user.id,
-              subjectType: sType,
-              subjectId: sId,
-              locatorJson: { completed: true },
+              workType: sType,
+              workId: sId,
+              status: "completed",
+              lastActivityAt: now,
+              createdAt: now,
               updatedAt: now,
             })
             .onConflictDoUpdate({
               target: [
-                schema.userProgress.userId,
-                schema.userProgress.subjectType,
-                schema.userProgress.subjectId,
+                schema.workConsumptionRecords.userId,
+                schema.workConsumptionRecords.workType,
+                schema.workConsumptionRecords.workId,
               ],
-              set: { locatorJson: { completed: true }, updatedAt: now },
+              set: { status: "completed", lastActivityAt: now, updatedAt: now },
             });
         }
       }

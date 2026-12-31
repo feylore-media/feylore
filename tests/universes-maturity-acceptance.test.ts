@@ -416,12 +416,12 @@ describePg("Universes maturity acceptance (Module 12)", () => {
       headers: { cookie: ownerCookie },
       payload: { expectedRevision: 2, subjectType: "book", subjectId: tog5.id },
     });
-    await ctx.db.insert(schema.workReadingRecords).values({
+    await ctx.db.insert(schema.workConsumptionRecords).values({
       id: generateId(),
       userId: ownerId,
       workType: "book",
       workId: tog1.id,
-      status: "finished",
+      status: "completed",
     });
 
     const progRes = await app.inject({
@@ -1020,11 +1020,11 @@ describePg("Universes maturity acceptance (Module 12)", () => {
     });
     expect(completeWhole.statusCode).toBe(200);
     expect(completeWhole.json().data.completedRequiredEntries).toBe(1);
-    const canonicalRec = await ctx.db.query.workReadingRecords.findFirst({
+    const canonicalRec = await ctx.db.query.workConsumptionRecords.findFirst({
       where: (t, { and: a, eq: e }) =>
         a(e(t.userId, ownerId), e(t.workId, wholeBook.id)),
     });
-    expect(canonicalRec?.status).toBe("finished");
+    expect(canonicalRec?.status).toBe("completed");
 
     // 2. Manual segment completion is Order-only and does NOT fabricate whole-work completion
     const completeSeg = await app.inject({
@@ -1035,7 +1035,7 @@ describePg("Universes maturity acceptance (Module 12)", () => {
     });
     expect(completeSeg.statusCode).toBe(200);
     expect(completeSeg.json().data.completedRequiredEntries).toBe(2);
-    const segCanonicalRec = await ctx.db.query.workReadingRecords.findFirst({
+    const segCanonicalRec = await ctx.db.query.workConsumptionRecords.findFirst({
       where: (t, { and: a, eq: e }) =>
         a(e(t.userId, ownerId), e(t.workId, segBook.id)),
     });

@@ -398,9 +398,14 @@ export class BooksService {
           ),
         ),
       this.db
-        .select({ id: schema.bookReviews.id })
-        .from(schema.bookReviews)
-        .where(eq(schema.bookReviews.bookId, id)),
+        .select({ id: schema.userReviews.id })
+        .from(schema.userReviews)
+        .where(
+          and(
+            eq(schema.userReviews.workType, "book"),
+            eq(schema.userReviews.workId, id),
+          ),
+        ),
       this.relationships.listForSource("book", id),
     ]);
     return {

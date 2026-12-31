@@ -226,7 +226,7 @@ describe("Privacy Disclosure Enforcement", () => {
         format: "epub",
         domainModule: "books",
       });
-      await db.insert(schema.readingProgress).values({
+      await db.insert(schema.representationProgress).values({
         id: generateId(),
         userId: ownerId,
         representationId: repId,

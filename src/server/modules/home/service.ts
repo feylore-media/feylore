@@ -326,7 +326,7 @@ export class HomeService {
       updatedAt: Date;
     }>(
       `SELECT work_type AS "workType", work_id AS "workId", max(updated_at) AS "updatedAt"
-       FROM reading_progress
+       FROM representation_progress
        WHERE user_id = $1 AND completed_at IS NULL
          AND ((work_type = 'comic' AND work_id = ANY($2::text[]))
            OR (work_type = 'book' AND work_id = ANY($3::text[])))
@@ -382,15 +382,15 @@ export class HomeService {
     if (movieIds.length > 0) {
       const progressRows = await this.db
         .select({
-          subjectId: schema.userProgress.subjectId,
-          updatedAt: schema.userProgress.updatedAt,
+          subjectId: schema.representationProgress.workId,
+          updatedAt: schema.representationProgress.updatedAt,
         })
-        .from(schema.userProgress)
+        .from(schema.representationProgress)
         .where(
           and(
-            eq(schema.userProgress.userId, userId),
-            eq(schema.userProgress.subjectType, "movie"),
-            inArray(schema.userProgress.subjectId, movieIds),
+            eq(schema.representationProgress.userId, userId),
+            eq(schema.representationProgress.workType, "movie"),
+            inArray(schema.representationProgress.workId, movieIds),
           ),
         );
 

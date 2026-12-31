@@ -44,6 +44,7 @@ import {
   SettingsPageHeader,
   SettingsPageShell,
   SettingsRow,
+  SettingsToggleRow,
 } from "../../components/settings/SettingsScaffold";
 import { FontPicker } from "../../fonts/FontPicker";
 import type { FontSelection } from "../../fonts/types";
@@ -792,6 +793,14 @@ export function SettingsPrivacyPage() {
     useState<AudienceLevel>("private");
   const [historyVisibility, setHistoryVisibility] =
     useState<AudienceLevel>("private");
+  const [journalPrefs, setJournalPrefs] = useState<{
+    timezone: string;
+    sessionRecordingEnabled: boolean;
+    defaultVisibility: Record<
+      "note" | "bookmark" | "highlight" | "annotation" | "quote" | "rating" | "review" | "history",
+      "private" | "followers" | "app"
+    >;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{
@@ -800,21 +809,34 @@ export function SettingsPrivacyPage() {
   } | null>(null);
 
   useEffect(() => {
-    void api<{
-      data: {
-        activityVisibility: ActivityLevel;
-        profileVisibility: AudienceLevel;
-        statsVisibility: AudienceLevel;
-        ratingsVisibility: AudienceLevel;
-        historyVisibility: AudienceLevel;
-      };
-    }>("/settings/privacy")
-      .then((privacyRes) => {
+    void Promise.all([
+      api<{
+        data: {
+          activityVisibility: ActivityLevel;
+          profileVisibility: AudienceLevel;
+          statsVisibility: AudienceLevel;
+          ratingsVisibility: AudienceLevel;
+          historyVisibility: AudienceLevel;
+        };
+      }>("/settings/privacy"),
+      api<{
+        data: {
+          timezone: string;
+          sessionRecordingEnabled: boolean;
+          defaultVisibility: Record<
+            "note" | "bookmark" | "highlight" | "annotation" | "quote" | "rating" | "review" | "history",
+            "private" | "followers" | "app"
+          >;
+        };
+      }>("/journal/preferences"),
+    ])
+      .then(([privacyRes, jRes]) => {
         setActivityVisibility(privacyRes.data.activityVisibility);
         setProfileVisibility(privacyRes.data.profileVisibility);
         setStatsVisibility(privacyRes.data.statsVisibility ?? "private");
         setRatingsVisibility(privacyRes.data.ratingsVisibility ?? "private");
         setHistoryVisibility(privacyRes.data.historyVisibility ?? "private");
+        setJournalPrefs(jRes.data);
       })
       .catch((err) => {
         setMessage({
@@ -1066,6 +1088,111 @@ export function SettingsPrivacyPage() {
           .
         </p>
       </FormSection>
+
+      {journalPrefs ? (
+        <FormSection
+          title="Journal & personal content defaults"
+          description="Set default visibility (Private, Followers, or App) for new personal entries, plus your timezone for daily history boundaries. Private entries never federate or emit external mention notifications."
+        >
+          <SettingsRow
+            label="History timezone (IANA)"
+            htmlFor="journal-timezone"
+          >
+            <Input
+              id="journal-timezone"
+              value={journalPrefs.timezone}
+              disabled={saving}
+              onChange={(e) =>
+                setJournalPrefs((prev) =>
+                  prev ? { ...prev, timezone: e.target.value } : prev,
+                )
+              }
+              onBlur={() => {
+                void api("/journal/preferences", {
+                  method: "PATCH",
+                  body: JSON.stringify({ timezone: journalPrefs.timezone }),
+                })
+                  .then(() =>
+                    setMessage({
+                      text: "Journal preferences saved.",
+                      isError: false,
+                    }),
+                  )
+                  .catch((err) =>
+                    setMessage({
+                      text: formatApiError(err, "Invalid timezone."),
+                      isError: true,
+                    }),
+                  );
+              }}
+            />
+          </SettingsRow>
+          <SettingsToggleRow
+            id="journal-session-recording"
+            label="Record consumption sessions"
+            description="Record active reading, listening, and watching sessions in your personal consumption history."
+            checked={journalPrefs.sessionRecordingEnabled}
+            disabled={saving}
+            onChange={(checked) => {
+              const prev = journalPrefs;
+              setJournalPrefs({ ...prev, sessionRecordingEnabled: checked });
+              void api("/journal/preferences", {
+                method: "PATCH",
+                body: JSON.stringify({ sessionRecordingEnabled: checked }),
+              }).catch(() => setJournalPrefs(prev));
+            }}
+          />
+          {(
+            [
+              ["note", "Notes default visibility"],
+              ["quote", "Quotes default visibility"],
+              ["highlight", "Highlights default visibility"],
+              ["bookmark", "Bookmarks default visibility"],
+              ["annotation", "Annotations default visibility"],
+              ["rating", "Ratings default visibility"],
+              ["review", "Reviews default visibility"],
+              ["history", "Consumption history default visibility"],
+            ] as const
+          ).map(([key, label]) => (
+            <SettingsRow key={key} label={label} htmlFor={`vis-${key}`}>
+              <Select
+                id={`vis-${key}`}
+                value={journalPrefs.defaultVisibility[key]}
+                disabled={saving}
+                onChange={(e) => {
+                  const nextVal = e.target.value as "private" | "followers" | "app";
+                  const prev = journalPrefs;
+                  const nextPrefs = {
+                    ...prev,
+                    defaultVisibility: {
+                      ...prev.defaultVisibility,
+                      [key]: nextVal,
+                    },
+                  };
+                  setJournalPrefs(nextPrefs);
+                  void api("/journal/preferences", {
+                    method: "PATCH",
+                    body: JSON.stringify({
+                      defaultVisibility: nextPrefs.defaultVisibility,
+                    }),
+                  })
+                    .then(() =>
+                      setMessage({
+                        text: "Journal visibility defaults saved.",
+                        isError: false,
+                      }),
+                    )
+                    .catch(() => setJournalPrefs(prev));
+                }}
+              >
+                <option value="private">Private</option>
+                <option value="followers">Followers</option>
+                <option value="app">App</option>
+              </Select>
+            </SettingsRow>
+          ))}
+        </FormSection>
+      ) : null}
 
       {message && (
         <SettingsFeedbackBanner

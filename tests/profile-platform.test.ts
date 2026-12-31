@@ -818,14 +818,15 @@ describe("profile platform API", () => {
       .insert(schema.libraryMemberships)
       .values({ userId: userBId, targetType: "book", targetId: pubBook.id })
       .onConflictDoNothing();
-    await db2.insert(schema.bookReviews).values({
+    await db2.insert(schema.userReviews).values({
       id: generateId(),
       userId: userBId,
-      bookId: pubBook.id,
-      status: "completed",
-      finalRating: 4.5,
-      review: "Unforgettable labyrinth.",
-      externalPosts: {},
+      workType: "book",
+      workId: pubBook.id,
+      status: "published",
+      body: "Unforgettable labyrinth.",
+      legacyRubricSnapshotJson: { finalRating: 4.5 },
+      externalPostsJson: {},
     });
 
     await app.inject({

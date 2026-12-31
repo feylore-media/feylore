@@ -300,20 +300,20 @@ export class RepresentationService {
       siblingRepsCount,
       ownPhysicalCopiesCount,
     ] = await Promise.all([
-      this.db.query.readingProgress.findFirst({
+      this.db.query.representationProgress.findFirst({
         where: and(
-          eq(schema.readingProgress.userId, params.requestingUserId),
-          eq(schema.readingProgress.representationId, rep.id),
+          eq(schema.representationProgress.userId, params.requestingUserId),
+          eq(schema.representationProgress.representationId, rep.id),
         ),
         columns: { id: true },
       }),
       this.db
         .select({ count: sql<number>`count(*)::int` })
-        .from(schema.readingSessions)
+        .from(schema.consumptionSessions)
         .where(
           and(
-            eq(schema.readingSessions.userId, params.requestingUserId),
-            eq(schema.readingSessions.representationId, rep.id),
+            eq(schema.consumptionSessions.userId, params.requestingUserId),
+            eq(schema.consumptionSessions.representationId, rep.id),
           ),
         )
         .then((r) => r[0]?.count ?? 0),
@@ -385,8 +385,8 @@ export class RepresentationService {
     if (params.canDeleteUnderlyingFiles) {
       const other = await this.db.$client.query(
         `SELECT (
-          EXISTS(SELECT 1 FROM reading_progress WHERE representation_id = $1 AND user_id <> $2)
-          OR EXISTS(SELECT 1 FROM reading_sessions WHERE representation_id = $1 AND user_id <> $2)
+          EXISTS(SELECT 1 FROM representation_progress WHERE representation_id = $1 AND user_id <> $2)
+          OR EXISTS(SELECT 1 FROM consumption_sessions WHERE representation_id = $1 AND user_id <> $2)
           OR EXISTS(SELECT 1 FROM user_bookmarks WHERE representation_id = $1 AND user_id <> $2)
           OR EXISTS(SELECT 1 FROM user_annotations WHERE representation_id = $1 AND user_id <> $2)
           OR EXISTS(SELECT 1 FROM journal_entries WHERE representation_id = $1 AND user_id <> $2)

@@ -23,6 +23,7 @@ import {
 } from "../../components/icons/ui-icons";
 import { Tooltip } from "../../components/ui/Tooltip";
 import { CloseIconButton } from "../../components/icons/UiIconButtons";
+import { JournalComposerDialog } from "../../components/journal/JournalComposerDialog";
 import styles from "../reader.module.css";
 
 interface ReaderChromeProps {
@@ -159,6 +160,7 @@ export function ReaderChrome(props: ReaderChromeProps) {
   const [fullscreen, setFullscreen] = useState(false);
   const [fullscreenError, setFullscreenError] = useState(false);
   const [showMoreControls, setShowMoreControls] = useState(false);
+  const [journalOpen, setJournalOpen] = useState(false);
   useEffect(() => {
     const update = () => setFullscreen(document.fullscreenElement != null);
     document.addEventListener("fullscreenchange", update);
@@ -309,6 +311,15 @@ export function ReaderChrome(props: ReaderChromeProps) {
                 }}
               >
                 <Icon icon={UiSettingsIcon} aria-hidden />
+              </Button>
+            </Tooltip>
+            <Tooltip content="Add journal entry">
+              <Button
+                type="button"
+                aria-label="Add journal entry"
+                onPress={() => setJournalOpen(true)}
+              >
+                <Icon icon={UiNotesIcon} aria-hidden />
               </Button>
             </Tooltip>
             <Button
@@ -1005,6 +1016,28 @@ export function ReaderChrome(props: ReaderChromeProps) {
           </Button>
         </div>
       )}
+
+      <JournalComposerDialog
+        open={journalOpen}
+        onOpenChange={setJournalOpen}
+        context={{
+          workType: "book",
+          workId: props.bookId,
+          workTitle: props.bookTitle,
+          locator: props.currentLocator
+            ? {
+                href: props.currentLocator.href ?? "#",
+                type: props.currentLocator.type ?? "application/xhtml+xml",
+                locations: {
+                  totalProgression: props.currentLocator.totalProgression,
+                  progression: props.currentLocator.progression,
+                  position: props.currentLocator.position,
+                },
+              }
+            : null,
+          locatorSummary: props.progressLabel || null,
+        }}
+      />
     </>
   );
 }

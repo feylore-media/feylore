@@ -20,6 +20,7 @@ import {
   Tag,
 } from "../../../components/ui";
 import { useBookDetailContext } from "./detail/BookDetailContext";
+import { WorkJournalSection } from "../../../components/journal/WorkJournalSection";
 import {
   formatLocatorExcerpt,
   formatLocatorLabel,
@@ -507,6 +508,13 @@ export function BookJournalPage() {
           </section>
         </TabPanel>
       </Tabs>
+      {book ? (
+        <WorkJournalSection
+          workType="book"
+          workId={book.id}
+          workTitle={book.title}
+        />
+      ) : null}
     </div>
   );
 }

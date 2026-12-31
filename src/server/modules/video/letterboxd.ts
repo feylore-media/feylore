@@ -1,4 +1,4 @@
-import { and, eq, ilike } from "drizzle-orm";
+import { and, eq, ilike, isNull } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import type { MoviesService } from "../movies/service.js";
@@ -284,11 +284,13 @@ export async function exportLetterboxdCsv(deps: {
   // Diary export (watch occurrences)
   const watches = await deps.db
     .select()
-    .from(schema.watchOccurrences)
+    .from(schema.consumptionOccurrences)
     .where(
       and(
-        eq(schema.watchOccurrences.userId, deps.userId),
-        eq(schema.watchOccurrences.subjectType, "movie"),
+        eq(schema.consumptionOccurrences.userId, deps.userId),
+        eq(schema.consumptionOccurrences.workType, "movie"),
+        eq(schema.consumptionOccurrences.status, "completed"),
+        isNull(schema.consumptionOccurrences.dismissedAt),
       ),
     );
   const lines = [
@@ -296,7 +298,7 @@ export async function exportLetterboxdCsv(deps: {
   ];
   for (const w of watches) {
     const movie = await deps.db.query.movies.findFirst({
-      where: eq(schema.movies.id, w.subjectId),
+      where: eq(schema.movies.id, w.workId),
     });
     if (!movie) continue;
     const ratingRow = await deps.db.query.userRatings.findFirst({
@@ -306,7 +308,9 @@ export async function exportLetterboxdCsv(deps: {
         eq(schema.userRatings.subjectId, movie.id),
       ),
     });
-    const d = w.watchedAt.toISOString().slice(0, 10);
+    const d = (w.completedAt ?? w.startedAt ?? w.createdAt)
+      .toISOString()
+      .slice(0, 10);
     lines.push(
       [
         d,
@@ -314,7 +318,7 @@ export async function exportLetterboxdCsv(deps: {
         movie.releaseDate?.slice(0, 4) ?? "",
         "",
         ratingRow?.rating ?? "",
-        w.isRewatch ? "Yes" : "",
+        w.isRepeat ? "Yes" : "",
         "",
         d,
       ]

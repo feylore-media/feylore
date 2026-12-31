@@ -167,7 +167,7 @@ describe("Comics catalog membership boundary", () => {
       .where(
         and(
           eq(schema.userStatFacts.userId, ownerId),
-          eq(schema.userStatFacts.source, "reading_occurrences"),
+          eq(schema.userStatFacts.source, "consumption_occurrences"),
           eq(schema.userStatFacts.sourceKey, occurrenceId),
         ),
       );
@@ -506,13 +506,13 @@ describe("Comics catalog membership boundary", () => {
       },
     );
     await db
-      .insert(schema.workReadingRecords)
+      .insert(schema.workConsumptionRecords)
       .values({
         id: randomUUID(),
         userId: ownerId,
         workType: "comic",
         workId: collection.id,
-        status: "finished",
+        status: "completed",
       });
     const derivedEntries = await comics.listCollectionEntriesForUser(
       ownerId,
@@ -535,8 +535,8 @@ describe("Comics catalog membership boundary", () => {
     expect(
       await db
         .select()
-        .from(schema.workReadingRecords)
-        .where(eq(schema.workReadingRecords.workId, comicId)),
+        .from(schema.workConsumptionRecords)
+        .where(eq(schema.workConsumptionRecords.workId, comicId)),
     ).toHaveLength(0);
     const readComics = await comics.listForUser(ownerId, {
       page: 1,

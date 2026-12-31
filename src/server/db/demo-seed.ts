@@ -123,23 +123,32 @@ export async function initializeDemoData(db: Database, setupUserId?: string) {
             subjectId: id,
             rating: 4,
           });
-          await tx.insert(schema.bookReviews).values({
+          await tx.insert(schema.userReviews).values({
             id: generateId(),
             userId: user.id,
-            bookId: id,
-            status: "completed",
-            finalRating: 4,
+            workType: "book",
+            workId: id,
+            status: "published",
             summary: "A gentle, atmospheric mystery.",
-            review:
+            body:
               "The setting and the family relationships made this a lovely weekend read.",
-            completedAt: new Date(),
+            legacyRubricSnapshotJson: { finalRating: 4 },
+            publishedAt: new Date(),
           });
-          await tx.insert(schema.userProgress).values({
+          await tx.insert(schema.representationProgress).values({
             id: generateId(),
             userId: user.id,
-            subjectType: "book",
-            subjectId: id,
-            locatorJson: { progression: 1 },
+            workType: "book",
+            workId: id,
+            isFilelessManual: true,
+            locatorJson: {
+              href: "urn:feylore:physical",
+              type: "application/vnd.feylore.physical",
+              locations: { totalProgression: 1 },
+            },
+            mappingQuality: "exact",
+            completedAt: new Date(),
+            sourceType: "manual",
           });
           await tx.insert(schema.userAnnotations).values({
             id: generateId(),
@@ -165,12 +174,19 @@ export async function initializeDemoData(db: Database, setupUserId?: string) {
         .insert(schema.audiobookAuthors)
         .values({ id: generateId(), audiobookId: id, name: "Rowan Bell" });
       items.push({ type: "audiobook", id });
-      await tx.insert(schema.userProgress).values({
+      await tx.insert(schema.representationProgress).values({
         id: generateId(),
         userId: user.id,
-        subjectType: "audiobook",
-        subjectId: id,
-        locatorJson: { positionSeconds: 720 },
+        workType: "audiobook",
+        workId: id,
+        isFilelessManual: true,
+        locatorJson: {
+          href: "urn:feylore:media",
+          type: "audio/mp4",
+          locations: { fragments: ["t=720"] },
+        },
+        mappingQuality: "exact",
+        sourceType: "playback",
       });
       const podcastId = shortId();
       await tx.insert(schema.podcastShows).values({

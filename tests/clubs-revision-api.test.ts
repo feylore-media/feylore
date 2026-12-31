@@ -887,41 +887,50 @@ describe("Clubs revision PostgreSQL API", () => {
       text: "Shared general passage",
       spoilerBoundary: { kind: "general" },
     });
-    await built.ctx.db.insert(schema.bookReviews).values([
+    await built.ctx.db.insert(schema.userReviews).values([
       {
         id: generateId(),
         userId: memberId,
-        bookId,
-        status: "completed",
-        finalRating: 4,
+        workType: "book",
+        workId: bookId,
+        status: "published",
         recommendation: "yes",
-        coreValues: { story: 4 },
-        trajectory: [
+        trajectoryJson: [
           { progress: 0, rating: 2 },
           { progress: 1, rating: 4 },
         ],
+        legacyRubricSnapshotJson: {
+          finalRating: 4,
+          coreValues: { story: 4 },
+        },
         summary: "PRIVATE REVIEW SECRET",
       },
       {
         id: generateId(),
         userId: ownerId,
-        bookId,
-        status: "completed",
-        finalRating: 2,
+        workType: "book",
+        workId: bookId,
+        status: "published",
         recommendation: "no",
-        coreValues: { story: 2 },
-        trajectory: [
+        trajectoryJson: [
           { progress: 0, rating: 4 },
           { progress: 1, rating: 2 },
         ],
+        legacyRubricSnapshotJson: {
+          finalRating: 2,
+          coreValues: { story: 2 },
+        },
       },
       {
         id: generateId(),
         userId: fixtureUserIds[2]!,
-        bookId,
-        status: "completed",
-        finalRating: 1,
+        workType: "book",
+        workId: bookId,
+        status: "published",
         recommendation: "yes",
+        legacyRubricSnapshotJson: {
+          finalRating: 1,
+        },
       },
     ]);
     const aggregate = await request(
@@ -949,9 +958,11 @@ describe("Clubs revision PostgreSQL API", () => {
     expect(JSON.stringify(clubStats)).not.toContain("PRIVATE REVIEW SECRET");
     expect(
       (
-        await built.ctx.db.query.bookReviews.findFirst({
-          where: eq(schema.bookReviews.userId, memberId),
-        })
+        (
+          await built.ctx.db.query.userReviews.findFirst({
+            where: eq(schema.userReviews.userId, memberId),
+          })
+        )?.legacyRubricSnapshotJson as { finalRating?: number } | null
       )?.finalRating,
     ).toBe(4);
     expect(

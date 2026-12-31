@@ -76,6 +76,9 @@ import {
   ChallengeDetailPage,
 } from "./pages/ChallengePages";
 import { CalendarPage } from "./pages/CalendarPage";
+const JournalPage = lazy(() =>
+  import("./pages/JournalPage").then((m) => ({ default: m.JournalPage })),
+);
 import { ClubsPage } from "./pages/ClubsPage";
 import { ClubDetailPage } from "./pages/ClubDetailPage";
 import { ClubTopicDetailPage } from "./pages/ClubTopicDetailPage";
@@ -106,10 +109,18 @@ import { BookOverviewPage } from "./pages/books/detail/BookOverviewPage";
 import { BookFilesEditionsPage } from "./pages/books/detail/BookFilesEditionsPage";
 import { BookMetadataPage } from "./pages/books/detail/BookMetadataPage";
 import { BookDNAPage } from "./pages/books/detail/BookDNAPage";
-import { BookHistoryPage } from "./pages/books/detail/BookHistoryPage";
+const BookHistoryPage = lazy(() =>
+  import("./pages/books/detail/BookHistoryPage").then((m) => ({
+    default: m.BookHistoryPage,
+  })),
+);
 import { BookMetadataEditPage } from "./pages/books/detail/BookMetadataEditPage";
 import { BookReviewPage } from "./pages/books/review/BookReviewPage";
-import { BookJournalPage } from "./pages/books/BookJournalPage";
+const BookJournalPage = lazy(() =>
+  import("./pages/books/BookJournalPage").then((m) => ({
+    default: m.BookJournalPage,
+  })),
+);
 import { BookEditPage } from "./pages/books/BookEditPage";
 import { AudiobooksLayout } from "./pages/audiobooks/AudiobooksLayout";
 import { AudiobooksHomePage } from "./pages/audiobooks/AudiobooksHomePage";
@@ -423,9 +434,23 @@ function Bootstrap() {
             <Route index element={<BookOverviewPage />} />
             <Route path="editions" element={<BookFilesEditionsPage />} />
             <Route path="metadata" element={<BookMetadataPage />} />
-            <Route path="journal" element={<BookJournalPage />} />
+            <Route
+              path="journal"
+              element={
+                <Suspense fallback={null}>
+                  <BookJournalPage />
+                </Suspense>
+              }
+            />
             <Route path="dna" element={<BookDNAPage />} />
-            <Route path="history" element={<BookHistoryPage />} />
+            <Route
+              path="history"
+              element={
+                <Suspense fallback={null}>
+                  <BookHistoryPage />
+                </Suspense>
+              }
+            />
             <Route path="review" element={<BookReviewPage />} />
           </Route>
           <Route
@@ -774,6 +799,22 @@ function Bootstrap() {
           }
         />
         <Route path="calendar" element={<CalendarPage />} />
+        <Route
+          path="journal/:tab"
+          element={
+            <Suspense fallback={null}>
+              <JournalPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="journal"
+          element={
+            <Suspense fallback={null}>
+              <JournalPage />
+            </Suspense>
+          }
+        />
         <Route path="search" element={<SearchPage />} />
         <Route path="downloads" element={<DownloadsPage />} />
         <Route path="stats" element={<StatsRedirect />} />

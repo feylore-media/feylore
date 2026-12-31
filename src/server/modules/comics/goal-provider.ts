@@ -55,11 +55,12 @@ export function comicGoalProvider(db: Database): GoalCandidateProvider {
         db.$client.query<ComicCandidateRow>(
           `
           SELECT ro.id, ${workMetadata}, ro.completed_at AS "completedAt"
-          FROM reading_occurrences ro
+          FROM consumption_occurrences ro
           JOIN comics c ON c.id = ro.work_id
           JOIN library_memberships lm ON lm.user_id = ro.user_id
             AND lm.target_type = 'comic' AND lm.target_id = c.id
           WHERE ro.user_id = $1 AND ro.work_type = 'comic' AND ro.status = 'completed'
+            AND ro.dismissed_at IS NULL
             AND ($2::timestamptz IS NULL OR ro.completed_at >= $2)
             AND ($3::timestamptz IS NULL OR ro.completed_at < $3)
         `,
@@ -68,15 +69,16 @@ export function comicGoalProvider(db: Database): GoalCandidateProvider {
         db.$client.query<ComicCandidateRow>(
           `
           SELECT 'manual:' || wrr.work_id AS id, ${workMetadata}, wrr.updated_at AS "completedAt"
-          FROM work_reading_records wrr
+          FROM work_consumption_records wrr
           JOIN comics c ON c.id = wrr.work_id
           JOIN library_memberships lm ON lm.user_id = wrr.user_id
             AND lm.target_type = 'comic' AND lm.target_id = c.id
-          WHERE wrr.user_id = $1 AND wrr.work_type = 'comic' AND wrr.status = 'finished'
+          WHERE wrr.user_id = $1 AND wrr.work_type = 'comic' AND wrr.status = 'completed'
             AND NOT EXISTS (
-              SELECT 1 FROM reading_occurrences ro
+              SELECT 1 FROM consumption_occurrences ro
               WHERE ro.user_id = wrr.user_id AND ro.work_type = 'comic'
                 AND ro.work_id = wrr.work_id AND ro.status = 'completed'
+                AND ro.dismissed_at IS NULL
             )
             AND ($2::timestamptz IS NULL OR wrr.updated_at >= $2)
             AND ($3::timestamptz IS NULL OR wrr.updated_at < $3)
@@ -100,24 +102,27 @@ export function comicGoalProvider(db: Database): GoalCandidateProvider {
           JOIN library_memberships source_lm ON source_lm.user_id = $1
             AND source_lm.target_type = 'comic' AND source_lm.target_id = ce.collection_comic_id
           JOIN LATERAL (
-            SELECT completed_at FROM reading_occurrences ro
+            SELECT completed_at FROM consumption_occurrences ro
             WHERE ro.user_id = $1 AND ro.work_type = 'comic'
               AND ro.work_id = ce.collection_comic_id AND ro.status = 'completed'
+              AND ro.dismissed_at IS NULL
             UNION ALL
-            SELECT updated_at FROM work_reading_records wrr
+            SELECT updated_at FROM work_consumption_records wrr
             WHERE wrr.user_id = $1 AND wrr.work_type = 'comic'
-              AND wrr.work_id = ce.collection_comic_id AND wrr.status = 'finished'
-              AND NOT EXISTS (SELECT 1 FROM reading_occurrences ro
+              AND wrr.work_id = ce.collection_comic_id AND wrr.status = 'completed'
+              AND NOT EXISTS (SELECT 1 FROM consumption_occurrences ro
                 WHERE ro.user_id = $1 AND ro.work_type = 'comic'
-                  AND ro.work_id = wrr.work_id AND ro.status = 'completed')
+                  AND ro.work_id = wrr.work_id AND ro.status = 'completed'
+                  AND ro.dismissed_at IS NULL)
           ) source ON ($2::timestamptz IS NULL OR source.completed_at >= $2)
             AND ($3::timestamptz IS NULL OR source.completed_at < $3)
           WHERE NOT EXISTS (
-            SELECT 1 FROM reading_occurrences ro WHERE ro.user_id = $1
+            SELECT 1 FROM consumption_occurrences ro WHERE ro.user_id = $1
               AND ro.work_type = 'comic' AND ro.work_id = c.id AND ro.status = 'completed'
+              AND ro.dismissed_at IS NULL
           ) AND NOT EXISTS (
-            SELECT 1 FROM work_reading_records wrr WHERE wrr.user_id = $1
-              AND wrr.work_type = 'comic' AND wrr.work_id = c.id AND wrr.status = 'finished'
+            SELECT 1 FROM work_consumption_records wrr WHERE wrr.user_id = $1
+              AND wrr.work_type = 'comic' AND wrr.work_id = c.id AND wrr.status = 'completed'
           )
           ORDER BY c.id, source.completed_at DESC, ce.collection_comic_id
         `,

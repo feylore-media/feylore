@@ -43,38 +43,26 @@ export async function batchViewerProgress(
     ),
   ];
 
-  const [rpRows, upRows, podRows] = await Promise.all([
+  const [rpRows, podRows] = await Promise.all([
     db
       .select({
-        workType: s.readingProgress.workType,
-        workId: s.readingProgress.workId,
-        locator: s.readingProgress.locatorJson,
-        completedAt: s.readingProgress.completedAt,
+        workType: s.representationProgress.workType,
+        workId: s.representationProgress.workId,
+        locator: s.representationProgress.locatorJson,
+        nativeProvenance: s.representationProgress.nativeProvenanceJson,
+        completedAt: s.representationProgress.completedAt,
       })
-      .from(s.readingProgress)
+      .from(s.representationProgress)
       .where(
         and(
-          eq(s.readingProgress.userId, userId),
-          inArray(s.readingProgress.workId, allIds),
+          eq(s.representationProgress.userId, userId),
+          inArray(s.representationProgress.workId, allIds),
         ),
       )
       .orderBy(
-        desc(sql`${s.readingProgress.completedAt} IS NOT NULL`),
-        desc(s.readingProgress.updatedAt),
-        desc(s.readingProgress.id),
-      ),
-    db
-      .select({
-        subjectType: s.userProgress.subjectType,
-        subjectId: s.userProgress.subjectId,
-        locator: s.userProgress.locatorJson,
-      })
-      .from(s.userProgress)
-      .where(
-        and(
-          eq(s.userProgress.userId, userId),
-          inArray(s.userProgress.subjectId, allIds),
-        ),
+        desc(sql`${s.representationProgress.completedAt} IS NOT NULL`),
+        desc(s.representationProgress.updatedAt),
+        desc(s.representationProgress.id),
       ),
     podcastEpisodeIds.length > 0
       ? db
@@ -92,16 +80,17 @@ export async function batchViewerProgress(
       : Promise.resolve([]),
   ]);
 
-  // Seed with user_progress (legacy reading fallback + playback locators).
-  for (const row of upRows) {
-    const key = `${row.subjectType}:${row.subjectId}`;
+  // Canonical representation_progress across all media domains.
+  for (const row of rpRows) {
+    const key = `${row.workType}:${row.workId}`;
     if (!unique.has(key)) continue;
-    const locator = row.locator as ProgressLocator | null;
-    const percent = extractPercentFromLocator(locator);
+    const prov = row.nativeProvenance as { rawValue?: ProgressLocator } | null;
+    const locator = (prov?.rawValue ?? row.locator) as ProgressLocator | null;
+    const percent = row.completedAt ? 100 : extractPercentFromLocator(locator);
     result.set(key, {
       locator,
       percent,
-      finished: percent !== null && percent >= 99,
+      finished: Boolean(row.completedAt) || (percent !== null && percent >= 99),
     });
   }
 
@@ -115,22 +104,6 @@ export async function batchViewerProgress(
       locator: existing?.locator ?? null,
       percent: 100,
       finished: true,
-    });
-  }
-
-  // Canonical reading_progress takes highest precedence (books, comics, audiobooks).
-  for (const row of rpRows) {
-    const key = `${row.workType}:${row.workId}`;
-    if (!unique.has(key)) continue;
-    const locator = {
-      kind: "reading" as const,
-      ...(row.locator as Record<string, unknown>),
-    } as ProgressLocator;
-    const percent = row.completedAt ? 100 : extractPercentFromLocator(locator);
-    result.set(key, {
-      locator,
-      percent,
-      finished: Boolean(row.completedAt) || (percent !== null && percent >= 99),
     });
   }
 

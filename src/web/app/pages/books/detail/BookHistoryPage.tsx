@@ -10,6 +10,7 @@ import { WorkDetailSection } from "../../../../components/work-detail/WorkDetail
 import { LoadingState } from "../../../../components/states";
 import { Button, Input, Select } from "../../../../components/primitives";
 import { Badge, FormField, Notice, Tag } from "../../../../components/ui";
+import { ManualProgressControl } from "../../../../components/journal/ManualProgressControl";
 import { Icon } from "../../../../components/icons/Icon";
 import { UiStarFilledIcon } from "../../../../components/icons/ui-icons";
 import type { ReadingStatus } from "@shared/reading-history";
@@ -187,6 +188,30 @@ export function BookHistoryPage() {
     <div className={styles.section}>
       {actionError && <Notice tone="danger">{actionError}</Notice>}
       {historyError && <Notice tone="danger">{t("historyLoadError")}</Notice>}
+
+      {book ? (
+        <ManualProgressControl
+          workType="book"
+          workId={book.id}
+          mediaType="books"
+          representationId={book.representations?.[0]?.id ?? null}
+          initialPercent={
+            pct ??
+            (book.readingState.status === "finished" ? 100 : 0)
+          }
+          initialStatus={
+            book.readingState.status === "finished"
+              ? "completed"
+              : book.readingState.status === "reading"
+                ? "in_progress"
+                : null
+          }
+          repeatCount={history?.occurrences.length ?? 0}
+          onUpdated={() => {
+            void reload();
+          }}
+        />
+      ) : null}
 
       {/* KOInsight / KOReader-inspired Reading Analytics (strictly over real recorded data) */}
       <WorkDetailSection

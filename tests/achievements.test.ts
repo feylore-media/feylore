@@ -161,12 +161,14 @@ describe("achievements service", () => {
   }
 
   async function seedCompletedMovie(userId: string) {
-    await db.insert(schema.userProgress).values({
+    await db.insert(schema.representationProgress).values({
       id: generateId(),
       userId,
-      subjectType: "movie",
-      subjectId: generateId(),
+      workType: "movie",
+      workId: generateId(),
+      isFilelessManual: true,
       locatorJson: { completed: true },
+      completedAt: new Date(),
     });
   }
 
@@ -183,8 +185,8 @@ describe("achievements service", () => {
       .where(inArray(schema.activityEvents.actorUserId, userIds));
     await db.delete(schema.goals).where(inArray(schema.goals.userId, userIds));
     await db
-      .delete(schema.userProgress)
-      .where(inArray(schema.userProgress.userId, userIds));
+      .delete(schema.representationProgress)
+      .where(inArray(schema.representationProgress.userId, userIds));
   }
 
   beforeAll(async () => {

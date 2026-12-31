@@ -81,15 +81,10 @@ export class ClubPresenceService {
     ]);
     const workType = active?.workSubjectType ?? null;
     const workId = active?.workSubjectId ?? null;
-    const [canonical, legacy, podState, history, target] = await Promise.all([
+    const [canonical, podState, history, target] = await Promise.all([
       workType && workId
         ? this.db.execute<ProgressRow>(
-            sql`SELECT DISTINCT ON (user_id) user_id AS "userId", locator_json AS locator, (completed_at IS NOT NULL) AS finished FROM reading_progress WHERE work_type=${workType} AND work_id=${workId} ORDER BY user_id,(completed_at IS NOT NULL),updated_at DESC,id DESC`,
-          )
-        : Promise.resolve({ rows: [] as ProgressRow[] }),
-      workType && workId
-        ? this.db.execute<ProgressRow>(
-            sql`SELECT user_id AS "userId", locator_json AS locator,false AS finished FROM user_progress WHERE subject_type=${workType} AND subject_id=${workId}`,
+            sql`SELECT DISTINCT ON (user_id) user_id AS "userId", COALESCE(native_provenance_json->'rawValue', locator_json) AS locator, (completed_at IS NOT NULL) AS finished FROM representation_progress WHERE work_type=${workType} AND work_id=${workId} ORDER BY user_id,(completed_at IS NOT NULL),updated_at DESC,id DESC`,
           )
         : Promise.resolve({ rows: [] as ProgressRow[] }),
       workType === "podcast_episode" && workId
@@ -106,7 +101,7 @@ export class ClubPresenceService {
             }[],
           }),
       this.db.execute<{ userId: string; reads: number; completed: number }>(
-        sql`SELECT p.user_id AS "userId",count(*)::int AS reads,count(*) FILTER (WHERE r.status='completed' AND (EXISTS(SELECT 1 FROM reading_progress rp WHERE rp.user_id=p.user_id AND rp.work_type=r.work_subject_type AND rp.work_id=r.work_subject_id AND rp.completed_at IS NOT NULL) OR EXISTS(SELECT 1 FROM user_history uh WHERE uh.user_id=p.user_id AND uh.subject_type=r.work_subject_type AND uh.subject_id=r.work_subject_id)))::int AS completed FROM (${participantPairsForClub(clubId)}) p JOIN club_reads r ON r.id=p.read_id WHERE r.club_id=${clubId} GROUP BY p.user_id`,
+        sql`SELECT p.user_id AS "userId",count(*)::int AS reads,count(*) FILTER (WHERE r.status='completed' AND (EXISTS(SELECT 1 FROM representation_progress rp WHERE rp.user_id=p.user_id AND rp.work_type=r.work_subject_type AND rp.work_id=r.work_subject_id AND rp.completed_at IS NOT NULL) OR EXISTS(SELECT 1 FROM consumption_occurrences co WHERE co.user_id=p.user_id AND co.work_type=r.work_subject_type AND co.work_id=r.work_subject_id AND co.status='completed')))::int AS completed FROM (${participantPairsForClub(clubId)}) p JOIN club_reads r ON r.id=p.read_id WHERE r.club_id=${clubId} GROUP BY p.user_id`,
       ),
       active
         ? this.db.query.clubScheduleOccurrences.findFirst({
@@ -124,13 +119,12 @@ export class ClubPresenceService {
           sql`SELECT user_id AS "userId" FROM club_occurrence_check_ins WHERE occurrence_id=${target.id}`,
         )
       : { rows: [] as { userId: string }[] };
-    const current = new Map(legacy.rows.map((row) => [row.userId, row]));
+    const current = new Map<string, ProgressRow>();
     for (const row of podState.rows) {
       if (!row.completed) continue;
-      const existing = current.get(row.userId);
       current.set(row.userId, {
         userId: row.userId,
-        locator: existing?.locator ?? {},
+        locator: {},
         finished: true,
       });
     }
@@ -222,10 +216,10 @@ export class ClubPresenceService {
     const ratings =
       memberId === user.id && workIds.length
         ? await this.db.execute<{ bookId: string; rating: number }>(
-            sql`SELECT DISTINCT ON (book_id) book_id AS "bookId",final_rating AS rating FROM book_reviews WHERE user_id=${memberId} AND status='completed' AND final_rating IS NOT NULL AND book_id IN (${sql.join(
+            sql`SELECT DISTINCT ON (work_id) work_id AS "bookId",(legacy_rubric_snapshot_json->>'finalRating')::double precision AS rating FROM user_reviews WHERE user_id=${memberId} AND work_type='book' AND status='published' AND legacy_rubric_snapshot_json->>'finalRating' IS NOT NULL AND work_id IN (${sql.join(
               workIds.map((id) => sql`${id}`),
               sql`,`,
-            )}) ORDER BY book_id,updated_at DESC`,
+            )}) ORDER BY work_id,updated_at DESC`,
           )
         : { rows: [] };
     const ratingMap = new Map(
@@ -271,7 +265,7 @@ export class ClubPresenceService {
       checked: boolean;
       discussed: boolean;
     }>(
-      sql`SELECT p.read_id AS "readId",p.user_id AS "userId",EXISTS(SELECT 1 FROM reading_progress rp WHERE rp.user_id=p.user_id AND rp.work_type=r.work_subject_type AND rp.work_id=r.work_subject_id AND rp.completed_at IS NOT NULL) AS finished,EXISTS(SELECT 1 FROM club_occurrence_check_ins c JOIN club_schedule_occurrences o ON o.id=c.occurrence_id WHERE o.club_read_id=p.read_id AND c.user_id=p.user_id) AS checked,EXISTS(SELECT 1 FROM club_topics t WHERE t.club_read_id=p.read_id AND t.author_user_id=p.user_id UNION SELECT 1 FROM club_posts x JOIN club_topics t ON t.id=x.topic_id WHERE t.club_read_id=p.read_id AND x.author_user_id=p.user_id) AS discussed FROM (${participantPairsForClub(clubId)}) p JOIN club_reads r ON r.id=p.read_id WHERE r.club_id=${clubId} AND r.status='completed'`,
+      sql`SELECT p.read_id AS "readId",p.user_id AS "userId",EXISTS(SELECT 1 FROM representation_progress rp WHERE rp.user_id=p.user_id AND rp.work_type=r.work_subject_type AND rp.work_id=r.work_subject_id AND rp.completed_at IS NOT NULL) AS finished,EXISTS(SELECT 1 FROM club_occurrence_check_ins c JOIN club_schedule_occurrences o ON o.id=c.occurrence_id WHERE o.club_read_id=p.read_id AND c.user_id=p.user_id) AS checked,EXISTS(SELECT 1 FROM club_topics t WHERE t.club_read_id=p.read_id AND t.author_user_id=p.user_id UNION SELECT 1 FROM club_posts x JOIN club_topics t ON t.id=x.topic_id WHERE t.club_read_id=p.read_id AND x.author_user_id=p.user_id) AS discussed FROM (${participantPairsForClub(clubId)}) p JOIN club_reads r ON r.id=p.read_id WHERE r.club_id=${clubId} AND r.status='completed'`,
     );
     const canonicalIds = [
       ...new Set(
@@ -361,7 +355,7 @@ export class ClubPresenceService {
           genre: Record<string, Record<string, number>> | null;
           trajectory: { progress: number; rating: number }[] | null;
         }>(
-          sql`SELECT book_id AS "bookId",user_id AS "userId",final_rating AS rating,recommendation,core_values AS core,genre_values AS genre,trajectory FROM book_reviews WHERE status='completed' AND book_id IN (${sql.join(
+          sql`SELECT work_id AS "bookId",user_id AS "userId",(legacy_rubric_snapshot_json->>'finalRating')::double precision AS rating,recommendation,legacy_rubric_snapshot_json->'coreValues' AS core,legacy_rubric_snapshot_json->'genreValues' AS genre,trajectory_json AS trajectory FROM user_reviews WHERE work_type='book' AND status='published' AND work_id IN (${sql.join(
             canonicalIds.map((id) => sql`${id}`),
             sql`,`,
           )})`,

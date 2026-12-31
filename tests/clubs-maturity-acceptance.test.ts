@@ -341,8 +341,8 @@ describe("Clubs maturity: universal mentions, watch parties, and federation read
     });
     expect(staleRes.statusCode).toBe(409);
 
-    const guestProgress = await db.query.userProgress.findFirst({
-      where: eq(schema.userProgress.userId, guestNoMedia.userId),
+    const guestProgress = await db.query.representationProgress.findFirst({
+      where: eq(schema.representationProgress.userId, guestNoMedia.userId),
     });
     expect(guestProgress).toBeUndefined();
 

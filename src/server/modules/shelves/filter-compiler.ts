@@ -468,35 +468,35 @@ export function buildCandidateValuesCtes(
         required("status")
           ? `CASE WHEN c.subject_type='comic' THEN
              CASE
-               WHEN EXISTS (SELECT 1 FROM reading_progress reading WHERE reading.user_id=${userParam} AND reading.work_type='comic' AND reading.work_id=c.subject_id AND reading.completed_at IS NOT NULL)
-                 OR EXISTS (SELECT 1 FROM work_reading_records record WHERE record.user_id=${userParam} AND record.work_type='comic' AND record.work_id=c.subject_id AND record.status='finished') THEN 'completed'
+               WHEN EXISTS (SELECT 1 FROM representation_progress reading WHERE reading.user_id=${userParam} AND reading.work_type='comic' AND reading.work_id=c.subject_id AND reading.completed_at IS NOT NULL)
+                 OR EXISTS (SELECT 1 FROM work_consumption_records record WHERE record.user_id=${userParam} AND record.work_type='comic' AND record.work_id=c.subject_id AND record.status='completed') THEN 'completed'
                WHEN EXISTS (
                  SELECT 1 FROM comic_collection_entries entry
                  JOIN library_memberships collected_membership ON collected_membership.user_id=${userParam} AND collected_membership.target_type='comic' AND collected_membership.target_id=entry.collection_comic_id
                  WHERE entry.coverage_type='full'
                    AND (entry.collected_comic_id=c.subject_id OR (entry.collected_comic_id IS NULL AND entry.issue_number_text=comic.issue_number_text AND EXISTS (SELECT 1 FROM comic_series source_series WHERE source_series.id=comic.series_id AND lower(trim(source_series.title))=lower(trim(entry.series_title)))))
-                   AND (EXISTS (SELECT 1 FROM reading_occurrences occurrence WHERE occurrence.user_id=${userParam} AND occurrence.work_type='comic' AND occurrence.work_id=entry.collection_comic_id AND occurrence.status='completed') OR EXISTS (SELECT 1 FROM work_reading_records record WHERE record.user_id=${userParam} AND record.work_type='comic' AND record.work_id=entry.collection_comic_id AND record.status='finished'))
+                   AND (EXISTS (SELECT 1 FROM consumption_occurrences occurrence WHERE occurrence.user_id=${userParam} AND occurrence.work_type='comic' AND occurrence.work_id=entry.collection_comic_id AND occurrence.status='completed' AND occurrence.dismissed_at IS NULL) OR EXISTS (SELECT 1 FROM work_consumption_records record WHERE record.user_id=${userParam} AND record.work_type='comic' AND record.work_id=entry.collection_comic_id AND record.status='completed'))
                ) THEN 'completed'
-               WHEN EXISTS (SELECT 1 FROM reading_progress reading WHERE reading.user_id=${userParam} AND reading.work_type='comic' AND reading.work_id=c.subject_id) THEN 'in_progress'
-               WHEN EXISTS (SELECT 1 FROM work_reading_records record WHERE record.user_id=${userParam} AND record.work_type='comic' AND record.work_id=c.subject_id) THEN 'in_progress'
+               WHEN EXISTS (SELECT 1 FROM representation_progress reading WHERE reading.user_id=${userParam} AND reading.work_type='comic' AND reading.work_id=c.subject_id) THEN 'in_progress'
+               WHEN EXISTS (SELECT 1 FROM work_consumption_records record WHERE record.user_id=${userParam} AND record.work_type='comic' AND record.work_id=c.subject_id) THEN 'in_progress'
                ELSE 'unread' END
            WHEN c.subject_type='book' THEN
              CASE
-               WHEN EXISTS (SELECT 1 FROM reading_progress reading WHERE reading.user_id=${userParam} AND reading.work_type='book' AND reading.work_id=c.subject_id AND reading.completed_at IS NOT NULL)
-                 OR EXISTS (SELECT 1 FROM work_reading_records record WHERE record.user_id=${userParam} AND record.work_type='book' AND record.work_id=c.subject_id AND record.status='finished')
-                 OR EXISTS (SELECT 1 FROM reading_occurrences occurrence WHERE occurrence.user_id=${userParam} AND occurrence.work_type='book' AND occurrence.work_id=c.subject_id AND occurrence.status='completed') THEN 'completed'
-               WHEN EXISTS (SELECT 1 FROM reading_progress reading WHERE reading.user_id=${userParam} AND reading.work_type='book' AND reading.work_id=c.subject_id)
-                 OR EXISTS (SELECT 1 FROM work_reading_records record WHERE record.user_id=${userParam} AND record.work_type='book' AND record.work_id=c.subject_id AND record.status IN ('reading', 'paused')) THEN 'in_progress'
+               WHEN EXISTS (SELECT 1 FROM representation_progress reading WHERE reading.user_id=${userParam} AND reading.work_type='book' AND reading.work_id=c.subject_id AND reading.completed_at IS NOT NULL)
+                 OR EXISTS (SELECT 1 FROM work_consumption_records record WHERE record.user_id=${userParam} AND record.work_type='book' AND record.work_id=c.subject_id AND record.status='completed')
+                 OR EXISTS (SELECT 1 FROM consumption_occurrences occurrence WHERE occurrence.user_id=${userParam} AND occurrence.work_type='book' AND occurrence.work_id=c.subject_id AND occurrence.status='completed' AND occurrence.dismissed_at IS NULL) THEN 'completed'
+               WHEN EXISTS (SELECT 1 FROM representation_progress reading WHERE reading.user_id=${userParam} AND reading.work_type='book' AND reading.work_id=c.subject_id)
+                 OR EXISTS (SELECT 1 FROM work_consumption_records record WHERE record.user_id=${userParam} AND record.work_type='book' AND record.work_id=c.subject_id AND record.status IN ('in_progress', 'paused')) THEN 'in_progress'
                ELSE 'unread' END
            WHEN c.subject_type='audiobook' THEN
              CASE
-               WHEN EXISTS (SELECT 1 FROM reading_progress reading WHERE reading.user_id=${userParam} AND reading.work_type='audiobook' AND reading.work_id=c.subject_id AND reading.completed_at IS NOT NULL)
-                 OR EXISTS (SELECT 1 FROM work_reading_records record WHERE record.user_id=${userParam} AND record.work_type='audiobook' AND record.work_id=c.subject_id AND record.status='finished')
+               WHEN EXISTS (SELECT 1 FROM representation_progress reading WHERE reading.user_id=${userParam} AND reading.work_type='audiobook' AND reading.work_id=c.subject_id AND reading.completed_at IS NOT NULL)
+                 OR EXISTS (SELECT 1 FROM work_consumption_records record WHERE record.user_id=${userParam} AND record.work_type='audiobook' AND record.work_id=c.subject_id AND record.status='completed')
                  OR coalesce((p.locator_json->>'completed')::boolean, false) THEN 'completed'
-               WHEN EXISTS (SELECT 1 FROM reading_progress reading WHERE reading.user_id=${userParam} AND reading.work_type='audiobook' AND reading.work_id=c.subject_id)
-                 OR p.subject_id IS NOT NULL THEN 'in_progress'
+               WHEN EXISTS (SELECT 1 FROM representation_progress reading WHERE reading.user_id=${userParam} AND reading.work_type='audiobook' AND reading.work_id=c.subject_id)
+                 OR p.work_id IS NOT NULL THEN 'in_progress'
                ELSE 'unread' END
-           WHEN p.subject_id IS NULL THEN 'unread'
+           WHEN p.work_id IS NULL THEN 'unread'
            WHEN coalesce((p.locator_json->>'completed')::boolean, false) THEN 'completed'
            ELSE 'in_progress' END`
           : "NULL::text"
@@ -730,7 +730,7 @@ export function buildCandidateValuesCtes(
     ) mc ON true`
         : ""
     }
-    ${required("status") ? `LEFT JOIN user_progress p ON p.user_id=${userParam} AND p.subject_type=c.subject_type AND p.subject_id=c.subject_id` : ""}
+    ${required("status") ? `LEFT JOIN (SELECT DISTINCT ON (user_id, work_type, work_id) user_id, work_type, work_id, COALESCE(native_provenance_json->'rawValue', locator_json) AS locator_json FROM representation_progress ORDER BY user_id, work_type, work_id, updated_at DESC) p ON p.user_id=${userParam} AND p.work_type=c.subject_type AND p.work_id=c.subject_id` : ""}
     ${
       includePhysical
         ? `LEFT JOIN LATERAL (

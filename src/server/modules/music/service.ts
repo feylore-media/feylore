@@ -1,5 +1,5 @@
 import { eligibleFormat } from "../../../shared/media-formats.js";
-import { eq, and, inArray, ilike, asc, desc, sql } from "drizzle-orm";
+import { eq, and, inArray, ilike, asc, desc, isNull, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
@@ -431,18 +431,21 @@ export class MusicService {
           ? await Promise.all([
               this.db
                 .select({
-                  trackId: schema.musicListeningEvents.trackId,
+                  trackId: schema.consumptionSessions.workId,
                   count: sql<number>`count(*)::int`,
                 })
-                .from(schema.musicListeningEvents)
+                .from(schema.consumptionSessions)
                 .where(
                   and(
-                    eq(schema.musicListeningEvents.userId, userId),
-                    eq(schema.musicListeningEvents.qualifying, true),
-                    inArray(schema.musicListeningEvents.trackId, trackIds),
+                    eq(schema.consumptionSessions.userId, userId),
+                    eq(schema.consumptionSessions.mediaType, "music"),
+                    eq(schema.consumptionSessions.workType, "track"),
+                    eq(schema.consumptionSessions.completedDuringSession, true),
+                    isNull(schema.consumptionSessions.dismissedAt),
+                    inArray(schema.consumptionSessions.workId, trackIds),
                   ),
                 )
-                .groupBy(schema.musicListeningEvents.trackId),
+                .groupBy(schema.consumptionSessions.workId),
               this.db
                 .select({ subjectId: schema.userFavorites.subjectId })
                 .from(schema.userFavorites)
@@ -1165,17 +1168,17 @@ export class MusicService {
   ): Promise<TrackListItem[]> {
     const progressRows = await this.db
       .select({
-        subjectId: schema.userProgress.subjectId,
-        updatedAt: schema.userProgress.updatedAt,
+        subjectId: schema.representationProgress.workId,
+        updatedAt: schema.representationProgress.updatedAt,
       })
-      .from(schema.userProgress)
+      .from(schema.representationProgress)
       .where(
         and(
-          eq(schema.userProgress.userId, userId),
-          eq(schema.userProgress.subjectType, "track"),
+          eq(schema.representationProgress.userId, userId),
+          eq(schema.representationProgress.workType, "track"),
         ),
       )
-      .orderBy(desc(schema.userProgress.updatedAt))
+      .orderBy(desc(schema.representationProgress.updatedAt))
       .limit(limit);
 
     if (progressRows.length === 0) return [];

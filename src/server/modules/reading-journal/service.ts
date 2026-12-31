@@ -62,14 +62,21 @@ export class ReadingJournalService {
   ) {
     if (input.occurrenceId) {
       const [occurrence] = await this.db
-        .select({ id: schema.readingOccurrences.id })
-        .from(schema.readingOccurrences)
+        .select({ id: schema.consumptionOccurrences.id })
+        .from(schema.consumptionOccurrences)
+        .innerJoin(
+          schema.occurrenceWorkLinks,
+          eq(
+            schema.occurrenceWorkLinks.occurrenceId,
+            schema.consumptionOccurrences.id,
+          ),
+        )
         .where(
           and(
-            eq(schema.readingOccurrences.id, input.occurrenceId),
-            eq(schema.readingOccurrences.userId, userId),
-            eq(schema.readingOccurrences.workType, work.workType),
-            eq(schema.readingOccurrences.workId, work.workId),
+            eq(schema.consumptionOccurrences.id, input.occurrenceId),
+            eq(schema.consumptionOccurrences.userId, userId),
+            eq(schema.occurrenceWorkLinks.workType, work.workType),
+            eq(schema.occurrenceWorkLinks.workId, work.workId),
           ),
         )
         .limit(1);

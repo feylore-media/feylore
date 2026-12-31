@@ -253,11 +253,12 @@ describe("WEM media model invariants", () => {
   it("progress record survives when representation file is detached", async () => {
     const bookId = await ctx.books.createBook({ title: "Progress Book" });
     const progressId = generateId();
-    await ctx.db.insert(schema.userProgress).values({
+    await ctx.db.insert(schema.representationProgress).values({
       id: progressId,
       userId,
-      subjectType: "book",
-      subjectId: bookId,
+      workType: "book",
+      workId: bookId,
+      isFilelessManual: true,
       locatorJson: { href: "/chapter/1", progression: 0.5 },
     });
 
@@ -275,8 +276,8 @@ describe("WEM media model invariants", () => {
     await ctx.representations.linkFile(repId, fileId);
     await ctx.representations.detachFile(fileId);
 
-    const progress = await ctx.db.query.userProgress.findFirst({
-      where: eq(schema.userProgress.id, progressId),
+    const progress = await ctx.db.query.representationProgress.findFirst({
+      where: eq(schema.representationProgress.id, progressId),
     });
     expect(progress).toBeTruthy();
     expect(progress?.locatorJson).toEqual({

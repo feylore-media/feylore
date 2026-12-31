@@ -1,15 +1,48 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import type { PlaybackSettings, ReaderSettings } from "@shared/settings";
 import { api, formatApiError } from "../api";
-import { FormSection, Notice } from "../../components/ui";
+import { Button, Select } from "../../components/primitives";
+import { Disclosure, FormSection, Notice, Tag } from "../../components/ui";
 import { LoadingState } from "../../components/states";
 import {
   SettingsFeedbackBanner,
   SettingsPageHeader,
   SettingsPageShell,
+  SettingsRow,
   SettingsToggleRow,
 } from "../../components/settings/SettingsScaffold";
+
+interface SyncAdapterDescriptor {
+  key: string;
+  name: string;
+  authMechanism: string;
+  domains: string[];
+  supportedDirections: string[];
+  capabilities: string[];
+  verificationTier: string;
+  notes: string;
+}
+
+interface SyncPolicyRow {
+  id: string;
+  adapterKey: string;
+  category: string;
+  direction: string;
+  lastSyncedAt: string | null;
+  lastError: string | null;
+}
+
+interface SyncConflictRow {
+  id: string;
+  adapterKey: string;
+  workType: string;
+  workId: string;
+  localProgressPercent: number | null;
+  remoteProgressPercent: number | null;
+  detectedAt: string;
+}
 
 /**
  * Dedicated Progress Sync destination under Media & Sync.
@@ -24,6 +57,9 @@ export function SettingsProgressSyncPage() {
   const [saving, setSaving] = useState(false);
   const [readerSyncEnabled, setReaderSyncEnabled] = useState(true);
   const [playbackSyncEnabled, setPlaybackSyncEnabled] = useState(true);
+  const [adapters, setAdapters] = useState<SyncAdapterDescriptor[]>([]);
+  const [policies, setPolicies] = useState<SyncPolicyRow[]>([]);
+  const [conflicts, setConflicts] = useState<SyncConflictRow[]>([]);
   const [feedback, setFeedback] = useState<{
     text: string;
     isError: boolean;
@@ -34,11 +70,18 @@ export function SettingsProgressSyncPage() {
     void Promise.all([
       api<{ data: ReaderSettings }>("/settings/reader"),
       api<{ data: PlaybackSettings }>("/settings/playback"),
+      api<{ data: { adapters: SyncAdapterDescriptor[]; policies: SyncPolicyRow[] } }>(
+        "/progress-sync/adapters",
+      ),
+      api<{ data: SyncConflictRow[] }>("/progress-sync/conflicts"),
     ])
-      .then(([readerRes, playbackRes]) => {
+      .then(([readerRes, playbackRes, adapterRes, conflictRes]) => {
         if (!active) return;
         setReaderSyncEnabled(readerRes.data.progressSyncEnabled);
         setPlaybackSyncEnabled(playbackRes.data.progressSyncEnabled);
+        setAdapters(adapterRes.data.adapters);
+        setPolicies(adapterRes.data.policies);
+        setConflicts(conflictRes.data);
       })
       .catch((err) => {
         if (!active) return;
@@ -124,6 +167,62 @@ export function SettingsProgressSyncPage() {
     }
   }
 
+  async function updateAdapterDirection(adapterKey: string, direction: string) {
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const res = await api<{ data: SyncPolicyRow }>("/progress-sync/policies", {
+        method: "PUT",
+        body: JSON.stringify({
+          adapterKey,
+          category: "progress",
+          direction,
+        }),
+      });
+      setPolicies((prev) => {
+        const next = prev.filter(
+          (p) => !(p.adapterKey === adapterKey && p.category === "progress"),
+        );
+        next.push(res.data);
+        return next;
+      });
+      setFeedback({
+        text: `Updated ${adapterKey} synchronization policy to ${direction}.`,
+        isError: false,
+      });
+    } catch (err) {
+      setFeedback({
+        text: formatApiError(err, "Could not update adapter policy."),
+        isError: true,
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function resolveConflict(
+    conflictId: string,
+    resolution: "keep_local" | "accept_remote",
+  ) {
+    setSaving(true);
+    setFeedback(null);
+    try {
+      await api(`/progress-sync/conflicts/${conflictId}/resolve`, {
+        method: "POST",
+        body: JSON.stringify({ resolution }),
+      });
+      setConflicts((prev) => prev.filter((c) => c.id !== conflictId));
+      setFeedback({ text: "Conflict resolved.", isError: false });
+    } catch (err) {
+      setFeedback({
+        text: formatApiError(err, "Could not resolve conflict."),
+        isError: true,
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
   if (loading) {
     return (
       <SettingsPageShell>
@@ -188,20 +287,119 @@ export function SettingsProgressSyncPage() {
         })}
         description={t("externalSyncAdaptersHelp", {
           defaultValue:
-            "Per-integration sync policies (disabled, import only, export only, or two-way) are managed separately from native progress recording.",
+            "Per-integration sync policies (disabled, import only, export only, or two-way) are managed separately from native progress recording. Revocable app credentials for KOReader, OPDS, and gPodder are managed under Connections.",
         })}
       >
-        <Notice
-          tone="info"
-          title={t("noExternalSyncAdaptersTitle", {
-            defaultValue: "No external sync adapters configured",
+        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "var(--space-2)" }}>
+          <Link to="/settings/connections">Manage app credentials &rarr;</Link>
+        </div>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+          {adapters.map((adapter) => {
+            const policy = policies.find(
+              (p) => p.adapterKey === adapter.key && p.category === "progress",
+            );
+            const currentDir =
+              policy?.direction ??
+              (adapter.supportedDirections.includes("bidirectional")
+                ? "bidirectional"
+                : adapter.supportedDirections[0] ?? "disabled");
+            const isUnimplemented = adapter.verificationTier === "unimplemented";
+
+            return (
+              <SettingsRow
+                key={adapter.key}
+                label={adapter.name}
+                description={adapter.notes}
+              >
+                <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", flexWrap: "wrap" }}>
+                    <Tag role={isUnimplemented ? "warning" : "neutral"}>
+                      {adapter.verificationTier.replaceAll("_", " ")}
+                    </Tag>
+                    {adapter.supportedDirections.length > 1 && !isUnimplemented ? (
+                      <Select
+                        aria-label={`${adapter.name} sync direction`}
+                        value={currentDir}
+                        disabled={saving}
+                        onChange={(e) =>
+                          void updateAdapterDirection(adapter.key, e.target.value)
+                        }
+                      >
+                        {adapter.supportedDirections.map((dir) => (
+                          <option key={dir} value={dir}>
+                            {dir.replaceAll("_", " ")}
+                          </option>
+                        ))}
+                      </Select>
+                    ) : (
+                      <Tag role="neutral">{currentDir.replaceAll("_", " ")}</Tag>
+                    )}
+                  </div>
+                  <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap", fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)" }}>
+                    <span>Domains: {adapter.domains.join(", ")}</span>
+                    {adapter.capabilities.length > 0 ? (
+                      <span>Categories: {adapter.capabilities.join(", ")}</span>
+                    ) : null}
+                    {policy?.lastSyncedAt ? (
+                      <span>
+                        Last sync: {new Date(policy.lastSyncedAt).toLocaleString()}
+                      </span>
+                    ) : null}
+                    {policy?.lastError ? (
+                      <span style={{ color: "var(--color-danger)" }}>
+                        Error: {policy.lastError}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              </SettingsRow>
+            );
           })}
-        >
-          {t("noExternalSyncAdaptersBody", {
-            defaultValue:
-              "Your reading and playback progress is recorded locally on Feylore. External device and service adapters will appear here once supported and authorized.",
-          })}
-        </Notice>
+        </div>
+
+        {conflicts.length > 0 ? (
+          <div style={{ marginTop: "var(--space-4)", display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+            <strong>Pending sync conflicts ({conflicts.length})</strong>
+            {conflicts.map((c) => (
+              <Notice key={c.id} tone="warning">
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "var(--space-2)", flexWrap: "wrap" }}>
+                  <span>
+                    {c.adapterKey} · {c.workType} {c.workId} — Local:{" "}
+                    {c.localProgressPercent ?? "?"}% vs Remote:{" "}
+                    {c.remoteProgressPercent ?? "?"}%
+                  </span>
+                  <div style={{ display: "flex", gap: "var(--space-2)" }}>
+                    <Button
+                      size="sm"
+                      variant="default"
+                      disabled={saving}
+                      onClick={() => void resolveConflict(c.id, "keep_local")}
+                    >
+                      Keep local
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={saving}
+                      onClick={() => void resolveConflict(c.id, "accept_remote")}
+                    >
+                      Accept remote
+                    </Button>
+                  </div>
+                </div>
+              </Notice>
+            ))}
+          </div>
+        ) : null}
+
+        <div style={{ marginTop: "var(--space-3)" }}>
+          <Disclosure title="Advanced locator & synchronization diagnostics">
+            <p style={{ margin: 0, fontSize: "var(--font-size-xs)", color: "var(--color-text-muted)" }}>
+              Feylore stores canonical Readium Locators and Storyteller URI fragments per representation. External adapters (KOReader XPointer, OPDS Progression, gPodder temporal actions) translate at the adapter boundary without overwriting exact native positions when mapping quality is approximate.
+            </p>
+          </Disclosure>
+        </div>
       </FormSection>
 
       {feedback && (

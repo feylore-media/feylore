@@ -37,21 +37,40 @@ export class ReadingActivityService {
     await this.progress.ensureRepresentationAccess(userId, representationId);
 
     if (input.idempotencyKey) {
-      const existing = await this.db.query.readingActivity.findFirst({
-        where: and(
-          eq(schema.readingActivity.userId, userId),
-          eq(schema.readingActivity.idempotencyKey, input.idempotencyKey),
-        ),
-      });
-      if (existing) {
-        const session = existing.sessionId
-          ? await this.sessions.getSession(userId, existing.sessionId)
-          : null;
+      const existing = await this.db
+        .select({
+          interval: schema.consumptionSessionIntervals,
+          session: schema.consumptionSessions,
+        })
+        .from(schema.consumptionSessionIntervals)
+        .innerJoin(
+          schema.consumptionSessions,
+          eq(
+            schema.consumptionSessions.id,
+            schema.consumptionSessionIntervals.sessionId,
+          ),
+        )
+        .where(
+          and(
+            eq(schema.consumptionSessions.userId, userId),
+            eq(
+              schema.consumptionSessionIntervals.idempotencyKey,
+              input.idempotencyKey,
+            ),
+          ),
+        )
+        .limit(1);
+
+      if (existing[0]) {
         return {
-          activityId: existing.id,
-          sessionId: existing.sessionId ?? "",
-          sessionStatus: session?.status ?? "ended",
-          sessionActiveDuration: session?.activeDuration ?? 0,
+          activityId: existing[0].interval.id,
+          sessionId: existing[0].session.id,
+          sessionStatus: existing[0].session.status as
+            | "pending"
+            | "qualified"
+            | "ended",
+          sessionActiveDuration:
+            existing[0].session.activeDurationSeconds ?? 0,
         };
       }
     }
@@ -84,17 +103,17 @@ export class ReadingActivityService {
     );
 
     const activityId = generateId();
-    await this.db.insert(schema.readingActivity).values({
+    const endedAt = new Date(startedAt.getTime() + validatedDuration * 1000);
+    await this.db.insert(schema.consumptionSessionIntervals).values({
       id: activityId,
-      userId,
-      representationId,
       sessionId: session.id,
-      locatorJson: locator,
       startedAt,
-      duration: validatedDuration,
-      deviceId: input.deviceId,
-      clientId: input.clientId,
-      idempotencyKey: input.idempotencyKey,
+      endedAt,
+      activeSeconds: validatedDuration,
+      contentSeconds: validatedDuration,
+      playbackSpeed: 1,
+      idempotencyKey: input.idempotencyKey ?? null,
+      createdAt: startedAt,
     });
 
     if (this.statsRecorder) {
@@ -110,16 +129,16 @@ export class ReadingActivityService {
       } catch {
         // representation gone; keep an opaque subject
       }
-      await this.statsRecorder.record({
+      await this.statsRecorder.upsertFact({
         userId,
         kind: "session",
         subjectType,
         subjectId,
         occurredAt: startedAt,
-        value: validatedDuration,
+        value: session.activeDuration,
         unit: "seconds",
-        source: "reading_activity",
-        sourceKey: activityId,
+        source: "consumption_session",
+        sourceKey: session.id,
       });
     }
 
@@ -139,32 +158,45 @@ export class ReadingActivityService {
       limit?: number;
     },
   ) {
-    const conditions = [eq(schema.readingActivity.userId, userId)];
+    const conditions = [eq(schema.consumptionSessions.userId, userId)];
     if (filters.representationId) {
       conditions.push(
-        eq(schema.readingActivity.representationId, filters.representationId),
+        eq(
+          schema.consumptionSessions.representationId,
+          filters.representationId,
+        ),
       );
     }
     if (filters.sessionId) {
-      conditions.push(eq(schema.readingActivity.sessionId, filters.sessionId));
+      conditions.push(eq(schema.consumptionSessions.id, filters.sessionId));
     }
 
     const rows = await this.db
-      .select()
-      .from(schema.readingActivity)
+      .select({
+        interval: schema.consumptionSessionIntervals,
+        session: schema.consumptionSessions,
+      })
+      .from(schema.consumptionSessionIntervals)
+      .innerJoin(
+        schema.consumptionSessions,
+        eq(
+          schema.consumptionSessions.id,
+          schema.consumptionSessionIntervals.sessionId,
+        ),
+      )
       .where(and(...conditions))
-      .orderBy(desc(schema.readingActivity.startedAt))
-      .limit(filters.limit ?? 50);
+      .orderBy(desc(schema.consumptionSessionIntervals.startedAt))
+      .limit(filters.limit ?? 100);
 
-    return rows.map((row) => ({
-      id: row.id,
-      representationId: row.representationId,
-      sessionId: row.sessionId,
-      locator: readingLocatorSchema.parse(row.locatorJson),
-      startedAt: row.startedAt.toISOString(),
-      duration: row.duration,
-      deviceId: row.deviceId,
-      clientId: row.clientId,
+    return rows.map((r) => ({
+      id: r.interval.id,
+      representationId: r.session.representationId ?? "",
+      sessionId: r.session.id,
+      locator: r.session.endingLocatorJson ?? {},
+      startedAt: r.interval.startedAt.toISOString(),
+      duration: r.interval.activeSeconds,
+      deviceId: r.session.deviceId,
+      clientId: r.session.clientId,
     }));
   }
 }

@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, lt } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../db/client.js";
 import * as schema from "../db/schema.js";
@@ -14,7 +14,7 @@ import {
   progressUpdateInputSchema,
   sessionHeartbeatInputSchema,
 } from "../../shared/consumption.js";
-import { ianaTimezoneSchema } from "../../shared/timezone.js";
+import { ianaTimezoneSchema, localDayKey } from "../../shared/timezone.js";
 import { canonicalLocatorSchema } from "../../shared/locator/index.js";
 import { ContentAudiencePolicyService } from "../modules/audience/policy.js";
 import { ConsumptionProgressService } from "../modules/consumption-progress/service.js";
@@ -237,6 +237,49 @@ export function registerCanonicalJournalRoutes(
   });
 
   // --- Journal entries (standalone + Work-linked) ---
+  app.get<{
+    Querystring: {
+      kind?: string;
+      workType?: string;
+      workId?: string;
+      sourceType?: string;
+      visibility?: string;
+      search?: string;
+      limit?: string;
+      offset?: string;
+    };
+  }>("/api/v1/journal/entries", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    const result = await journalService.listPersonalJournal(user.id, {
+      kind: request.query.kind as
+        | "note"
+        | "quote"
+        | "highlight"
+        | "annotation"
+        | "bookmark"
+        | "rating"
+        | "review"
+        | undefined,
+      workType: request.query.workType,
+      workId: request.query.workId,
+      sourceType: request.query.sourceType,
+      visibility: request.query.visibility as
+        | "private"
+        | "followers"
+        | "app"
+        | undefined,
+      search: request.query.search,
+      limit: request.query.limit ? Number(request.query.limit) : undefined,
+      offset: request.query.offset ? Number(request.query.offset) : undefined,
+    });
+    return {
+      data: result.items,
+      total: result.total,
+      hasMore: result.hasMore,
+    };
+  });
+
   app.post("/api/v1/journal/entries", async (request, reply) => {
     const user = requireAuth(request);
     requireExpectedAccountMatch(request, user.id);
@@ -394,6 +437,61 @@ export function registerCanonicalJournalRoutes(
   );
 
   // --- Canonical Progress & Occurrences ---
+  app.get<{
+    Querystring: { workType: string; workId: string };
+  }>("/api/v1/progress", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    const { workType, workId } = z
+      .object({
+        workType: z.string().min(1).max(64),
+        workId: z.string().min(1).max(128),
+      })
+      .parse(request.query ?? {});
+    await assertWorkAccessible(user.id, workType, workId);
+    const [record, occurrences, repProgress] = await Promise.all([
+      db.query.workConsumptionRecords.findFirst({
+        where: and(
+          eq(schema.workConsumptionRecords.userId, user.id),
+          eq(schema.workConsumptionRecords.workType, workType),
+          eq(schema.workConsumptionRecords.workId, workId),
+        ),
+      }),
+      db
+        .select()
+        .from(schema.consumptionOccurrences)
+        .where(
+          and(
+            eq(schema.consumptionOccurrences.userId, user.id),
+            eq(schema.consumptionOccurrences.workType, workType),
+            eq(schema.consumptionOccurrences.workId, workId),
+            isNull(schema.consumptionOccurrences.dismissedAt),
+          ),
+        )
+        .orderBy(desc(schema.consumptionOccurrences.occurrenceNumber))
+        .limit(50),
+      db
+        .select()
+        .from(schema.representationProgress)
+        .where(
+          and(
+            eq(schema.representationProgress.userId, user.id),
+            eq(schema.representationProgress.workType, workType),
+            eq(schema.representationProgress.workId, workId),
+          ),
+        )
+        .orderBy(desc(schema.representationProgress.updatedAt))
+        .limit(20),
+    ]);
+    return {
+      data: {
+        record: record ?? null,
+        occurrences,
+        representations: repProgress,
+      },
+    };
+  });
+
   app.put("/api/v1/progress", async (request) => {
     const user = requireAuth(request);
     requireExpectedAccountMatch(request, user.id);
@@ -465,6 +563,141 @@ export function registerCanonicalJournalRoutes(
     return {
       data: items,
       summary: computeOverlapSafeDuration(items),
+    };
+  });
+
+  app.get<{
+    Querystring: { year?: string; month?: string };
+  }>("/api/v1/sessions/summary", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    const now = new Date();
+    const year = Math.min(
+      2100,
+      Math.max(
+        2000,
+        Number(request.query.year ?? now.getUTCFullYear()) || now.getUTCFullYear(),
+      ),
+    );
+    const month = Math.min(
+      12,
+      Math.max(
+        1,
+        Number(request.query.month ?? now.getUTCMonth() + 1) ||
+          now.getUTCMonth() + 1,
+      ),
+    );
+    const prefs = await db.query.userPreferences.findFirst({
+      where: eq(schema.userPreferences.userId, user.id),
+      columns: { timezone: true },
+    });
+    const timezone = prefs?.timezone ?? "UTC";
+    const yearStart = new Date(Date.UTC(year - 1, 11, 30));
+    const yearEnd = new Date(Date.UTC(year + 1, 0, 2));
+
+    const [sessions, journalRows] = await Promise.all([
+      db
+        .select()
+        .from(schema.consumptionSessions)
+        .where(
+          and(
+            eq(schema.consumptionSessions.userId, user.id),
+            isNull(schema.consumptionSessions.dismissedAt),
+            isNull(schema.consumptionSessions.mergedIntoSessionId),
+            gte(schema.consumptionSessions.startedAt, yearStart),
+            lt(schema.consumptionSessions.startedAt, yearEnd),
+          ),
+        ),
+      db
+        .select({
+          id: schema.journalEntries.id,
+          createdAt: schema.journalEntries.createdAt,
+        })
+        .from(schema.journalEntries)
+        .where(
+          and(
+            eq(schema.journalEntries.userId, user.id),
+            gte(schema.journalEntries.createdAt, yearStart),
+            lt(schema.journalEntries.createdAt, yearEnd),
+          ),
+        ),
+    ]);
+
+    const dayMap = new Map<
+      string,
+      { activeSeconds: number; sessionCount: number; completedCount: number }
+    >();
+    const monthPrefix = `${year}-${String(month).padStart(2, "0")}-`;
+    let monthTotalSeconds = 0;
+    let monthCompleted = 0;
+    const monthDays = new Set<string>();
+    const monthWorks = new Set<string>();
+    const byMediaType: Record<string, number> = {};
+    const bySourceApp: Record<string, number> = {};
+    const monthDayTotals = new Map<string, number>();
+
+    for (const s of sessions) {
+      const day = localDayKey(s.startedAt, timezone);
+      if (!day.startsWith(`${year}-`)) continue;
+      const secs = s.activeDurationSeconds ?? 0;
+      const cur = dayMap.get(day) ?? {
+        activeSeconds: 0,
+        sessionCount: 0,
+        completedCount: 0,
+      };
+      cur.activeSeconds += secs;
+      cur.sessionCount += 1;
+      if (s.completedDuringSession) cur.completedCount += 1;
+      dayMap.set(day, cur);
+
+      if (day.startsWith(monthPrefix)) {
+        monthTotalSeconds += secs;
+        if (s.completedDuringSession) monthCompleted += 1;
+        monthDays.add(day);
+        monthWorks.add(`${s.workType}:${s.workId}`);
+        byMediaType[s.mediaType] = (byMediaType[s.mediaType] ?? 0) + secs;
+        const src = s.sourceApp || s.sourceType || "feylore";
+        bySourceApp[src] = (bySourceApp[src] ?? 0) + secs;
+        monthDayTotals.set(day, (monthDayTotals.get(day) ?? 0) + secs);
+      }
+    }
+
+    let monthJournalCount = 0;
+    for (const j of journalRows) {
+      const day = localDayKey(j.createdAt, timezone);
+      if (day.startsWith(monthPrefix)) monthJournalCount += 1;
+    }
+
+    let longestDayDate: string | null = null;
+    let longestDaySeconds = 0;
+    for (const [d, secs] of monthDayTotals.entries()) {
+      if (secs > longestDaySeconds) {
+        longestDaySeconds = secs;
+        longestDayDate = d;
+      }
+    }
+
+    return {
+      data: {
+        year,
+        month,
+        timezone,
+        dailyHeatmap: [...dayMap.entries()]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([date, stats]) => ({ date, ...stats })),
+        monthSummary: {
+          month,
+          totalActiveSeconds: monthTotalSeconds,
+          activeDays: monthDays.size,
+          uniqueWorks: monthWorks.size,
+          completedCount: monthCompleted,
+          journalEntriesCount: monthJournalCount,
+          longestDayDate,
+          longestDaySeconds,
+          byMediaType,
+          bySourceApp,
+        },
+      },
     };
   });
 

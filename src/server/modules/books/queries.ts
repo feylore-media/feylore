@@ -134,32 +134,32 @@ export async function enrichBookListItemsBatch(
       ),
     db
       .select({
-        workId: schema.workReadingRecords.workId,
-        status: schema.workReadingRecords.status,
+        workId: schema.workConsumptionRecords.workId,
+        status: schema.workConsumptionRecords.status,
       })
-      .from(schema.workReadingRecords)
+      .from(schema.workConsumptionRecords)
       .where(
         and(
-          eq(schema.workReadingRecords.userId, userId),
-          eq(schema.workReadingRecords.workType, "book"),
-          inArray(schema.workReadingRecords.workId, bookIds),
+          eq(schema.workConsumptionRecords.userId, userId),
+          eq(schema.workConsumptionRecords.workType, "book"),
+          inArray(schema.workConsumptionRecords.workId, bookIds),
         ),
       ),
     db
       .select({
-        workId: schema.readingProgress.workId,
-        locatorJson: schema.readingProgress.locatorJson,
-        updatedAt: schema.readingProgress.updatedAt,
+        workId: schema.representationProgress.workId,
+        locatorJson: schema.representationProgress.locatorJson,
+        updatedAt: schema.representationProgress.updatedAt,
       })
-      .from(schema.readingProgress)
+      .from(schema.representationProgress)
       .where(
         and(
-          eq(schema.readingProgress.userId, userId),
-          eq(schema.readingProgress.workType, "book"),
-          inArray(schema.readingProgress.workId, bookIds),
+          eq(schema.representationProgress.userId, userId),
+          eq(schema.representationProgress.workType, "book"),
+          inArray(schema.representationProgress.workId, bookIds),
         ),
       )
-      .orderBy(desc(schema.readingProgress.updatedAt)),
+      .orderBy(desc(schema.representationProgress.updatedAt)),
     db.$client.query<{
       book_id: string;
       format: string;
@@ -221,7 +221,16 @@ export async function enrichBookListItemsBatch(
   const favSet = new Set(favoriteRows.map((r) => r.subjectId));
   const ratingMap = new Map(ratingRows.map((r) => [r.subjectId, r.rating]));
   const statusMap = new Map(
-    readingRecordRows.map((r) => [r.workId, r.status as ReadingStatus]),
+    readingRecordRows.map((r) => [
+      r.workId,
+      (r.status === "completed"
+        ? "finished"
+        : r.status === "in_progress"
+          ? "reading"
+          : r.status === "planned"
+            ? "to_read"
+            : r.status) as ReadingStatus,
+    ]),
   );
   const progressMap = new Map<string, ReadingLocator>();
   for (const r of progressRows) {
@@ -462,17 +471,16 @@ export async function listBooksSql(
 
   if (query.view === "continue") {
     whereClauses.push(`(
-      wrr.status IN ('reading', 'paused')
+      wrr.status IN ('in_progress', 'paused')
       OR (
-        (wrr.status IS NULL OR wrr.status = 'to_read')
+        (wrr.status IS NULL OR wrr.status = 'planned')
         AND NOT EXISTS (
-          SELECT 1 FROM reading_occurrences ro
-          WHERE ro.id = wrr.current_occurrence_id
-            AND ro.status IN ('completed', 'abandoned')
+          SELECT 1 FROM consumption_occurrences co
+          WHERE co.id = wrr.current_occurrence_id
+            AND co.status IN ('completed', 'abandoned')
         )
         AND (
-          EXISTS (SELECT 1 FROM reading_progress rp WHERE rp.user_id = $1 AND rp.work_type = 'book' AND rp.work_id = b.id)
-          OR EXISTS (SELECT 1 FROM user_progress up WHERE up.user_id = $1 AND up.subject_type = 'book' AND up.subject_id = b.id)
+          EXISTS (SELECT 1 FROM representation_progress rp WHERE rp.user_id = $1 AND rp.work_type = 'book' AND rp.work_id = b.id)
         )
       )
     )`);
@@ -482,8 +490,7 @@ export async function listBooksSql(
   let orderBySql: string;
   if (query.view === "continue") {
     orderBySql = `COALESCE(
-      (SELECT MAX(rp.updated_at) FROM reading_progress rp WHERE rp.user_id = $1 AND rp.work_type = 'book' AND rp.work_id = b.id),
-      (SELECT MAX(up.updated_at) FROM user_progress up WHERE up.user_id = $1 AND up.subject_type = 'book' AND up.subject_id = b.id),
+      (SELECT MAX(rp.updated_at) FROM representation_progress rp WHERE rp.user_id = $1 AND rp.work_type = 'book' AND rp.work_id = b.id),
       wrr.updated_at,
       b.updated_at
     ) DESC, b.id ASC`;
@@ -516,7 +523,7 @@ export async function listBooksSql(
       ON lm.user_id = $1 AND lm.target_type = 'book' AND lm.target_id = b.id
     LEFT JOIN physical_holdings ph
       ON ph.user_id = $1 AND ph.work_type = 'book' AND ph.work_id = b.id
-    LEFT JOIN work_reading_records wrr
+    LEFT JOIN work_consumption_records wrr
       ON wrr.user_id = $1 AND wrr.work_type = 'book' AND wrr.work_id = b.id
     WHERE ${whereClauses.join(" AND ")}
   `;
@@ -682,14 +689,14 @@ export async function listSeriesSql(
               WHERE e.work_type = 'book' AND e.work_id = bsm.book_id AND r.status = 'active' AND r.unavailable_at IS NULL
             )
           ) THEN bsm.book_id END)::int AS owned_count,
-        count(DISTINCT CASE WHEN (lm.target_id IS NOT NULL OR ph.id IS NOT NULL) AND wrr.status = 'finished' THEN bsm.book_id END)::int AS completed_count,
-        count(DISTINCT CASE WHEN (lm.target_id IS NOT NULL OR ph.id IS NOT NULL) AND wrr.status = 'reading' THEN bsm.book_id END)::int AS reading_count,
+        count(DISTINCT CASE WHEN (lm.target_id IS NOT NULL OR ph.id IS NOT NULL) AND wrr.status = 'completed' THEN bsm.book_id END)::int AS completed_count,
+        count(DISTINCT CASE WHEN (lm.target_id IS NOT NULL OR ph.id IS NOT NULL) AND wrr.status = 'in_progress' THEN bsm.book_id END)::int AS reading_count,
         EXISTS(SELECT 1 FROM user_favorites uf WHERE uf.user_id = $1 AND uf.subject_type = 'book_series' AND uf.subject_id = bsm.series_id::text) AS is_favorite,
         EXISTS(SELECT 1 FROM user_release_tracks urt WHERE urt.user_id = $1 AND urt.subject_type = 'book_series' AND urt.subject_id = bsm.series_id::text) AS is_tracked
       FROM book_series_members bsm
       LEFT JOIN library_memberships lm ON lm.user_id = $1 AND lm.target_type = 'book' AND lm.target_id = bsm.book_id
       LEFT JOIN physical_holdings ph ON ph.user_id = $1 AND ph.work_type = 'book' AND ph.work_id = bsm.book_id
-      LEFT JOIN work_reading_records wrr ON wrr.user_id = $1 AND wrr.work_type = 'book' AND wrr.work_id = bsm.book_id
+      LEFT JOIN work_consumption_records wrr ON wrr.user_id = $1 AND wrr.work_type = 'book' AND wrr.work_id = bsm.book_id
       GROUP BY bsm.series_id
     )
   `;
@@ -760,7 +767,13 @@ export async function listSeriesSql(
     can_read: boolean;
   }>(
     `SELECT bsm.series_id, b.id AS book_id, b.slug, b.title, b.cover_file_id,
-            bsm.position, wrr.status AS reading_status,
+            bsm.position,
+            CASE wrr.status
+              WHEN 'completed' THEN 'finished'
+              WHEN 'in_progress' THEN 'reading'
+              WHEN 'planned' THEN 'to_read'
+              ELSE wrr.status
+            END AS reading_status,
             COALESCE((rp.locator_json->>'totalProgression')::float, (rp.locator_json->>'progression')::float) AS progression,
             EXISTS (
               SELECT 1 FROM creative_work_expressions e
@@ -773,9 +786,9 @@ export async function listSeriesSql(
      JOIN books b ON b.id = bsm.book_id
      LEFT JOIN library_memberships lm ON lm.user_id = $1 AND lm.target_type = 'book' AND lm.target_id = b.id
      LEFT JOIN physical_holdings ph ON ph.user_id = $1 AND ph.work_type = 'book' AND ph.work_id = b.id
-     LEFT JOIN work_reading_records wrr ON wrr.user_id = $1 AND wrr.work_type = 'book' AND wrr.work_id = b.id
+     LEFT JOIN work_consumption_records wrr ON wrr.user_id = $1 AND wrr.work_type = 'book' AND wrr.work_id = b.id
      LEFT JOIN LATERAL (
-       SELECT locator_json FROM reading_progress
+       SELECT COALESCE(native_provenance_json->'rawValue', locator_json) AS locator_json FROM representation_progress
        WHERE user_id = $1 AND work_type = 'book' AND work_id = b.id
        ORDER BY updated_at DESC LIMIT 1
      ) rp ON true
@@ -1005,15 +1018,17 @@ export async function buildBookReadingAnalytics(
     starting_locator_json: Record<string, unknown> | null;
     ending_locator_json: Record<string, unknown> | null;
   }>(
-    `SELECT rs.id, rs.representation_id, r.format, r.status AS rep_status,
-            rs.started_at, rs.ended_at, rs.active_duration, rs.status,
-            rs.starting_locator_json, rs.ending_locator_json
-     FROM reading_sessions rs
-     JOIN representations r ON r.id = rs.representation_id
-     JOIN creative_work_manifestations m ON m.id = r.manifestation_id
-     JOIN creative_work_expressions e ON e.id = m.expression_id
-     WHERE rs.user_id = $1 AND e.work_type = 'book' AND e.work_id = $2
-     ORDER BY rs.started_at DESC
+    `SELECT cs.id, COALESCE(cs.representation_id::text, '') AS representation_id, r.format, r.status AS rep_status,
+            cs.started_at, cs.ended_at, COALESCE(cs.active_duration_seconds, 0) AS active_duration, cs.status,
+            cs.starting_locator_json, cs.ending_locator_json
+     FROM consumption_sessions cs
+     LEFT JOIN representations r ON r.id = cs.representation_id
+     WHERE cs.user_id = $1
+       AND cs.work_type = 'book'
+       AND cs.work_id = $2
+       AND cs.dismissed_at IS NULL
+       AND cs.merged_into_session_id IS NULL
+     ORDER BY cs.started_at DESC
      LIMIT 100`,
     [userId, bookId],
   );
@@ -1041,7 +1056,9 @@ export async function buildBookReadingAnalytics(
   for (const s of sessions) {
     const dur = Math.max(0, Number(s.active_duration ?? 0));
     totalActiveSeconds += dur;
-    if (s.status === "qualified") qualifiedSessionsCount++;
+    if (s.status === "qualified" || (s.status === "ended" && dur >= 60)) {
+      qualifiedSessionsCount++;
+    }
     if (dur > longestSessionSeconds) longestSessionSeconds = dur;
     days.add(new Date(s.started_at).toISOString().slice(0, 10));
   }

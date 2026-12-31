@@ -1,5 +1,5 @@
 import { ConflictError } from "../../../shared/errors.js";
-import { sql, eq, and, desc, inArray } from "drizzle-orm";
+import { sql, eq, and, desc, inArray, isNull } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
@@ -11,11 +11,12 @@ import {
   normalizeProgressLocator,
   toStoredReadingLocator,
 } from "../../../shared/progress-locator.js";
+import { fromLegacyLocatorJson } from "../../../shared/locator/index.js";
 import type { StatsFactRecorder } from "../stats/facts.js";
 
 // The row identity changes on recreation and xmin changes on every committed
 // update, including two seeks made within one millisecond.
-const progressRevision = sql<string>`md5(user_progress.id::text || ':' || user_progress.xmin::text)`;
+const progressRevision = sql<string>`md5(representation_progress.id::text || ':' || representation_progress.xmin::text)`;
 
 export class UserStateService {
   constructor(
@@ -182,41 +183,50 @@ export class UserStateService {
       value: starValue,
       unit: "stars",
       ratingScale: 5,
-      source: "user_ratings",
+      source: "user_rating",
       sourceKey: `${subjectType}:${subjectId}`,
     });
   }
 
   async getProgress(userId: string, subjectType: string, subjectId: string) {
-    const p = schema.userProgress;
+    const p = schema.representationProgress;
     const [row] = await this.db
       .select({
         locatorJson: p.locatorJson,
+        nativeProvenanceJson: p.nativeProvenanceJson,
         representationId: p.representationId,
         updatedAt: p.updatedAt,
+        completedAt: p.completedAt,
         revision: progressRevision,
       })
       .from(p)
       .where(
         and(
           eq(p.userId, userId),
-          eq(p.subjectType, subjectType),
-          eq(p.subjectId, subjectId),
+          eq(p.workType, subjectType),
+          eq(p.workId, subjectId),
         ),
       )
+      .orderBy(desc(p.updatedAt))
       .limit(1);
     if (!row) return null;
+    const raw = row.locatorJson as Record<string, unknown>;
+    const prov = row.nativeProvenanceJson as { rawValue?: Record<string, unknown> } | null;
+    const locatorInput =
+      raw.kind === "playback" || raw.kind === "reading"
+        ? raw
+        : prov?.rawValue && (prov.rawValue.kind === "playback" || prov.rawValue.kind === "reading")
+          ? prov.rawValue
+          : raw;
     return {
-      locator: normalizeProgressLocator(
-        row.locatorJson as Record<string, unknown>,
-      ),
+      locator: normalizeProgressLocator(locatorInput),
       representationId: row.representationId,
       updatedAt: row.updatedAt.toISOString(),
       revision: row.revision,
     };
   }
 
-  /** @deprecated Use ReadingProgressService instead */
+  /** @deprecated Use ConsumptionProgressService instead */
   async getReadingProgress(
     userId: string,
     subjectType: string,
@@ -241,71 +251,121 @@ export class UserStateService {
     representationId?: string,
     expectedRevision?: string | null,
   ) {
-    // The condition belongs in the write so simultaneous decisions cannot
-    // overwrite each other or recreate a row deleted while the dialog was open.
+    const p = schema.representationProgress;
+    const repId = representationId ?? null;
+    const canonical =
+      fromLegacyLocatorJson(locator as unknown as Record<string, unknown>) ??
+      (locator as unknown as Record<string, unknown>);
+    const nativeProvenance = {
+      scheme: locator.kind === "playback" ? "gpodder_seconds" : "readium",
+      rawValue: locator as unknown as Record<string, unknown>,
+      receivedAt: new Date().toISOString(),
+    };
+    const isCompleted =
+      locator.kind === "playback" ? Boolean(locator.completed) : false;
+
     if (expectedRevision !== undefined) {
-      const p = schema.userProgress;
-      const changed =
-        expectedRevision === null
-          ? await this.db
-              .insert(p)
-              .values({
-                id: generateId(),
-                userId,
-                subjectType,
-                subjectId,
-                locatorJson: locator,
-                representationId,
-              })
-              .onConflictDoNothing()
-              .returning({ id: p.id })
-          : await this.db
-              .update(p)
-              .set({
-                locatorJson: locator,
-                representationId,
-                updatedAt: new Date(),
-              })
-              .where(
-                and(
-                  eq(p.userId, userId),
-                  eq(p.subjectType, subjectType),
-                  eq(p.subjectId, subjectId),
-                  eq(progressRevision, expectedRevision),
-                ),
-              )
-              .returning({ id: p.id });
-      if (!changed.length)
+      if (expectedRevision === null) {
+        const existing = await this.db.query.representationProgress.findFirst({
+          where: and(
+            eq(p.userId, userId),
+            eq(p.workType, subjectType),
+            eq(p.workId, subjectId),
+            repId ? eq(p.representationId, repId) : isNull(p.representationId),
+          ),
+          columns: { id: true },
+        });
+        if (existing) {
+          throw new ConflictError(
+            "Playback position changed. Review the latest position.",
+          );
+        }
+        await this.db.insert(p).values({
+          id: generateId(),
+          userId,
+          workType: subjectType,
+          workId: subjectId,
+          representationId: repId,
+          isFilelessManual: repId === null,
+          locatorJson: canonical as Record<string, unknown>,
+          nativeProvenanceJson: nativeProvenance,
+          mappingQuality: "exact",
+          completedAt: isCompleted ? new Date() : null,
+          sourceType: locator.kind === "playback" ? "playback" : "feylore",
+          updatedAt: new Date(),
+        });
+        return;
+      }
+
+      const changed = await this.db
+        .update(p)
+        .set({
+          locatorJson: canonical as Record<string, unknown>,
+          nativeProvenanceJson: nativeProvenance,
+          representationId: repId,
+          completedAt: isCompleted ? new Date() : null,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(p.userId, userId),
+            eq(p.workType, subjectType),
+            eq(p.workId, subjectId),
+            eq(progressRevision, expectedRevision),
+          ),
+        )
+        .returning({ id: p.id });
+      if (!changed.length) {
         throw new ConflictError(
           "Playback position changed. Review the latest position.",
         );
+      }
       return;
     }
-    await this.db
-      .insert(schema.userProgress)
-      .values({
+
+    const existing = await this.db.query.representationProgress.findFirst({
+      where: repId
+        ? and(eq(p.userId, userId), eq(p.representationId, repId))
+        : and(
+            eq(p.userId, userId),
+            eq(p.workType, subjectType),
+            eq(p.workId, subjectId),
+            isNull(p.representationId),
+            eq(p.isFilelessManual, true),
+          ),
+      columns: { id: true, version: true },
+    });
+
+    if (existing) {
+      await this.db
+        .update(p)
+        .set({
+          locatorJson: canonical as Record<string, unknown>,
+          nativeProvenanceJson: nativeProvenance,
+          version: existing.version + 1,
+          completedAt: isCompleted ? new Date() : null,
+          updatedAt: new Date(),
+        })
+        .where(eq(p.id, existing.id));
+    } else {
+      await this.db.insert(p).values({
         id: generateId(),
         userId,
-        subjectType,
-        subjectId,
-        locatorJson: locator,
-        representationId,
-      })
-      .onConflictDoUpdate({
-        target: [
-          schema.userProgress.userId,
-          schema.userProgress.subjectType,
-          schema.userProgress.subjectId,
-        ],
-        set: {
-          locatorJson: locator,
-          representationId,
-          updatedAt: new Date(),
-        },
+        workType: subjectType,
+        workId: subjectId,
+        representationId: repId,
+        isFilelessManual: repId === null,
+        locatorJson: canonical as Record<string, unknown>,
+        nativeProvenanceJson: nativeProvenance,
+        mappingQuality: "exact",
+        completedAt: isCompleted ? new Date() : null,
+        sourceType: locator.kind === "playback" ? "playback" : "feylore",
+        updatedAt: new Date(),
       });
+    }
   }
 
-  /** @deprecated Use ReadingProgressService instead */
+  /** @deprecated Use ConsumptionProgressService instead */
   async setReadingProgress(
     userId: string,
     subjectType: string,
@@ -329,13 +389,16 @@ export class UserStateService {
     eventType: string,
     payload?: Record<string, unknown>,
   ) {
-    await this.db.insert(schema.userHistory).values({
+    await this.db.insert(schema.progressObservations).values({
       id: generateId(),
       userId,
-      subjectType,
-      subjectId,
-      eventType,
-      payload,
+      workType: subjectType,
+      workId: subjectId,
+      sourceType: eventType,
+      locatorJson: payload ?? {},
+      mappingQuality: "exact",
+      receivedAt: new Date(),
+      outcome: "accepted",
     });
   }
 
@@ -345,18 +408,27 @@ export class UserStateService {
     subjectId: string,
     limit = 50,
   ) {
-    return this.db
+    const rows = await this.db
       .select()
-      .from(schema.userHistory)
+      .from(schema.progressObservations)
       .where(
         and(
-          eq(schema.userHistory.userId, userId),
-          eq(schema.userHistory.subjectType, subjectType),
-          eq(schema.userHistory.subjectId, subjectId),
+          eq(schema.progressObservations.userId, userId),
+          eq(schema.progressObservations.workType, subjectType),
+          eq(schema.progressObservations.workId, subjectId),
         ),
       )
-      .orderBy(desc(schema.userHistory.occurredAt))
+      .orderBy(desc(schema.progressObservations.receivedAt))
       .limit(limit);
+    return rows.map((r) => ({
+      id: r.id,
+      userId: r.userId,
+      subjectType: r.workType,
+      subjectId: r.workId,
+      eventType: r.sourceType,
+      payload: r.locatorJson,
+      occurredAt: r.receivedAt,
+    }));
   }
 
   async listRecentHistoryByEventTypes(
@@ -365,17 +437,26 @@ export class UserStateService {
     limit = 50,
   ) {
     if (eventTypes.length === 0) return [];
-    return this.db
+    const rows = await this.db
       .select()
-      .from(schema.userHistory)
+      .from(schema.progressObservations)
       .where(
         and(
-          eq(schema.userHistory.userId, userId),
-          inArray(schema.userHistory.eventType, eventTypes),
+          eq(schema.progressObservations.userId, userId),
+          inArray(schema.progressObservations.sourceType, eventTypes),
         ),
       )
-      .orderBy(desc(schema.userHistory.occurredAt))
+      .orderBy(desc(schema.progressObservations.receivedAt))
       .limit(limit);
+    return rows.map((r) => ({
+      id: r.id,
+      userId: r.userId,
+      subjectType: r.workType,
+      subjectId: r.workId,
+      eventType: r.sourceType,
+      payload: r.locatorJson,
+      occurredAt: r.receivedAt,
+    }));
   }
 
   async listBookmarks(userId: string, subjectType: string, subjectId: string) {

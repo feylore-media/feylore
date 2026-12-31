@@ -243,15 +243,15 @@ export function registerGpodderRoutes(app: FastifyInstance, ctx: AppContext) {
 
     const rows = await ctx.db
       .select({
-        event: schema.podcastListeningEvents,
+        event: schema.consumptionSessions,
         episode: schema.podcastEpisodes,
         feed: schema.podcastFeeds,
         show: schema.podcastShows,
       })
-      .from(schema.podcastListeningEvents)
+      .from(schema.consumptionSessions)
       .innerJoin(
         schema.podcastEpisodes,
-        eq(schema.podcastListeningEvents.episodeId, schema.podcastEpisodes.id),
+        eq(schema.consumptionSessions.workId, schema.podcastEpisodes.id),
       )
       .innerJoin(
         schema.podcastShows,
@@ -263,29 +263,37 @@ export function registerGpodderRoutes(app: FastifyInstance, ctx: AppContext) {
       )
       .where(
         and(
-          eq(schema.podcastListeningEvents.userId, auth.userId),
+          eq(schema.consumptionSessions.userId, auth.userId),
+          eq(schema.consumptionSessions.mediaType, "podcasts"),
+          eq(schema.consumptionSessions.workType, "podcast_episode"),
+          isNull(schema.consumptionSessions.dismissedAt),
           eq(schema.podcastShows.isPrivate, false),
           isNull(schema.podcastFeeds.ownerUserId),
-          gte(schema.podcastListeningEvents.playedAt, sinceDate),
+          gte(schema.consumptionSessions.endedAt, sinceDate),
         ),
       )
-      .orderBy(desc(schema.podcastListeningEvents.playedAt))
+      .orderBy(desc(schema.consumptionSessions.endedAt))
       .limit(200);
 
     return {
-      actions: rows.map(({ event, episode, feed }) => ({
-        podcast: feed.feedUrl,
-        episode: episode.enclosureUrl ?? episode.guid,
-        guid: episode.guid,
-        action: "play",
-        timestamp: event.playedAt.toISOString(),
-        started: Math.max(
-          0,
-          event.mediaPositionSeconds - event.actualListenedSeconds,
-        ),
-        position: event.mediaPositionSeconds,
-        total: event.durationSeconds ?? episode.durationSeconds ?? 0,
-      })),
+      actions: rows.map(({ event, episode, feed }) => {
+        const orig = (event.originalValuesJson ?? {}) as {
+          mediaPositionSeconds?: number;
+          durationSeconds?: number | null;
+        };
+        const mediaPos = orig.mediaPositionSeconds ?? 0;
+        const activeSeconds = event.activeDurationSeconds ?? 0;
+        return {
+          podcast: feed.feedUrl,
+          episode: episode.enclosureUrl ?? episode.guid,
+          guid: episode.guid,
+          action: "play",
+          timestamp: (event.endedAt ?? event.startedAt).toISOString(),
+          started: Math.max(0, mediaPos - activeSeconds),
+          position: mediaPos,
+          total: orig.durationSeconds ?? episode.durationSeconds ?? 0,
+        };
+      }),
       timestamp: Math.floor(Date.now() / 1000),
     };
   });

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
@@ -713,24 +713,29 @@ export class VideoDomainService {
   ): Promise<WatchOccurrencePublic[]> {
     const rows = await this.db
       .select()
-      .from(schema.watchOccurrences)
+      .from(schema.consumptionOccurrences)
       .where(
         and(
-          eq(schema.watchOccurrences.userId, userId),
-          eq(schema.watchOccurrences.subjectType, subjectType),
-          eq(schema.watchOccurrences.subjectId, subjectId),
+          eq(schema.consumptionOccurrences.userId, userId),
+          eq(schema.consumptionOccurrences.workType, subjectType),
+          eq(schema.consumptionOccurrences.workId, subjectId),
+          isNull(schema.consumptionOccurrences.dismissedAt),
         ),
       )
-      .orderBy(desc(schema.watchOccurrences.watchedAt));
+      .orderBy(
+        desc(
+          sql`coalesce(${schema.consumptionOccurrences.completedAt}, ${schema.consumptionOccurrences.startedAt}, ${schema.consumptionOccurrences.createdAt})`,
+        ),
+      );
 
     return rows.map((r) => ({
       id: r.id,
-      subjectType: r.subjectType as "movie" | "tv_episode",
-      subjectId: r.subjectId,
+      subjectType: r.workType as "movie" | "tv_episode",
+      subjectId: r.workId,
       editionId: r.editionId,
-      watchedAt: r.watchedAt.toISOString(),
-      isRewatch: r.isRewatch,
-      source: r.source,
+      watchedAt: (r.completedAt ?? r.startedAt ?? r.createdAt).toISOString(),
+      isRewatch: r.isRepeat,
+      source: r.sourceType,
       notes: r.notes,
     }));
   }
@@ -741,36 +746,54 @@ export class VideoDomainService {
     subjectId: string,
     input: z.infer<typeof logWatchOccurrenceSchema>,
   ): Promise<WatchOccurrencePublic> {
-    const prior = await this.db
-      .select({ id: schema.watchOccurrences.id })
-      .from(schema.watchOccurrences)
+    const [maxRow] = await this.db
+      .select({
+        maxNum: sql<number>`coalesce(max(${schema.consumptionOccurrences.occurrenceNumber}), 0)::int`,
+      })
+      .from(schema.consumptionOccurrences)
       .where(
         and(
-          eq(schema.watchOccurrences.userId, userId),
-          eq(schema.watchOccurrences.subjectType, subjectType),
-          eq(schema.watchOccurrences.subjectId, subjectId),
+          eq(schema.consumptionOccurrences.userId, userId),
+          eq(schema.consumptionOccurrences.workType, subjectType),
+          eq(schema.consumptionOccurrences.workId, subjectId),
+          isNull(schema.consumptionOccurrences.dismissedAt),
         ),
-      )
-      .limit(1);
+      );
 
-    const isRewatch = input.isRewatch ?? prior.length > 0;
+    const occurrenceNumber = (maxRow?.maxNum ?? 0) + 1;
+    const isRewatch = input.isRewatch ?? occurrenceNumber > 1;
     const watchedAt = input.watchedAt ? new Date(input.watchedAt) : new Date();
     const id = generateId();
 
     const [inserted] = await this.db
-      .insert(schema.watchOccurrences)
+      .insert(schema.consumptionOccurrences)
       .values({
         id,
         userId,
-        subjectType,
-        subjectId,
+        workType: subjectType,
+        workId: subjectId,
+        occurrenceNumber,
+        isRepeat: isRewatch,
+        status: "completed",
+        startedAt: watchedAt,
+        completedAt: watchedAt,
         editionId: input.editionId ?? null,
-        watchedAt,
-        isRewatch,
-        source: input.source,
+        provenance:
+          input.source === "playback" ? "observed" : "imported",
+        sourceType: input.source,
         notes: input.notes ?? null,
       })
       .returning();
+
+    await this.db
+      .insert(schema.occurrenceWorkLinks)
+      .values({
+        occurrenceId: id,
+        workType: subjectType,
+        workId: subjectId,
+        role: "primary",
+      })
+      .onConflictDoNothing();
 
     if (input.markCompleted) {
       await this.upsertCompletedProgress(userId, subjectType, subjectId);
@@ -778,12 +801,16 @@ export class VideoDomainService {
 
     return {
       id: inserted!.id,
-      subjectType: inserted!.subjectType as "movie" | "tv_episode",
-      subjectId: inserted!.subjectId,
+      subjectType: inserted!.workType as "movie" | "tv_episode",
+      subjectId: inserted!.workId,
       editionId: inserted!.editionId,
-      watchedAt: inserted!.watchedAt.toISOString(),
-      isRewatch: inserted!.isRewatch,
-      source: inserted!.source,
+      watchedAt: (
+        inserted!.completedAt ??
+        inserted!.startedAt ??
+        inserted!.createdAt
+      ).toISOString(),
+      isRewatch: inserted!.isRepeat,
+      source: inserted!.sourceType,
       notes: inserted!.notes,
     };
   }
@@ -793,14 +820,14 @@ export class VideoDomainService {
     occurrenceId: string,
   ): Promise<void> {
     const deleted = await this.db
-      .delete(schema.watchOccurrences)
+      .delete(schema.consumptionOccurrences)
       .where(
         and(
-          eq(schema.watchOccurrences.id, occurrenceId),
-          eq(schema.watchOccurrences.userId, userId),
+          eq(schema.consumptionOccurrences.id, occurrenceId),
+          eq(schema.consumptionOccurrences.userId, userId),
         ),
       )
-      .returning({ id: schema.watchOccurrences.id });
+      .returning({ id: schema.consumptionOccurrences.id });
     if (deleted.length === 0) {
       throw new NotFoundError("Watch occurrence not found");
     }
@@ -816,12 +843,12 @@ export class VideoDomainService {
     subjectId: string,
   ): Promise<void> {
     await this.db
-      .delete(schema.userProgress)
+      .delete(schema.representationProgress)
       .where(
         and(
-          eq(schema.userProgress.userId, userId),
-          eq(schema.userProgress.subjectType, subjectType),
-          eq(schema.userProgress.subjectId, subjectId),
+          eq(schema.representationProgress.userId, userId),
+          eq(schema.representationProgress.workType, subjectType),
+          eq(schema.representationProgress.workId, subjectId),
         ),
       );
   }
@@ -835,12 +862,12 @@ export class VideoDomainService {
 
     if (options.unwatched) {
       await this.db
-        .delete(schema.userProgress)
+        .delete(schema.representationProgress)
         .where(
           and(
-            eq(schema.userProgress.userId, userId),
-            eq(schema.userProgress.subjectType, "tv_episode"),
-            inArray(schema.userProgress.subjectId, episodeIds),
+            eq(schema.representationProgress.userId, userId),
+            eq(schema.representationProgress.workType, "tv_episode"),
+            inArray(schema.representationProgress.workId, episodeIds),
           ),
         );
       return { affectedCount: episodeIds.length };
@@ -848,29 +875,44 @@ export class VideoDomainService {
 
     const watchedAt = options.watchedAt ?? new Date();
     const existingPrior = await this.db
-      .select({ subjectId: schema.watchOccurrences.subjectId })
-      .from(schema.watchOccurrences)
+      .select({ workId: schema.consumptionOccurrences.workId })
+      .from(schema.consumptionOccurrences)
       .where(
         and(
-          eq(schema.watchOccurrences.userId, userId),
-          eq(schema.watchOccurrences.subjectType, "tv_episode"),
-          inArray(schema.watchOccurrences.subjectId, episodeIds),
+          eq(schema.consumptionOccurrences.userId, userId),
+          eq(schema.consumptionOccurrences.workType, "tv_episode"),
+          inArray(schema.consumptionOccurrences.workId, episodeIds),
+          isNull(schema.consumptionOccurrences.dismissedAt),
         ),
       );
-    const priorSet = new Set(existingPrior.map((r) => r.subjectId));
+    const priorSet = new Set(existingPrior.map((r) => r.workId));
 
-    await this.db.insert(schema.watchOccurrences).values(
-      episodeIds.map((episodeId) => ({
-        id: generateId(),
-        userId,
-        subjectType: "tv_episode",
-        subjectId: episodeId,
-        watchedAt,
-        isRewatch: priorSet.has(episodeId),
-        source: "manual",
-        notes: options.notes ?? null,
-      })),
-    );
+    const newOccurrences = episodeIds.map((episodeId) => ({
+      id: generateId(),
+      userId,
+      workType: "tv_episode",
+      workId: episodeId,
+      occurrenceNumber: priorSet.has(episodeId) ? 2 : 1,
+      isRepeat: priorSet.has(episodeId),
+      status: "completed" as const,
+      startedAt: watchedAt,
+      completedAt: watchedAt,
+      provenance: "manual" as const,
+      sourceType: "manual",
+      notes: options.notes ?? null,
+    }));
+    await this.db.insert(schema.consumptionOccurrences).values(newOccurrences);
+    await this.db
+      .insert(schema.occurrenceWorkLinks)
+      .values(
+        newOccurrences.map((o) => ({
+          occurrenceId: o.id,
+          workType: o.workType,
+          workId: o.workId,
+          role: "primary" as const,
+        })),
+      )
+      .onConflictDoNothing();
 
     for (const episodeId of episodeIds) {
       await this.upsertCompletedProgress(userId, "tv_episode", episodeId);
@@ -884,35 +926,59 @@ export class VideoDomainService {
     subjectType: "movie" | "tv_episode",
     subjectId: string,
   ): Promise<void> {
-    const existing = await this.db.query.userProgress.findFirst({
+    const existing = await this.db.query.representationProgress.findFirst({
       where: and(
-        eq(schema.userProgress.userId, userId),
-        eq(schema.userProgress.subjectType, subjectType),
-        eq(schema.userProgress.subjectId, subjectId),
+        eq(schema.representationProgress.userId, userId),
+        eq(schema.representationProgress.workType, subjectType),
+        eq(schema.representationProgress.workId, subjectId),
       ),
     });
 
+    const prov = existing?.nativeProvenanceJson as {
+      rawValue?: Record<string, unknown>;
+    } | null;
+    const prevRaw = prov?.rawValue ?? existing?.locatorJson ?? {};
     const locatorJson = {
-      ...(existing?.locatorJson ?? {}),
+      ...prevRaw,
       positionSeconds:
-        typeof existing?.locatorJson?.durationSeconds === "number"
-          ? existing.locatorJson.durationSeconds
+        typeof prevRaw.durationSeconds === "number"
+          ? prevRaw.durationSeconds
           : 0,
       completed: true,
     };
 
+    const now = new Date();
     if (existing) {
       await this.db
-        .update(schema.userProgress)
-        .set({ locatorJson, updatedAt: new Date() })
-        .where(eq(schema.userProgress.id, existing.id));
+        .update(schema.representationProgress)
+        .set({
+          locatorJson,
+          nativeProvenanceJson: {
+            scheme: "gpodder_seconds",
+            rawValue: locatorJson,
+            receivedAt: now.toISOString(),
+          },
+          completedAt: now,
+          updatedAt: now,
+        })
+        .where(eq(schema.representationProgress.id, existing.id));
     } else {
-      await this.db.insert(schema.userProgress).values({
+      await this.db.insert(schema.representationProgress).values({
         id: generateId(),
         userId,
-        subjectType,
-        subjectId,
+        workType: subjectType,
+        workId: subjectId,
+        isFilelessManual: true,
         locatorJson,
+        nativeProvenanceJson: {
+          scheme: "gpodder_seconds",
+          rawValue: locatorJson,
+          receivedAt: now.toISOString(),
+        },
+        mappingQuality: "exact",
+        completedAt: now,
+        sourceType: "playback",
+        updatedAt: now,
       });
     }
   }

@@ -356,23 +356,26 @@ export class PodcastsService {
   ): Promise<{ items: PodcastContinueListeningItem[] }> {
     const progressRows = await this.db
       .select()
-      .from(schema.userProgress)
+      .from(schema.representationProgress)
       .where(
         and(
-          eq(schema.userProgress.userId, userId),
-          eq(schema.userProgress.subjectType, "podcast_episode"),
+          eq(schema.representationProgress.userId, userId),
+          eq(schema.representationProgress.workType, "podcast_episode"),
         ),
       )
-      .orderBy(desc(schema.userProgress.updatedAt))
+      .orderBy(desc(schema.representationProgress.updatedAt))
       .limit(limit);
 
     const items: PodcastContinueListeningItem[] = [];
     for (const row of progressRows) {
-      if (!isPlaybackProgressLocator(row.locatorJson)) continue;
-      if (row.locatorJson.completed) continue;
+      if (row.completedAt) continue;
+      const prov = row.nativeProvenanceJson as { rawValue?: Record<string, unknown> } | null;
+      const rawLoc = (prov?.rawValue ?? row.locatorJson) as Record<string, unknown>;
+      if (!isPlaybackProgressLocator(rawLoc)) continue;
+      if (rawLoc.completed) continue;
 
       const episode = await this.db.query.podcastEpisodes.findFirst({
-        where: eq(schema.podcastEpisodes.id, row.subjectId),
+        where: eq(schema.podcastEpisodes.id, row.workId),
       });
       if (!episode || episode.unavailableAt) continue;
 
@@ -390,7 +393,7 @@ export class PodcastsService {
         }),
         showSlug: show.slug,
         showTitle: show.title,
-        positionSeconds: row.locatorJson.positionSeconds,
+        positionSeconds: rawLoc.positionSeconds,
       });
     }
 

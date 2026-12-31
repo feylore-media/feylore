@@ -1414,33 +1414,42 @@ export class PresenceService implements PresenceSnapshotResolver {
         : {};
     try {
       if (session.kind === "reading" && session.representationId) {
-        const progress = await this.db.query.readingProgress.findFirst({
+        const progress = await this.db.query.representationProgress.findFirst({
           where: and(
-            eq(schema.readingProgress.userId, session.userId),
+            eq(schema.representationProgress.userId, session.userId),
             eq(
-              schema.readingProgress.representationId,
+              schema.representationProgress.representationId,
               session.representationId,
             ),
           ),
         });
         if (progress && base.progressPercent === undefined) {
-          const pct = readingProgressPercent(progress.locatorJson);
+          const prov = progress.nativeProvenanceJson as {
+            rawValue?: Record<string, unknown>;
+          } | null;
+          const pct = readingProgressPercent(
+            prov?.rawValue ?? progress.locatorJson,
+          );
           if (pct !== null) base.progressPercent = pct;
         }
       } else if (
         (session.kind === "listening" || session.kind === "watching") &&
         base.progressPercent === undefined
       ) {
-        // Playback progress is keyed by (user, subjectType, subjectId); look it up directly.
-        const row = await this.db.query.userProgress.findFirst({
+        const row = await this.db.query.representationProgress.findFirst({
           where: and(
-            eq(schema.userProgress.userId, session.userId),
-            eq(schema.userProgress.subjectType, session.workType),
-            eq(schema.userProgress.subjectId, session.workId),
+            eq(schema.representationProgress.userId, session.userId),
+            eq(schema.representationProgress.workType, session.workType),
+            eq(schema.representationProgress.workId, session.workId),
           ),
+          orderBy: (rp, { desc }) => [desc(rp.updatedAt)],
         });
-        const locator = row?.locatorJson as
-          { positionSeconds?: number; durationSeconds?: number } | undefined;
+        const prov = row?.nativeProvenanceJson as {
+          rawValue?: { positionSeconds?: number; durationSeconds?: number };
+        } | null;
+        const locator = (prov?.rawValue ?? row?.locatorJson) as
+          | { positionSeconds?: number; durationSeconds?: number }
+          | undefined;
         if (
           locator &&
           typeof locator.positionSeconds === "number" &&

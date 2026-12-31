@@ -84,19 +84,19 @@ export async function runStatsBackfill(
         value: rating.rating,
         unit: "stars",
         ratingScale: 5,
-        source: "user_ratings",
+        source: "user_rating",
         sourceKey: `${rating.subjectType}:${rating.subjectId}`,
       });
       if (wrote) counts.ratings += 1;
     }
 
     type Completion = Pick<
-      typeof schema.readingProgress.$inferSelect,
+      typeof schema.representationProgress.$inferSelect,
       "id" | "workType" | "workId" | "completedAt"
     >;
     for await (const completion of pageRows<Completion>(
       db,
-      `SELECT id,work_type "workType",work_id "workId",completed_at "completedAt" FROM reading_progress WHERE user_id=$1 AND completed_at IS NOT NULL AND ($2::uuid IS NULL OR id>$2) ORDER BY id LIMIT 128`,
+      `SELECT id,work_type "workType",work_id "workId",completed_at "completedAt" FROM representation_progress WHERE user_id=$1 AND completed_at IS NOT NULL AND ($2::uuid IS NULL OR id>$2) ORDER BY id LIMIT 128`,
       [user.id],
       [null],
       (row) => [row.id],
@@ -175,39 +175,33 @@ export async function runStatsBackfill(
       }
     }
 
-    type Session = Pick<
-      typeof schema.readingActivity.$inferSelect,
-      "id" | "representationId" | "startedAt" | "duration"
-    >;
-    for await (const s of pageRows<Session>(
+    type SessionRow = {
+      id: string;
+      workType: string;
+      workId: string;
+      mediaType: string;
+      startedAt: Date;
+      activeDurationSeconds: number;
+      visibility: string;
+    };
+    for await (const s of pageRows<SessionRow>(
       db,
-      `SELECT id,representation_id "representationId",started_at "startedAt",duration FROM reading_activity WHERE user_id=$1 AND ($2::uuid IS NULL OR id>$2) ORDER BY id LIMIT 128`,
+      `SELECT id,work_type "workType",work_id "workId",media_type "mediaType",started_at "startedAt",active_duration_seconds "activeDurationSeconds",visibility FROM consumption_sessions WHERE user_id=$1 AND dismissed_at IS NULL AND merged_into_session_id IS NULL AND active_duration_seconds > 0 AND ($2::uuid IS NULL OR id>$2) ORDER BY id LIMIT 128`,
       [user.id],
       [null],
       (row) => [row.id],
     )) {
       signal?.throwIfAborted();
-      let subjectType = "unknown";
-      let subjectId = s.representationId;
-      try {
-        const work = await resolveWorkFromRepresentation(
-          db,
-          s.representationId,
-        );
-        subjectType = work.workType;
-        subjectId = work.workId;
-      } catch {
-        // representation deleted; keep an opaque subject
-      }
       const wrote = await recorder.record({
         userId: user.id,
         kind: "session",
-        subjectType,
-        subjectId,
+        subjectType: s.workType,
+        subjectId: s.workId,
         occurredAt: s.startedAt,
-        value: s.duration,
+        value: s.activeDurationSeconds,
         unit: "seconds",
-        source: "reading_activity",
+        visibility: s.visibility === "private" ? "private" : "public",
+        source: "consumption_session",
         sourceKey: `${s.id}`,
       });
       if (wrote) counts.sessions += 1;

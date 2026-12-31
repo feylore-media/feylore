@@ -87,17 +87,29 @@ export function registerMusicDomainRoutes(
     const playedAt = body.playedAt ? new Date(body.playedAt) : new Date();
     const listenedSeconds =
       body.listenedSeconds ?? (totalDuration > 0 ? totalDuration : 1800);
-    await ctx.db.insert(schema.musicListeningEvents).values({
+    await ctx.db.insert(schema.consumptionSessions).values({
       id,
       userId: user.id,
-      albumId: album.id,
-      trackId: null,
-      recordingId: null,
-      playedAt,
-      listenedSeconds,
-      durationSeconds: totalDuration > 0 ? totalDuration : listenedSeconds,
-      qualifying: true,
-      source: body.source,
+      mediaType: "music",
+      workType: "album",
+      workId: album.id,
+      status: "ended",
+      startedAt: new Date(playedAt.getTime() - listenedSeconds * 1000),
+      endedAt: playedAt,
+      elapsedSeconds: listenedSeconds,
+      activeDurationSeconds: listenedSeconds,
+      contentDurationConsumedSeconds: listenedSeconds,
+      intervalPrecision: "unknown",
+      completedDuringSession: true,
+      sourceType: body.source,
+      provenance: "observed",
+      originalValuesJson: {
+        albumId: album.id,
+        trackId: null,
+        recordingId: null,
+        durationSeconds: totalDuration > 0 ? totalDuration : listenedSeconds,
+        qualifying: true,
+      },
     });
     return reply.status(201).send({
       data: {

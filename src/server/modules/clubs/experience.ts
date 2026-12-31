@@ -314,26 +314,40 @@ export class ClubExperienceService {
       trajectory: [] as { progress: number; rating: number }[],
     };
     if (read.status !== "completed" || !read.workSubjectId) return empty;
-    const rows =
+    const rawRows =
       read.workSubjectType === "book"
         ? await this.db
             .select({
-              userId: s.bookReviews.userId,
-              finalRating: s.bookReviews.finalRating,
-              recommendation: s.bookReviews.recommendation,
-              coreValues: s.bookReviews.coreValues,
-              genreValues: s.bookReviews.genreValues,
-              trajectory: s.bookReviews.trajectory,
+              userId: s.userReviews.userId,
+              recommendation: s.userReviews.recommendation,
+              trajectory: s.userReviews.trajectoryJson,
+              rubric: s.userReviews.legacyRubricSnapshotJson,
             })
-            .from(s.bookReviews)
+            .from(s.userReviews)
             .where(
               and(
-                eq(s.bookReviews.bookId, read.workSubjectId),
-                eq(s.bookReviews.status, "completed"),
-                sql`${s.bookReviews.userId} IN (${this.engagedUsers(read)})`,
+                eq(s.userReviews.workType, "book"),
+                eq(s.userReviews.workId, read.workSubjectId),
+                eq(s.userReviews.status, "published"),
+                sql`${s.userReviews.userId} IN (${this.engagedUsers(read)})`,
               ),
             )
         : [];
+    const rows = rawRows.map((r) => {
+      const rubric = (r.rubric ?? {}) as {
+        finalRating?: number | null;
+        coreValues?: Record<string, number> | null;
+        genreValues?: Record<string, Record<string, number>> | null;
+      };
+      return {
+        userId: r.userId,
+        finalRating: rubric.finalRating ?? null,
+        recommendation: (r.recommendation as "yes" | "no" | null) ?? null,
+        coreValues: rubric.coreValues ?? null,
+        genreValues: rubric.genreValues ?? null,
+        trajectory: r.trajectory,
+      };
+    });
     const stars = await this.db
       .select()
       .from(s.userRatings)
@@ -422,10 +436,11 @@ export class ClubExperienceService {
       this.ratings.listCoreDimensions(),
       this.ratings.getSettings(),
       read.workSubjectId
-        ? this.db.query.bookReviews.findFirst({
+        ? this.db.query.userReviews.findFirst({
             where: and(
-              eq(s.bookReviews.userId, user.id),
-              eq(s.bookReviews.bookId, read.workSubjectId),
+              eq(s.userReviews.userId, user.id),
+              eq(s.userReviews.workType, read.workSubjectType),
+              eq(s.userReviews.workId, read.workSubjectId),
             ),
           })
         : null,
