@@ -89,12 +89,10 @@ export class AuthService {
       throw new UnauthorizedError("Invalid credentials");
     }
 
-    if (user.disabledAt) {
-      throw new UnauthorizedError("Account is disabled");
-    }
-
     const valid = await verify(user.passwordHash, password);
-    if (!valid) throw new UnauthorizedError("Invalid credentials");
+    if (!valid || user.disabledAt) {
+      throw new UnauthorizedError("Invalid credentials");
+    }
 
     return this.createSession(user.id, meta);
   }

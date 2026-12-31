@@ -349,9 +349,26 @@ export class PostgresSearchIndex implements SearchIndex {
         )`
       : sql`false`;
 
+    const mediaVisible = query.userId
+      ? sql`(
+          EXISTS (SELECT 1 FROM library_memberships lm WHERE lm.user_id=${query.userId}::uuid
+            AND lm.target_type=CASE ${doc.entityType} WHEN 'track' THEN 'album' WHEN 'tv_episode' THEN 'show' ELSE ${doc.entityType} END
+            AND lm.target_id=CASE ${doc.entityType}
+              WHEN 'track' THEN (SELECT album_id::text FROM music_tracks WHERE id::text=${doc.entityId})
+              WHEN 'tv_episode' THEN (SELECT show_id::text FROM tv_episodes WHERE id::text=${doc.entityId})
+              ELSE ${doc.entityId} END
+            AND ${doc.entityType} IN ('book','audiobook','album','track','movie','show','tv_episode','comic'))
+          OR (${doc.entityType} IN ('book','comic') AND EXISTS (SELECT 1 FROM physical_holdings ph
+            WHERE ph.user_id=${query.userId}::uuid AND ph.work_type=${doc.entityType} AND ph.work_id=${doc.entityId}))
+          OR (${doc.entityType}='artist' AND EXISTS (SELECT 1 FROM albums al
+            INNER JOIN library_memberships lm ON lm.user_id=${query.userId}::uuid AND lm.target_type='album' AND lm.target_id=al.id::text
+            WHERE al.artist_id::text=${doc.entityId}))
+        )`
+      : sql`false`;
+
     const conditions = [
       sql`NOT EXISTS(SELECT 1 FROM podcast_shows ps WHERE ps.local_owner_id IS NOT NULL AND ps.local_owner_id IS DISTINCT FROM ${query.userId ?? null}::uuid AND ((${schema.searchDocuments.entityType}='podcast' AND ps.id=${schema.searchDocuments.entityId}) OR (${schema.searchDocuments.entityType}='podcast_episode' AND EXISTS(SELECT 1 FROM podcast_episodes pe WHERE pe.show_id=ps.id AND pe.id::text=${schema.searchDocuments.entityId}))))`,
-      sql`(${schema.searchDocuments.entityType}<>'comic' OR EXISTS(SELECT 1 FROM library_memberships lm WHERE lm.user_id=${query.userId ?? null}::uuid AND lm.target_type='comic' AND lm.target_id=${schema.searchDocuments.entityId}))`,
+      sql`(${schema.searchDocuments.entityType} NOT IN ('book','audiobook','album','track','artist','movie','show','tv_episode','comic') OR ${mediaVisible})`,
       sql`(${schema.searchDocuments.entityType}<>'person' OR ${personVisible})`,
       personOnly
         ? sql`(${schema.searchDocuments.entityType}='person' AND (strpos(lower(${doc.title}),lower(${needle}))>0 OR strpos(lower(${doc.body}),lower(${needle}))>0))`

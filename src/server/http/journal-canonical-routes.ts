@@ -126,8 +126,10 @@ export function registerCanonicalJournalRoutes(
   app: FastifyInstance,
   db: Database,
   federationPolicy?: FederationPolicyService,
+  audiencePolicy?: ContentAudiencePolicyService,
 ) {
-  const audience = new ContentAudiencePolicyService(db, federationPolicy);
+  const audience =
+    audiencePolicy ?? new ContentAudiencePolicyService(db, federationPolicy);
   const progressService = new ConsumptionProgressService(db);
   const sessionService = new ConsumptionSessionService(db);
   const journalService = new JournalService(db, audience);
@@ -751,6 +753,9 @@ export function registerCanonicalJournalRoutes(
     const user = requireAuth(request);
     requireExpectedAccountMatch(request, user.id);
     const body = sessionHeartbeatInputSchema.parse(request.body ?? {});
+    if (body.workType && body.workId) {
+      await assertWorkAccessible(user.id, body.workType, body.workId);
+    }
     const session = await sessionService.recordHeartbeat(user.id, body);
     if (session) {
       await sessionService.syncSessionStatFact(user.id, session.id);

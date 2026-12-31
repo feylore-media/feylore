@@ -83,7 +83,13 @@ export async function buildApp(options: { rateLimitMax?: number } = {}) {
     });
   }
   await app.register(cors, {
-    origin: config.APP_URL ? [config.APP_URL, "http://localhost:5173"] : true,
+    origin: config.APP_URL
+      ? config.NODE_ENV === "production"
+        ? [config.APP_URL]
+        : [config.APP_URL, "http://localhost:5173"]
+      : config.NODE_ENV === "production"
+        ? false
+        : true,
     credentials: true,
   });
   await app.register(cookie);
@@ -104,9 +110,8 @@ export async function buildApp(options: { rateLimitMax?: number } = {}) {
     ).toLowerCase();
     if (
       pathname.startsWith("/api/v1/auth/login") ||
-      pathname.startsWith("/api/v1/auth/register") ||
-      pathname.startsWith("/api/v1/auth/forgot-password") ||
-      pathname.startsWith("/api/v1/auth/reset-password") ||
+      pathname.startsWith("/api/v1/auth/setup") ||
+      pathname.startsWith("/api/v1/auth/password") ||
       pathname.startsWith("/api/v1/auth/oidc")
     ) {
       return "auth";

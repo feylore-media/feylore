@@ -83,8 +83,9 @@ export class UserAdminService {
   }
 
   private async assertUniqueEmail(email: string, excludeUserId?: string) {
+    const normalized = email.trim().toLowerCase();
     const existing = await this.db.query.users.findFirst({
-      where: eq(schema.users.email, email),
+      where: sql`lower(${schema.users.email}) = ${normalized}`,
     });
     if (existing && existing.id !== excludeUserId) {
       throw new ConflictError("Email is already in use");
@@ -251,8 +252,9 @@ export class UserAdminService {
         ).createUser(input, actorId),
       );
     await requireCurrentGrant(this.db, actorId, PERMISSIONS.USERS_WRITE);
+    const email = input.email.trim().toLowerCase();
     const username = this.profiles.validateUsernameForCreate(input.username);
-    await this.assertUniqueEmail(input.email);
+    await this.assertUniqueEmail(email);
     await this.assertUniqueUsername(username);
 
     const roleNames = input.roleNames ?? [ROLE_NAMES.MEMBER];
@@ -265,7 +267,7 @@ export class UserAdminService {
 
     await this.db.insert(schema.users).values({
       id: userId,
-      email: input.email,
+      email,
       username,
       displayName: input.displayName,
       passwordHash,
@@ -330,8 +332,9 @@ export class UserAdminService {
     };
 
     if (input.email !== undefined) {
-      await this.assertUniqueEmail(input.email, id);
-      updates.email = input.email;
+      const email = input.email.trim().toLowerCase();
+      await this.assertUniqueEmail(email, id);
+      updates.email = email;
     }
     if (input.username !== undefined) {
       const username = this.profiles.validateUsernameForCreate(input.username);
@@ -383,6 +386,7 @@ export class UserAdminService {
           true,
         ).setDisabled(id, disabled, actorId, token),
       );
+    await this.checkToken(id, token);
     const actorGrants = await requireCurrentGrant(
       this.db,
       actorId,
@@ -436,6 +440,7 @@ export class UserAdminService {
           true,
         ).deleteUser(id, actorId, token),
       );
+    await this.checkToken(id, token);
     const actorGrants = await requireCurrentGrant(
       this.db,
       actorId,

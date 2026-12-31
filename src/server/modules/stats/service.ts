@@ -216,9 +216,9 @@ export class StatsService {
     if (toDate !== null) {
       where.push(lte(schema.userStatFacts.occurredAt, toDate));
     }
-    if (!isOwner) {
-      where.push(eq(schema.userStatFacts.visibility, "public"));
-    }
+    // Note: user_stat_facts rows remain private at source; non-owner projection
+    // authorization is enforced in getUserStats() via owner statsVisibility and
+    // per-highlight ratingsVisibility/isSubjectDisclosedToViewer.
 
     const rows = await this.db
       .select({

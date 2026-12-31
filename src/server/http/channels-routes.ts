@@ -31,9 +31,10 @@ function extractIptvClientCredentials(
   const authHeader = request.headers.authorization;
   if (authHeader?.toLowerCase().startsWith("basic ")) {
     try {
-      const decoded = Buffer.from(authHeader.slice(6).trim(), "base64").toString(
-        "utf8",
-      );
+      const decoded = Buffer.from(
+        authHeader.slice(6).trim(),
+        "base64",
+      ).toString("utf8");
       const colon = decoded.indexOf(":");
       if (colon > 0) {
         return {
@@ -103,11 +104,16 @@ async function authenticateIptvClient(
   };
 }
 
-function resolveRequestBaseUrl(request: FastifyRequest, ctx: AppContext): string {
+function resolveRequestBaseUrl(
+  request: FastifyRequest,
+  ctx: AppContext,
+): string {
   const proto =
     (request.headers["x-forwarded-proto"] as string | undefined)
       ?.split(",")[0]
-      ?.trim() || request.protocol || "http";
+      ?.trim() ||
+    request.protocol ||
+    "http";
   const host =
     (request.headers["x-forwarded-host"] as string | undefined)
       ?.split(",")[0]
@@ -526,20 +532,17 @@ export async function registerChannelsRoutes(
     return { data: message };
   });
 
-  app.delete(
-    "/api/v1/channels/:slug/chat/:messageId",
-    async (request) => {
-      const user = requireAuth(request);
-      const { slug, messageId } = z
-        .object({
-          slug: z.string().min(1).max(160),
-          messageId: z.string().uuid(),
-        })
-        .parse(request.params);
-      await channels.deleteChatMessage(slug, messageId, user);
-      return { data: { ok: true } };
-    },
-  );
+  app.delete("/api/v1/channels/:slug/chat/:messageId", async (request) => {
+    const user = requireAuth(request);
+    const { slug, messageId } = z
+      .object({
+        slug: z.string().min(1).max(160),
+        messageId: z.string().uuid(),
+      })
+      .parse(request.params);
+    await channels.deleteChatMessage(slug, messageId, user);
+    return { data: { ok: true } };
+  });
 
   app.post("/api/v1/channels/:slug/mute/:userId", async (request) => {
     const user = requireAuth(request);
@@ -578,6 +581,7 @@ export async function registerChannelsRoutes(
         user.id,
         subId,
         res,
+        user.sessionId,
       );
     } catch (err) {
       res.end();
@@ -637,7 +641,10 @@ export async function registerChannelsRoutes(
     }
 
     // If current item is a Live TV relay, serve its rewritten IPTV HLS manifest directly
-    if (tune.nowPlaying.workType === "live_tv_channel" && tune.nowPlaying.workId) {
+    if (
+      tune.nowPlaying.workType === "live_tv_channel" &&
+      tune.nowPlaying.workId
+    ) {
       const baseUrl = resolveRequestBaseUrl(request, ctx);
       const authQuery = `u=${encodeURIComponent(auth.username)}&p=${encodeURIComponent(auth.password)}`;
       reply.redirect(
@@ -666,7 +673,9 @@ export async function registerChannelsRoutes(
       return reply.send(stream);
     }
 
-    throw new NotFoundError("Stream format not exportable to external IPTV client");
+    throw new NotFoundError(
+      "Stream format not exportable to external IPTV client",
+    );
   });
 
   app.get("/api/iptv/stream/livetv/:channelId", async (request, reply) => {
@@ -678,7 +687,10 @@ export async function registerChannelsRoutes(
     const ch = await ctx.liveTv.getChannel(channelId, auth.user.id);
     const authQuery = `u=${encodeURIComponent(auth.username)}&p=${encodeURIComponent(auth.password)}`;
 
-    if (ch.streamFormat === "audio" || (ch.mediaKind === "audio" && ch.streamFormat !== "hls")) {
+    if (
+      ch.streamFormat === "audio" ||
+      (ch.mediaKind === "audio" && ch.streamFormat !== "hls")
+    ) {
       const abort = new AbortController();
       const opened = await ctx.liveTv.openProxiedAudioStream(
         channelId,

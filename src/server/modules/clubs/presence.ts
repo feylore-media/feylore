@@ -164,7 +164,7 @@ export class ClubPresenceService {
           cosmetics: normalizeProfileCosmetics(member.cosmetics),
           avatarUrl:
             visible && member.avatarFileId
-              ? `/api/v1/files/${member.avatarFileId}/content`
+              ? `/api/v1/profiles/${encodeURIComponent(member.username)}/avatar?v=${encodeURIComponent(member.avatarFileId)}`
               : null,
           joinedAt: member.joinedAt.toISOString(),
           progress: {

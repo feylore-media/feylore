@@ -71,7 +71,9 @@ export class UserRatingService {
       await this.db
         .update(schema.systemSettings)
         .set({ value: next, updatedAt: new Date() })
-        .where(eq(schema.systemSettings.key, INSTANCE_USER_RATING_DEFAULTS_KEY));
+        .where(
+          eq(schema.systemSettings.key, INSTANCE_USER_RATING_DEFAULTS_KEY),
+        );
     } else {
       await this.db.insert(schema.systemSettings).values({
         key: INSTANCE_USER_RATING_DEFAULTS_KEY,
@@ -133,7 +135,10 @@ export class UserRatingService {
   async ensureBuiltinTemplates(): Promise<void> {
     if (this.builtinsEnsured) return;
     const existing = await this.db
-      .select({ id: schema.ratingTemplates.id, moduleId: schema.ratingTemplates.moduleId })
+      .select({
+        id: schema.ratingTemplates.id,
+        moduleId: schema.ratingTemplates.moduleId,
+      })
       .from(schema.ratingTemplates)
       .where(isNull(schema.ratingTemplates.ownerUserId));
     const existingModules = new Set(existing.map((r) => r.moduleId));
@@ -180,7 +185,10 @@ export class UserRatingService {
       .select()
       .from(schema.ratingTemplates)
       .where(where)
-      .orderBy(asc(schema.ratingTemplates.moduleId), asc(schema.ratingTemplates.name));
+      .orderBy(
+        asc(schema.ratingTemplates.moduleId),
+        asc(schema.ratingTemplates.name),
+      );
 
     if (templates.length === 0) return [];
     const revIds = templates
@@ -195,7 +203,9 @@ export class UserRatingService {
     const revMap = new Map(revisions.map((r) => [r.id, r]));
 
     return templates.map((t) => {
-      const rev = t.currentRevisionId ? revMap.get(t.currentRevisionId) : undefined;
+      const rev = t.currentRevisionId
+        ? revMap.get(t.currentRevisionId)
+        : undefined;
       return {
         id: t.id,
         ownerUserId: t.ownerUserId,
@@ -274,7 +284,9 @@ export class UserRatingService {
       let nextRevisionId = existing.currentRevisionId;
       if (input.criteria) {
         const latest = await tx
-          .select({ versionNumber: schema.ratingTemplateRevisions.versionNumber })
+          .select({
+            versionNumber: schema.ratingTemplateRevisions.versionNumber,
+          })
           .from(schema.ratingTemplateRevisions)
           .where(eq(schema.ratingTemplateRevisions.templateId, templateId))
           .orderBy(desc(schema.ratingTemplateRevisions.versionNumber))
@@ -352,10 +364,21 @@ export class UserRatingService {
     subjectType: string,
     subjectId: string,
   ): Promise<SubjectRatingSummary> {
-    const [allRows, advRow] = await Promise.all([
+    const [rawRows, advRow, blockRows] = await Promise.all([
       this.db
-        .select()
+        .select({
+          userId: schema.userRatings.userId,
+          rating: schema.userRatings.rating,
+          canonicalScore: schema.userRatings.canonicalScore,
+          sourceScale: schema.userRatings.sourceScale,
+          sourceValue: schema.userRatings.sourceValue,
+          externalProvenanceJson: schema.userRatings.externalProvenanceJson,
+          visibility: schema.userRatings.visibility,
+          updatedAt: schema.userRatings.updatedAt,
+          disabledAt: schema.users.disabledAt,
+        })
         .from(schema.userRatings)
+        .innerJoin(schema.users, eq(schema.users.id, schema.userRatings.userId))
         .where(
           and(
             eq(schema.userRatings.subjectType, subjectType),
@@ -369,17 +392,41 @@ export class UserRatingService {
           eq(schema.userAdvancedRatings.subjectId, subjectId),
         ),
       }),
+      this.db
+        .select({
+          blocker: schema.userBlocks.blockerUserId,
+          blocked: schema.userBlocks.blockedUserId,
+        })
+        .from(schema.userBlocks)
+        .where(
+          or(
+            eq(schema.userBlocks.blockerUserId, userId),
+            eq(schema.userBlocks.blockedUserId, userId),
+          ),
+        ),
     ]);
 
-    const count = allRows.length;
-    const sumCanonical = allRows.reduce(
+    const blockedSet = new Set<string>();
+    for (const b of blockRows) {
+      if (b.blocker !== userId) blockedSet.add(b.blocker);
+      if (b.blocked !== userId) blockedSet.add(b.blocked);
+    }
+
+    const mine = rawRows.find((r) => r.userId === userId);
+    const visibleRows = rawRows.filter((r) => {
+      if (r.userId === userId) return !r.disabledAt;
+      if (r.disabledAt) return false;
+      if (blockedSet.has(r.userId)) return false;
+      return r.visibility !== "private";
+    });
+
+    const count = visibleRows.length;
+    const sumCanonical = visibleRows.reduce(
       (acc, r) => acc + (r.canonicalScore ?? r.rating * 20),
       0,
     );
     const avgCanonical =
       count > 0 ? Math.round((sumCanonical / count) * 100) / 100 : null;
-
-    const mine = allRows.find((r) => r.userId === userId);
     let advanced: UserAdvancedRatingPublic | null = null;
     if (advRow) {
       const [tpl, rev] = await Promise.all([
@@ -387,7 +434,10 @@ export class UserRatingService {
           where: eq(schema.ratingTemplates.id, advRow.templateId),
         }),
         this.db.query.ratingTemplateRevisions.findFirst({
-          where: eq(schema.ratingTemplateRevisions.id, advRow.templateRevisionId),
+          where: eq(
+            schema.ratingTemplateRevisions.id,
+            advRow.templateRevisionId,
+          ),
         }),
       ]);
       advanced = {
@@ -401,7 +451,8 @@ export class UserRatingService {
         calculatedCanonicalScore: advRow.calculatedCanonicalScore,
         manualOverrideCanonicalScore: advRow.manualOverrideCanonicalScore,
         effectiveCanonicalScore:
-          advRow.manualOverrideCanonicalScore ?? advRow.calculatedCanonicalScore,
+          advRow.manualOverrideCanonicalScore ??
+          advRow.calculatedCanonicalScore,
         notes: advRow.notes,
         updatedAt: advRow.updatedAt.toISOString(),
       };

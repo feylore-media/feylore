@@ -335,7 +335,7 @@ export class PlaybackPartyService {
       username: r.username,
       displayName: r.displayName,
       avatarUrl: r.avatarFileId
-        ? `/api/v1/files/${r.avatarFileId}/content`
+        ? `/api/v1/profiles/${encodeURIComponent(r.username)}/avatar?v=${encodeURIComponent(r.avatarFileId)}`
         : null,
       cosmetics: normalizeProfileCosmetics(r.cosmetics),
       role: r.role as PlaybackPartyRole,

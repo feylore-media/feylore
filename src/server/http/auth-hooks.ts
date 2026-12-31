@@ -37,7 +37,10 @@ export function registerAuthHooks(
   });
 
   app.addHook("preHandler", async (request) => {
-    if (request.url.startsWith("/api/v1/")) {
+    if (
+      request.url.startsWith("/api/v1/") &&
+      !request.url.startsWith("/api/v1/sync/kosync/")
+    ) {
       validateCsrfOrigin(request, config.APP_URL);
     }
   });

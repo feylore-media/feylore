@@ -101,9 +101,11 @@ export class NotificationService {
       eq(schema.notifications.hidden, false),
     ];
     if (options.cursor) {
-      conditions.push(
-        lt(schema.notifications.createdAt, new Date(options.cursor)),
-      );
+      const parsed = new Date(options.cursor);
+      if (Number.isNaN(parsed.getTime())) {
+        throw new ValidationError("Invalid notification cursor");
+      }
+      conditions.push(lt(schema.notifications.createdAt, parsed));
     }
     if (options.types && options.types.length > 0) {
       conditions.push(inArray(schema.notifications.type, options.types));
@@ -112,6 +114,7 @@ export class NotificationService {
     const rows = await this.db
       .select({
         row: schema.notifications,
+        actorUsername: schema.users.username,
         actorDisplayName: schema.users.displayName,
         actorAvatarFileId: schema.users.avatarFileId,
       })
@@ -126,8 +129,8 @@ export class NotificationService {
 
     const items = rows
       .slice(0, limit)
-      .map(({ row, actorDisplayName, actorAvatarFileId }) =>
-        this.toPublic(row, actorDisplayName, actorAvatarFileId),
+      .map(({ row, actorUsername, actorDisplayName, actorAvatarFileId }) =>
+        this.toPublic(row, actorDisplayName, actorAvatarFileId, actorUsername),
       );
     const hasMore = rows.length > limit;
     return {
@@ -167,9 +170,14 @@ export class NotificationService {
   }
 
   async markAllRead(userId: string): Promise<number> {
+    const now = new Date();
     const rows = await this.db
       .update(schema.notifications)
-      .set({ readAt: new Date(), updatedAt: new Date() })
+      .set({
+        readAt: now,
+        seenAt: sql`COALESCE(${schema.notifications.seenAt}, ${now})`,
+        updatedAt: now,
+      })
       .where(
         and(
           eq(schema.notifications.recipientUserId, userId),
@@ -480,6 +488,7 @@ export class NotificationService {
     row: typeof schema.notifications.$inferSelect,
     actorDisplayName: string | null,
     actorAvatarFileId: string | null = null,
+    actorUsername: string | null = null,
   ): NotificationPublic {
     return {
       id: row.id,
@@ -489,9 +498,10 @@ export class NotificationService {
       href: row.href,
       actorUserId: row.actorUserId,
       actorDisplayName,
-      actorAvatarUrl: actorAvatarFileId
-        ? `/api/v1/files/${actorAvatarFileId}/content`
-        : null,
+      actorAvatarUrl:
+        actorAvatarFileId && actorUsername
+          ? `/api/v1/profiles/${encodeURIComponent(actorUsername)}/avatar?v=${encodeURIComponent(actorAvatarFileId)}`
+          : null,
       subjectType: row.subjectType,
       subjectId: row.subjectId,
       aggregatedCount: row.aggregatedCount,

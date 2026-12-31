@@ -4,6 +4,7 @@ import type { FeyloreChannelChatMessagePublic } from "../../../shared/live-tv-ch
 
 const MAX_CONNECTIONS_PER_USER_PER_CHANNEL = 4;
 const MAX_CONNECTIONS_PER_CHANNEL = 250;
+const MAX_SSE_BUFFER_BYTES = 64 * 1024;
 const HEARTBEAT_INTERVAL_MS = 25_000;
 
 export type ChannelRealtimeEvent =
@@ -24,6 +25,7 @@ export type ChannelRealtimeEvent =
 interface ChannelSubscriber {
   id: string;
   userId: string;
+  sessionId?: string;
   res: ServerResponse;
 }
 
@@ -79,6 +81,7 @@ export class ChannelRealtimeHub {
     userId: string,
     subId: string,
     res: ServerResponse,
+    sessionId?: string,
   ): () => void {
     let subs = this.rooms.get(channelId);
     if (!subs) {
@@ -113,7 +116,7 @@ export class ChannelRealtimeHub {
       }
     }
 
-    subs.set(subId, { id: subId, userId, res });
+    subs.set(subId, { id: subId, userId, sessionId, res });
     this.ensureHeartbeat();
 
     this.broadcast(channelId, {
@@ -173,7 +176,16 @@ export class ChannelRealtimeHub {
     if (!subs || subs.size === 0) return;
     const payload = `data: ${JSON.stringify(event)}\n\n`;
     for (const [subId, sub] of subs.entries()) {
-      if (sub.res.writableEnded || sub.res.destroyed) {
+      if (
+        sub.res.writableEnded ||
+        sub.res.destroyed ||
+        sub.res.writableLength > MAX_SSE_BUFFER_BYTES
+      ) {
+        try {
+          sub.res.end();
+        } catch {
+          // ignore
+        }
         subs.delete(subId);
         continue;
       }
@@ -182,6 +194,54 @@ export class ChannelRealtimeHub {
       } catch {
         subs.delete(subId);
       }
+    }
+  }
+
+  invalidateSession(sessionId: string): void {
+    for (const [channelId, subs] of this.rooms.entries()) {
+      for (const [subId, sub] of subs.entries()) {
+        if (sub.sessionId === sessionId) {
+          try {
+            sub.res.end();
+          } catch {
+            // ignore
+          }
+          subs.delete(subId);
+        }
+      }
+      if (subs.size === 0) this.rooms.delete(channelId);
+    }
+  }
+
+  invalidateViewer(userId: string): void {
+    for (const [channelId, subs] of this.rooms.entries()) {
+      for (const [subId, sub] of subs.entries()) {
+        if (sub.userId === userId) {
+          try {
+            sub.res.end();
+          } catch {
+            // ignore
+          }
+          subs.delete(subId);
+        }
+      }
+      if (subs.size === 0) this.rooms.delete(channelId);
+    }
+  }
+
+  invalidateViewerExceptSession(userId: string, keepSessionId: string): void {
+    for (const [channelId, subs] of this.rooms.entries()) {
+      for (const [subId, sub] of subs.entries()) {
+        if (sub.userId === userId && sub.sessionId !== keepSessionId) {
+          try {
+            sub.res.end();
+          } catch {
+            // ignore
+          }
+          subs.delete(subId);
+        }
+      }
+      if (subs.size === 0) this.rooms.delete(channelId);
     }
   }
 

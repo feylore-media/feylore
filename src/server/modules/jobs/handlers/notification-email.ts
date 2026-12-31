@@ -31,18 +31,18 @@ export async function runNotificationEmail(
     const notification = await db.query.notifications.findFirst({
       where: eq(schema.notifications.id, notificationId),
     });
-    if (!notification) {
+    if (!notification || notification.hidden) {
       await jobService.updateStatus(feyloreJobId, "completed", {
-        logExcerpt: `Skipped email: notification ${notificationId} no longer exists`,
+        logExcerpt: `Skipped email: notification ${notificationId} is missing or hidden`,
       });
       return;
     }
     const user = await db.query.users.findFirst({
       where: eq(schema.users.id, notification.recipientUserId),
     });
-    if (!user?.email) {
+    if (!user?.email || user.disabledAt) {
       await jobService.updateStatus(feyloreJobId, "completed", {
-        logExcerpt: `Skipped email: recipient for notification ${notificationId} has no email`,
+        logExcerpt: `Skipped email: recipient for notification ${notificationId} is disabled or has no email`,
       });
       return;
     }

@@ -124,6 +124,7 @@ import { PlaybackPartyRealtimeHub } from "./modules/playback/party-realtime.js";
 import { PlaybackPartyService } from "./modules/playback/parties.js";
 import { createWatchPartyNotificationSources } from "./modules/notifications/sources/playback-party.js";
 import { FederationPolicyService } from "./modules/federation/index.js";
+import { ContentAudiencePolicyService } from "./modules/audience/policy.js";
 import { AchievementEarnedSource } from "./modules/notifications/sources/achievement-earned.js";
 import { ChallengeInviteSource } from "./modules/notifications/sources/challenge-invite.js";
 import {
@@ -206,6 +207,7 @@ export interface AppContext {
   playbackPartyRealtime: PlaybackPartyRealtimeHub;
   playbackParties: PlaybackPartyService;
   federationPolicy: FederationPolicyService;
+  audience: ContentAudiencePolicyService;
   downloads: DownloadService;
   devices: DeviceService;
   audit: AuditService;
@@ -455,6 +457,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   );
   const userBlocks = new UserBlockService(db);
   const federationPolicy = new FederationPolicyService(db, systemSettings);
+  const audience = new ContentAudiencePolicyService(db, federationPolicy);
   registerNotificationSource(
     domainEvents,
     notificationSourceRegistry,
@@ -845,6 +848,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     playbackPartyRealtime,
     playbackParties,
     federationPolicy,
+    audience,
     downloads,
     devices,
     audit,

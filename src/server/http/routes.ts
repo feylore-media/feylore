@@ -286,7 +286,12 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   await registerOpdsRoutes(app, ctx);
   registerConnectedAccountsRoutes(app, ctx);
   registerUserRatingRoutes(app, ctx);
-  registerCanonicalJournalRoutes(app, ctx.db, ctx.federationPolicy);
+  registerCanonicalJournalRoutes(
+    app,
+    ctx.db,
+    ctx.federationPolicy,
+    ctx.audience,
+  );
   registerKosyncRoutes(app, ctx.db, ctx.clientCredentials);
   await registerMetadataDatasetRoutes(app, ctx);
   await registerMetadataEnrichmentRoutes(app, ctx);
@@ -501,6 +506,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     if (body.disabled) {
       ctx.presenceRealtime.invalidateViewer(id);
       ctx.playbackPartyRealtime.invalidateViewer(id);
+      ctx.channelRealtime.invalidateViewer(id);
       if (row?.username) {
         await ctx.presenceRealtime.publishForUsername(
           row.username,

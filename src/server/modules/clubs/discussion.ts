@@ -1183,14 +1183,31 @@ export class ClubDiscussionService {
       throw new ForbiddenError();
     }
 
-    await this.db
-      .update(schema.clubPosts)
-      .set({
-        deletedAt: new Date(),
-        deletedByUserId: user.id,
-        updatedAt: new Date(),
-      })
-      .where(eq(schema.clubPosts.id, postId));
+    await this.db.transaction(async (tx) => {
+      await tx
+        .update(schema.clubPosts)
+        .set({
+          deletedAt: new Date(),
+          deletedByUserId: user.id,
+          updatedAt: new Date(),
+        })
+        .where(eq(schema.clubPosts.id, postId));
+      await tx
+        .update(schema.clubTopics)
+        .set({
+          replyCount: sql`GREATEST(0, ${schema.clubTopics.replyCount} - 1)`,
+          updatedAt: new Date(),
+        })
+        .where(eq(schema.clubTopics.id, topicId));
+      await tx
+        .delete(schema.userMentions)
+        .where(
+          and(
+            eq(schema.userMentions.sourceType, "club_post"),
+            eq(schema.userMentions.sourceId, postId),
+          ),
+        );
+    });
   }
 
   async toggleReaction(

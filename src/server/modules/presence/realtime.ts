@@ -101,9 +101,13 @@ export class PresenceRealtimeHub {
     }
   }
 
-  updateSubscriptions(connectionId: string, usernames: string[]): boolean {
+  updateSubscriptions(
+    connectionId: string,
+    viewerId: string,
+    usernames: string[],
+  ): boolean {
     const sub = this.connections.get(connectionId);
-    if (!sub) return false;
+    if (!sub || sub.viewerId !== viewerId) return false;
 
     for (const oldRaw of sub.watchedUsernames) {
       const old = oldRaw.toLowerCase();
@@ -185,6 +189,19 @@ export class PresenceRealtimeHub {
     for (const id of Array.from(ids)) {
       const sub = this.connections.get(id);
       if (sub) {
+        this.unregister(id);
+        sub.close();
+      }
+    }
+  }
+
+  /** Terminate all SSE connections for a user except the current active session. */
+  invalidateViewerExceptSession(viewerId: string, keepSessionId: string): void {
+    const ids = this.byViewer.get(viewerId);
+    if (!ids) return;
+    for (const id of Array.from(ids)) {
+      const sub = this.connections.get(id);
+      if (sub && sub.sessionId !== keepSessionId) {
         this.unregister(id);
         sub.close();
       }

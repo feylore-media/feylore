@@ -338,11 +338,24 @@ export class PresenceService implements PresenceSnapshotResolver {
   }
 
   private async isBlockedBetween(
-    _ownerId: string,
-    _viewerId: string,
+    ownerId: string,
+    viewerId: string,
   ): Promise<boolean> {
-    // User-to-user blocking table is not yet implemented in V1; keep explicit hook.
-    return false;
+    if (ownerId === viewerId) return false;
+    const block = await this.db.query.userBlocks.findFirst({
+      where: or(
+        and(
+          eq(schema.userBlocks.blockerUserId, ownerId),
+          eq(schema.userBlocks.blockedUserId, viewerId),
+        ),
+        and(
+          eq(schema.userBlocks.blockerUserId, viewerId),
+          eq(schema.userBlocks.blockedUserId, ownerId),
+        ),
+      ),
+      columns: { blockerUserId: true },
+    });
+    return Boolean(block);
   }
 
   // ---- Policy (admin) ----
@@ -1448,8 +1461,7 @@ export class PresenceService implements PresenceSnapshotResolver {
           rawValue?: { positionSeconds?: number; durationSeconds?: number };
         } | null;
         const locator = (prov?.rawValue ?? row?.locatorJson) as
-          | { positionSeconds?: number; durationSeconds?: number }
-          | undefined;
+          { positionSeconds?: number; durationSeconds?: number } | undefined;
         if (
           locator &&
           typeof locator.positionSeconds === "number" &&

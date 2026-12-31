@@ -83,15 +83,12 @@ function sendSubsonicError(
   code: number,
   message: string,
 ) {
-  return sendSubsonic(
-    reply,
-    format,
-    { error: { code, message } },
-    "failed",
-  );
+  return sendSubsonic(reply, format, { error: { code, message } }, "failed");
 }
 
-function readParams(request: FastifyRequest): Record<string, string | string[]> {
+function readParams(
+  request: FastifyRequest,
+): Record<string, string | string[]> {
   const q = (request.query ?? {}) as Record<string, string | string[]>;
   const b =
     request.body && typeof request.body === "object"
@@ -133,7 +130,14 @@ export function registerOpenSubsonicRoutes(
   app.post("/api/v1/account/client-credentials", async (request, reply) => {
     const user = requireAuth(request);
     const body = createClientAppCredentialSchema.parse(request.body);
-    if (body.clientType === "opds") ctx.authz.require(user, PERMISSIONS.COMICS_READ);
+    if (body.clientType === "opds") {
+      if (
+        !user.permissions.has(PERMISSIONS.BOOKS_READ) &&
+        !user.permissions.has(PERMISSIONS.COMICS_READ)
+      ) {
+        ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
+      }
+    }
     reply.header("Cache-Control", "no-store");
     const data = await ctx.clientCredentials.createForUser(
       user.id,
@@ -143,12 +147,15 @@ export function registerOpenSubsonicRoutes(
     return reply.status(201).send({ data });
   });
 
-  app.delete("/api/v1/account/client-credentials/:id", async (request, reply) => {
-    const user = requireAuth(request);
-    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
-    await ctx.clientCredentials.revokeForUser(user.id, id);
-    return reply.status(204).send();
-  });
+  app.delete(
+    "/api/v1/account/client-credentials/:id",
+    async (request, reply) => {
+      const user = requireAuth(request);
+      const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+      await ctx.clientCredentials.revokeForUser(user.id, id);
+      return reply.status(204).send();
+    },
+  );
 
   // --- OpenSubsonic / Subsonic /rest/* API ---
 
@@ -165,7 +172,7 @@ export function registerOpenSubsonicRoutes(
     const user = await ctx.db.query.users.findFirst({
       where: eq(schema.users.id, verified.userId),
     });
-    if (!user) return null;
+    if (!user || user.disabledAt) return null;
     const perms = await ctx.authz.loadUserPermissions(user.id);
     if (!perms.has(PERMISSIONS.MUSIC_READ)) return null;
     return {
@@ -265,7 +272,9 @@ export function registerOpenSubsonicRoutes(
                 name: al.title,
                 artist: al.artists.join(", "),
                 songCount: al.trackCount,
-                year: al.releaseDate ? Number(al.releaseDate.slice(0, 4)) || undefined : undefined,
+                year: al.releaseDate
+                  ? Number(al.releaseDate.slice(0, 4)) || undefined
+                  : undefined,
                 ...(al.coverFileId ? { coverArt: al.coverFileId } : {}),
                 created: al.createdAt,
               })),
@@ -354,7 +363,10 @@ export function registerOpenSubsonicRoutes(
       case "getAlbumList":
       case "getAlbumList2": {
         const listType = firstParam(params, "type") ?? "newest";
-        const size = Math.min(100, Math.max(1, Number(firstParam(params, "size") ?? 20)));
+        const size = Math.min(
+          100,
+          Math.max(1, Number(firstParam(params, "size") ?? 20)),
+        );
         const sort =
           listType === "alphabeticalByName"
             ? "title"
@@ -362,7 +374,8 @@ export function registerOpenSubsonicRoutes(
               ? "artist"
               : "addedAt";
         const order =
-          listType === "alphabeticalByName" || listType === "alphabeticalByArtist"
+          listType === "alphabeticalByName" ||
+          listType === "alphabeticalByArtist"
             ? "asc"
             : "desc";
         const res = await ctx.music.listAlbumsForUser(user.id, {
@@ -377,7 +390,9 @@ export function registerOpenSubsonicRoutes(
           title: al.title,
           artist: al.artists.join(", "),
           songCount: al.trackCount,
-          year: al.releaseDate ? Number(al.releaseDate.slice(0, 4)) || undefined : undefined,
+          year: al.releaseDate
+            ? Number(al.releaseDate.slice(0, 4)) || undefined
+            : undefined,
           genre: al.genres[0],
           ...(al.coverFileId ? { coverArt: al.coverFileId } : {}),
           created: al.createdAt,
@@ -387,7 +402,10 @@ export function registerOpenSubsonicRoutes(
       }
 
       case "getRandomSongs": {
-        const size = Math.min(50, Math.max(1, Number(firstParam(params, "size") ?? 20)));
+        const size = Math.min(
+          50,
+          Math.max(1, Number(firstParam(params, "size") ?? 20)),
+        );
         const genre = firstParam(params, "genre");
         const tracks = await ctx.musicDomain.buildLibraryRadio(user.id, {
           seedType: genre ? "genre" : "discovery",
@@ -415,7 +433,11 @@ export function registerOpenSubsonicRoutes(
         const genres = await ctx.music.listGenresForUser(user.id);
         return sendSubsonic(reply, format, {
           genres: {
-            genre: genres.map((name) => ({ value: name, songCount: 0, albumCount: 0 })),
+            genre: genres.map((name) => ({
+              value: name,
+              songCount: 0,
+              albumCount: 0,
+            })),
           },
         });
       }
@@ -461,7 +483,9 @@ export function registerOpenSubsonicRoutes(
       }
 
       case "search3": {
-        const q = (firstParam(params, "query") ?? "").replace(/^"|"$/g, "").trim();
+        const q = (firstParam(params, "query") ?? "")
+          .replace(/^"|"$/g, "")
+          .trim();
         const [artistsRes, albumsRes] = await Promise.all([
           ctx.music.listArtistsForUser(user.id, {
             q,
@@ -532,7 +556,8 @@ export function registerOpenSubsonicRoutes(
             eq(schema.musicPlaylists.userId, user.id),
           ),
         });
-        if (!row) return sendSubsonicError(reply, format, 70, "Playlist not found");
+        if (!row)
+          return sendSubsonicError(reply, format, 70, "Playlist not found");
         const detail = await ctx.music.getPlaylistDetail(user.id, row.slug);
         return sendSubsonic(reply, format, {
           playlist: {
@@ -568,12 +593,22 @@ export function registerOpenSubsonicRoutes(
           where: eq(schema.musicPlaylists.id, createdId),
         });
         if (!createdPl) {
-          return sendSubsonicError(reply, format, 0, "Failed to create playlist");
+          return sendSubsonicError(
+            reply,
+            format,
+            0,
+            "Failed to create playlist",
+          );
         }
         for (const sid of songIds) {
-          await ctx.music.addTrackToPlaylist(user.id, createdPl.slug, sid).catch(() => {});
+          await ctx.music
+            .addTrackToPlaylist(user.id, createdPl.slug, sid)
+            .catch(() => {});
         }
-        const detail = await ctx.music.getPlaylistDetail(user.id, createdPl.slug);
+        const detail = await ctx.music.getPlaylistDetail(
+          user.id,
+          createdPl.slug,
+        );
         return sendSubsonic(reply, format, {
           playlist: {
             id: detail.id,
@@ -589,20 +624,24 @@ export function registerOpenSubsonicRoutes(
           return sendSubsonicError(reply, format, 50, "Permission denied");
         }
         const playlistId = firstParam(params, "playlistId");
-        if (!playlistId) return sendSubsonicError(reply, format, 10, "Missing playlistId");
+        if (!playlistId)
+          return sendSubsonicError(reply, format, 10, "Missing playlistId");
         const pl = await ctx.db.query.musicPlaylists.findFirst({
           where: and(
             eq(schema.musicPlaylists.id, playlistId),
             eq(schema.musicPlaylists.userId, user.id),
           ),
         });
-        if (!pl) return sendSubsonicError(reply, format, 70, "Playlist not found");
+        if (!pl)
+          return sendSubsonicError(reply, format, 70, "Playlist not found");
         const name = firstParam(params, "name");
         if (name) {
           await ctx.music.updatePlaylist(user.id, pl.slug, { name });
         }
         for (const sid of allParams(params, "songIdToAdd")) {
-          await ctx.music.addTrackToPlaylist(user.id, pl.slug, sid).catch(() => {});
+          await ctx.music
+            .addTrackToPlaylist(user.id, pl.slug, sid)
+            .catch(() => {});
         }
         const removeIndices = allParams(params, "songIndexToRemove")
           .map(Number)
@@ -635,7 +674,8 @@ export function registerOpenSubsonicRoutes(
             eq(schema.musicPlaylists.userId, user.id),
           ),
         });
-        if (!pl) return sendSubsonicError(reply, format, 70, "Playlist not found");
+        if (!pl)
+          return sendSubsonicError(reply, format, 70, "Playlist not found");
         await ctx.music.deletePlaylist(user.id, pl.slug);
         return sendSubsonic(reply, format, {});
       }
@@ -703,7 +743,9 @@ export function registerOpenSubsonicRoutes(
                 artistName: artists[0] ?? "Unknown Artist",
                 albumName: album.title,
                 durationSeconds: track.durationSeconds,
-                playedAtUnix: Math.floor(new Date(ev.playedAt).getTime() / 1000),
+                playedAtUnix: Math.floor(
+                  new Date(ev.playedAt).getTime() / 1000,
+                ),
                 musicbrainzRecordingId: track.musicbrainzRecordingId,
                 musicbrainzReleaseId: album.musicbrainzReleaseId,
                 mode: "scrobble",
@@ -744,9 +786,7 @@ export function registerOpenSubsonicRoutes(
                 start: Math.round(l.timeSeconds * 1000),
                 value: l.text,
               }))
-            : track.lyrics
-                .split(/\r?\n/)
-                .map((value) => ({ value }));
+            : track.lyrics.split(/\r?\n/).map((value) => ({ value }));
           return sendSubsonic(reply, format, {
             lyricsList: {
               structuredLyrics: [
@@ -774,7 +814,12 @@ export function registerOpenSubsonicRoutes(
             await ctx.music.ensureUserAccess(user.id, id);
             const album = await ctx.music.getAlbum(id);
             if (!album.coverFileId) {
-              return sendSubsonicError(reply, format, 70, "Cover art not found");
+              return sendSubsonicError(
+                reply,
+                format,
+                70,
+                "Cover art not found",
+              );
             }
             fileId = album.coverFileId;
           }
@@ -797,7 +842,12 @@ export function registerOpenSubsonicRoutes(
           const track = await ctx.music.getTrack(id);
           await ctx.music.ensureUserAccess(user.id, track.albumId);
           if (!track.representationId) {
-            return sendSubsonicError(reply, format, 70, "Track has no digital file");
+            return sendSubsonicError(
+              reply,
+              format,
+              70,
+              "Track has no digital file",
+            );
           }
           const links = await ctx.representations.listFilesForRepresentation(
             track.representationId,

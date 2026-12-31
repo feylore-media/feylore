@@ -59,8 +59,10 @@ function authErrorRedirectUrl(
   mode: "login" | "link" = "login",
 ): string {
   const base = appUrl?.replace(/\/$/, "") ?? "http://localhost:5173";
-  const targetPath = mode === "link" ? "/settings/account" : "/login";
-  return `${base}${targetPath}?auth_error=${encodeURIComponent(error)}`;
+  if (mode === "link") {
+    return `${base}/settings/security?error=${encodeURIComponent(error)}`;
+  }
+  return `${base}/login?auth_error=${encodeURIComponent(error)}`;
 }
 
 export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext) {
@@ -127,18 +129,14 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext) {
     const dbUser = await ctx.db.query.users.findFirst({
       where: sql`lower(${schema.users.email}) = ${normalizedEmail}`,
     });
-    // Do not leak whether an email address is registered (return 401 for unknown email).
-    if (!dbUser) {
-      throw new UnauthorizedError("Invalid credentials");
-    }
+    // Do not leak whether an email address is registered or OIDC-only.
     if (
+      !dbUser ||
       !ctx.authPolicy.canUserPasswordLogin({
         passwordHash: dbUser.passwordHash,
       })
     ) {
-      throw new ForbiddenError(
-        "Password login is not available for this account",
-      );
+      throw new UnauthorizedError("Invalid credentials");
     }
 
     const session = await ctx.auth.login(normalizedEmail, body.password, {
@@ -163,6 +161,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext) {
     if (request.user) {
       ctx.presenceRealtime.invalidateSession(request.user.sessionId);
       ctx.playbackPartyRealtime.invalidateSession(request.user.sessionId);
+      ctx.channelRealtime.invalidateSession(request.user.sessionId);
     }
     if (token) await ctx.auth.logout(token);
     reply.clearCookie(ctx.auth.cookieName, { path: "/" });
@@ -217,6 +216,9 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext) {
       body.newPassword,
       user.sessionId,
     );
+    ctx.presenceRealtime.invalidateViewerExceptSession(user.id, user.sessionId);
+    ctx.playbackPartyRealtime.invalidateViewer(user.id);
+    ctx.channelRealtime.invalidateViewerExceptSession(user.id, user.sessionId);
     return { data: { ok: true } };
   });
 
@@ -232,6 +234,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext) {
     await ctx.auth.revokeSession(user.id, id);
     ctx.presenceRealtime.invalidateSession(id);
     ctx.playbackPartyRealtime.invalidateSession(id);
+    ctx.channelRealtime.invalidateSession(id);
     if (id === user.sessionId) {
       reply.clearCookie(ctx.auth.cookieName, { path: "/" });
     }
@@ -245,6 +248,15 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext) {
       .parse(request.query ?? {});
     if (query.others === "true") {
       await ctx.auth.revokeOtherSessions(user.id, user.sessionId);
+      ctx.presenceRealtime.invalidateViewerExceptSession(
+        user.id,
+        user.sessionId,
+      );
+      ctx.playbackPartyRealtime.invalidateViewer(user.id);
+      ctx.channelRealtime.invalidateViewerExceptSession(
+        user.id,
+        user.sessionId,
+      );
     }
     return { data: { ok: true } };
   });
@@ -346,7 +358,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext) {
           const safeReturnTo = sanitizeReturnTo(result.returnTo);
           const finalPath =
             result.mode === "link"
-              ? `${safeReturnTo}${safeReturnTo.includes("?") ? "&" : "?"}oidc_linked=1`
+              ? `${safeReturnTo}${safeReturnTo.includes("?") ? "&" : "?"}linked=oidc`
               : safeReturnTo;
           return reply.redirect(`${appBase}${finalPath}`);
         } catch (err) {

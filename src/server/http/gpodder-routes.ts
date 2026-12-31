@@ -50,7 +50,7 @@ export function registerGpodderRoutes(app: FastifyInstance, ctx: AppContext) {
     const userRow = await ctx.db.query.users.findFirst({
       where: eq(schema.users.id, verified.userId),
     });
-    if (!userRow) return null;
+    if (!userRow || userRow.disabledAt) return null;
     const perms = await ctx.authz.loadUserPermissions(verified.userId);
     if (!perms.has(PERMISSIONS.PODCASTS_READ)) {
       return null;
@@ -315,7 +315,10 @@ export function registerGpodderRoutes(app: FastifyInstance, ctx: AppContext) {
       position: z.number().int().min(0).optional(),
       total: z.number().int().min(0).optional(),
     });
-    const actions = z.array(actionSchema).max(200).parse(request.body ?? []);
+    const actions = z
+      .array(actionSchema)
+      .max(200)
+      .parse(request.body ?? []);
 
     for (const act of actions) {
       const feed = await ctx.db.query.podcastFeeds.findFirst({
@@ -340,15 +343,23 @@ export function registerGpodderRoutes(app: FastifyInstance, ctx: AppContext) {
       if (!matched) continue;
 
       if (act.action === "new") {
-        await ctx.podcastDomain.updateEpisodeUserState(auth.userId, matched.id, {
-          inboxStatus: "new",
-        });
+        await ctx.podcastDomain.updateEpisodeUserState(
+          auth.userId,
+          matched.id,
+          {
+            inboxStatus: "new",
+          },
+        );
         continue;
       }
       if (act.action === "delete") {
-        await ctx.podcastDomain.updateEpisodeUserState(auth.userId, matched.id, {
-          inboxStatus: "archived",
-        });
+        await ctx.podcastDomain.updateEpisodeUserState(
+          auth.userId,
+          matched.id,
+          {
+            inboxStatus: "archived",
+          },
+        );
         continue;
       }
       if (act.action === "play") {

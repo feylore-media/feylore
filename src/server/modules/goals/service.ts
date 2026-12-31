@@ -1,4 +1,4 @@
-import {comicGoalProvider} from "../comics/goal-provider.js";
+import { comicGoalProvider } from "../comics/goal-provider.js";
 import { and, eq } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
@@ -168,18 +168,17 @@ export class GoalService {
   }
 
   async listForProfile(userId: string, isOwner: boolean) {
-    const rows = await this.db
+    const visible = await this.db
       .select()
       .from(schema.goals)
-      .where(eq(schema.goals.visibility, "public"));
-    const visible = isOwner
-      ? [
-          ...(await this.db
-            .select()
-            .from(schema.goals)
-            .where(eq(schema.goals.userId, userId))),
-        ]
-      : rows;
+      .where(
+        isOwner
+          ? eq(schema.goals.userId, userId)
+          : and(
+              eq(schema.goals.userId, userId),
+              eq(schema.goals.visibility, "public"),
+            ),
+      );
     return Promise.all(
       visible.map(async (row) => {
         const goal = this.toPublic(row);

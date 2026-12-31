@@ -232,6 +232,7 @@ export function registerPresenceRoutes(app: FastifyInstance, ctx: AppContext) {
       .parse(request.body);
     const updated = ctx.presenceRealtime.updateSubscriptions(
       body.connectionId,
+      user.id,
       body.watch,
     );
     if (!updated) throw new NotFoundError("Presence stream not found");

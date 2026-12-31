@@ -13,9 +13,11 @@ export function validateCsrfOrigin(
 
   const allowedOrigins = new Set<string>();
   if (appUrl) allowedOrigins.add(new URL(appUrl).origin);
-  allowedOrigins.add("http://localhost:5173");
-  allowedOrigins.add("http://127.0.0.1:5173");
-  allowedOrigins.add("http://localhost:3000");
+  if (process.env.NODE_ENV !== "production") {
+    allowedOrigins.add("http://localhost:5173");
+    allowedOrigins.add("http://127.0.0.1:5173");
+    allowedOrigins.add("http://localhost:3000");
+  }
 
   if (origin) {
     if (!allowedOrigins.has(origin)) {
