@@ -246,6 +246,28 @@ export function registerPresenceRoutes(app: FastifyInstance, ctx: AppContext) {
     return { data: { ok: true, snapshots } };
   });
 
+  app.get("/api/v1/presence/friends", async (request) => {
+    const user = requireAuth(request);
+    const friends = await ctx.socialRelationships.listFriends(user.id, {
+      limit: 100,
+    });
+    const items = await Promise.all(
+      friends.map(async (f) => ({
+        userId: f.userId,
+        displayName: f.displayName,
+        discriminator: f.discriminator,
+        profileHandle: f.profileHandle,
+        avatarUrl: f.avatarUrl,
+        cosmetics: f.cosmetics,
+        snapshot: await ctx.presence.resolveSnapshotForViewer(
+          f.userId,
+          user.id,
+        ),
+      })),
+    );
+    return { data: items };
+  });
+
   // Profile presence: enforced server-side (profile visibility + presence prefs + work access).
   app.get("/api/v1/users/:userId/presence", async (request) => {
     const { userId } = z

@@ -26,6 +26,7 @@ import { MiniPlayer } from "../playback/components/MiniPlayer";
 import { FullPlayer } from "../playback/components/FullPlayer";
 import { VideoPlayer } from "../playback/components/VideoPlayer";
 import { AdminSearchInput } from "../components/admin/AdminSearchInput";
+import { FriendsPanel } from "../components/presence/FriendsPanel";
 
 type NavItem = { to: string; key: string; icon: NavIconName };
 
@@ -99,6 +100,7 @@ export function AppShell() {
   const displayName = useInstanceDisplayName();
   const { user } = useAuth();
   const [collapsed, setCollapsed] = useState(false);
+  const [friendsOpen, setFriendsOpen] = useState(false);
   const [mobileSheet, setMobileSheet] = useState<"library" | "more" | null>(
     null,
   );
@@ -244,6 +246,27 @@ export function AppShell() {
                 </form>
               )}
               <div className={styles.headerActions}>
+                <button
+                  type="button"
+                  onClick={() => setFriendsOpen((v) => !v)}
+                  aria-expanded={friendsOpen}
+                  aria-label={t("common:friends", { defaultValue: "Friends" })}
+                  style={{
+                    border: "1px solid var(--color-border)",
+                    background: friendsOpen
+                      ? "var(--color-accent-subtle)"
+                      : "var(--color-surface)",
+                    color: friendsOpen
+                      ? "var(--color-accent)"
+                      : "var(--color-text)",
+                    borderRadius: "var(--radius-md)",
+                    padding: "var(--space-1) var(--space-3)",
+                    fontSize: "var(--text-sm)",
+                    cursor: "pointer",
+                  }}
+                >
+                  {t("common:friends", { defaultValue: "Friends" })}
+                </button>
                 <HeaderAddButton />
                 <AccountMenu />
               </div>
@@ -254,6 +277,20 @@ export function AppShell() {
                 <Outlet />
               </AppErrorBoundary>
             </main>
+
+            {friendsOpen && (
+              <div
+                style={{
+                  position: "fixed",
+                  insetBlockStart: "var(--header-height, 3.5rem)",
+                  insetBlockEnd: 0,
+                  insetInlineEnd: 0,
+                  zIndex: 45,
+                }}
+              >
+                <FriendsPanel onClose={() => setFriendsOpen(false)} />
+              </div>
+            )}
 
             {mobileSheet && (
               <div

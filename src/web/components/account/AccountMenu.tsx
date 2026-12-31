@@ -27,6 +27,7 @@ import { clearAppearanceSession } from "../../theme/appearanceCache";
 import { clearReaderPreferenceSession } from "../../reader/preferences/readerPreferences";
 import { usePresenceStream } from "../../presence/presence-stream-context";
 import { AvailabilitySelector } from "../presence/AvailabilitySelector";
+import { CustomStatusDialog } from "../presence/CustomStatusDialog";
 import { Button } from "../primitives";
 import styles from "./AccountMenu.module.css";
 
@@ -47,7 +48,7 @@ export function AccountMenu() {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const presenceStream = usePresenceStream();
-  const [statusDraft, setStatusDraft] = useState("");
+  const [statusDialogOpen, setStatusDialogOpen] = useState(false);
   const [savingStatus, setSavingStatus] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
@@ -84,10 +85,6 @@ export function AccountMenu() {
       document.removeEventListener("mousedown", onClick);
     };
   }, [open]);
-
-  useEffect(() => {
-    setStatusDraft(presenceStream?.selfSnapshot?.customStatus?.text ?? "");
-  }, [presenceStream?.selfSnapshot?.customStatus?.text, open]);
 
   if (!user) return null;
 
@@ -192,39 +189,21 @@ export function AccountMenu() {
                     .finally(() => setSavingStatus(false));
                 }}
               />
-              <form
-                className={styles.statusForm}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const trimmed = statusDraft.trim();
-                  setSavingStatus(true);
-                  void presenceStream
-                    .updateStatus({
-                      customStatus: trimmed
-                        ? { text: trimmed, expiresInMinutes: 240 }
-                        : null,
-                    })
-                    .finally(() => setSavingStatus(false));
-                }}
-              >
-                <input
-                  type="text"
-                  className={styles.statusInput}
-                  maxLength={120}
-                  disabled={savingStatus}
-                  placeholder={t("common:customStatusPlaceholder", {
-                    defaultValue: "Set a status…",
-                  })}
-                  aria-label={t("common:customStatus", {
-                    defaultValue: "Custom status",
-                  })}
-                  value={statusDraft}
-                  onChange={(e) => setStatusDraft(e.target.value)}
-                />
-                <Button type="submit" disabled={savingStatus}>
-                  {t("common:save", { defaultValue: "Save" })}
+              <div className={styles.statusForm}>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    setStatusDialogOpen(true);
+                  }}
+                >
+                  {presenceStream.selfSnapshot?.customStatus?.text
+                    ? `${presenceStream.selfSnapshot.customStatus.emoji ? `${presenceStream.selfSnapshot.customStatus.emoji} ` : ""}${presenceStream.selfSnapshot.customStatus.text}`
+                    : t("common:setCustomStatus", {
+                        defaultValue: "Set custom status…",
+                      })}
                 </Button>
-              </form>
+              </div>
             </div>
           )}
 
@@ -274,6 +253,10 @@ export function AccountMenu() {
           </div>
         </CompactMenuPanel>
       )}
+      <CustomStatusDialog
+        open={statusDialogOpen}
+        onOpenChange={setStatusDialogOpen}
+      />
     </CompactMenuAnchor>
   );
 }

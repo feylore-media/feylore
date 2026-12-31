@@ -937,8 +937,9 @@ export class PresenceService implements PresenceSnapshotResolver {
         id: schema.presenceSessions.id,
         userId: schema.presenceSessions.userId,
       });
-    // Also clear expired custom statuses so DB stays tidy.
-    await this.db
+    // Also clear expired custom statuses and notify affected watchers so UI
+    // falls back to automatic activity immediately.
+    const expiredStatuses = await this.db
       .update(schema.userPresenceState)
       .set({
         customStatusText: null,
@@ -946,9 +947,18 @@ export class PresenceService implements PresenceSnapshotResolver {
         customStatusExpiresAt: null,
         updatedAt: now,
       })
-      .where(lt(schema.userPresenceState.customStatusExpiresAt, now));
-    if (this.hub && expired.length > 0) {
-      const affectedUsers = Array.from(new Set(expired.map((r) => r.userId)));
+      .where(lt(schema.userPresenceState.customStatusExpiresAt, now))
+      .returning({ userId: schema.userPresenceState.userId });
+    if (
+      (this.hub || this.unifiedHub) &&
+      (expired.length > 0 || expiredStatuses.length > 0)
+    ) {
+      const affectedUsers = Array.from(
+        new Set([
+          ...expired.map((r) => r.userId),
+          ...expiredStatuses.map((r) => r.userId),
+        ]),
+      );
       for (const uid of affectedUsers) {
         await this.notifyUserChanged(uid, "expired");
       }
