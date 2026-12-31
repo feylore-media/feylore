@@ -245,4 +245,212 @@ export function registerSocialRoutes(app: FastifyInstance, ctx: AppContext) {
       data: await ctx.moderation.decideReport(viewer, id, request.body),
     };
   });
+
+  // --- Recommendations ---
+
+  app.post("/api/v1/social/recommendations", async (request, reply) => {
+    const viewer = requireAuth(request);
+    const created = await ctx.socialRecommendations.create(
+      viewer,
+      request.body,
+    );
+    reply.status(201);
+    return { data: created };
+  });
+
+  app.get("/api/v1/social/recommendations", async (request) => {
+    const viewer = requireAuth(request);
+    const { direction, state, limit } = z
+      .object({
+        direction: z.enum(["received", "sent"]).default("received"),
+        state: z
+          .enum([
+            "pending",
+            "seen",
+            "added_to_wishlist",
+            "already_consumed",
+            "dismissed",
+          ])
+          .optional(),
+        limit: z.coerce.number().int().min(1).max(100).default(50),
+      })
+      .parse(request.query ?? {});
+    return {
+      data: await ctx.socialRecommendations.listForUser(
+        viewer,
+        direction,
+        state,
+        limit,
+      ),
+    };
+  });
+
+  app.post("/api/v1/social/recommendations/:id/respond", async (request) => {
+    const viewer = requireAuth(request);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    return {
+      data: await ctx.socialRecommendations.respond(viewer, id, request.body),
+    };
+  });
+
+  // --- Unified Invitations ---
+
+  app.post("/api/v1/social/invitations", async (request, reply) => {
+    const viewer = requireAuth(request);
+    const created = await ctx.socialInvitations.create(viewer, request.body);
+    reply.status(201);
+    return { data: created };
+  });
+
+  app.get("/api/v1/social/invitations", async (request) => {
+    const viewer = requireAuth(request);
+    const { direction, state, limit } = z
+      .object({
+        direction: z.enum(["received", "sent"]).default("received"),
+        state: z
+          .enum([
+            "pending",
+            "accepted",
+            "declined",
+            "expired",
+            "cancelled",
+            "revoked",
+          ])
+          .optional(),
+        limit: z.coerce.number().int().min(1).max(100).default(50),
+      })
+      .parse(request.query ?? {});
+    return {
+      data: await ctx.socialInvitations.listForUser(
+        viewer,
+        direction,
+        state,
+        limit,
+      ),
+    };
+  });
+
+  app.post("/api/v1/social/invitations/:id/respond", async (request) => {
+    const viewer = requireAuth(request);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    return {
+      data: await ctx.socialInvitations.respond(viewer, id, request.body),
+    };
+  });
+
+  // --- Social Activity Feed, Work Context & Home Projection ---
+
+  app.get("/api/v1/social/feed", async (request) => {
+    const viewer = requireAuth(request);
+    const { scope, domain, limit } = z
+      .object({
+        scope: z
+          .enum(["following", "friends", "community"])
+          .default("following"),
+        domain: z
+          .enum([
+            "books",
+            "comics",
+            "audiobooks",
+            "podcasts",
+            "music",
+            "movies",
+            "tv",
+            "clubs",
+            "shelves",
+            "universes",
+            "goals",
+            "challenges",
+          ])
+          .optional(),
+        limit: z.coerce.number().int().min(1).max(100).default(40),
+      })
+      .parse(request.query ?? {});
+    return {
+      data: await ctx.socialActivity.getFeed(viewer, { scope, domain, limit }),
+    };
+  });
+
+  app.get("/api/v1/social/works/:workType/:workId/context", async (request) => {
+    const viewer = requireAuth(request);
+    const { workType, workId } = z
+      .object({
+        workType: z.string().trim().min(1).max(40),
+        workId: z.string().trim().min(1).max(200),
+      })
+      .parse(request.params);
+    return {
+      data: await ctx.socialActivity.getWorkSocialContext(
+        viewer,
+        workType,
+        workId,
+      ),
+    };
+  });
+
+  app.get("/api/v1/social/home-projection", async (request) => {
+    const viewer = requireAuth(request);
+    return { data: await ctx.socialActivity.getHomeProjection(viewer) };
+  });
+
+  // --- Social Discovery ---
+
+  app.get("/api/v1/social/discover", async (request) => {
+    const viewer = requireAuth(request);
+    const { q, limit } = z
+      .object({
+        q: z.string().trim().max(100).optional(),
+        limit: z.coerce.number().int().min(1).max(50).default(25),
+      })
+      .parse(request.query ?? {});
+    return {
+      data: await ctx.socialDiscovery.discoverUsers(viewer, {
+        query: q,
+        limit,
+      }),
+    };
+  });
+
+  // --- Music Playlist Visibility & Collaboration ---
+
+  app.patch("/api/v1/music/playlists/:id/visibility", async (request) => {
+    const viewer = requireAuth(request);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    return {
+      data: await ctx.musicPlaylistSocial.updateVisibility(
+        viewer,
+        id,
+        request.body,
+      ),
+    };
+  });
+
+  app.post("/api/v1/music/playlists/:id/collaborators", async (request) => {
+    const viewer = requireAuth(request);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    return {
+      data: await ctx.musicPlaylistSocial.addCollaborator(
+        viewer,
+        id,
+        request.body,
+      ),
+    };
+  });
+
+  app.delete(
+    "/api/v1/music/playlists/:id/collaborators/:userId",
+    async (request) => {
+      const viewer = requireAuth(request);
+      const { id, userId } = z
+        .object({ id: z.string().uuid(), userId: z.string().uuid() })
+        .parse(request.params);
+      return {
+        data: await ctx.musicPlaylistSocial.removeCollaborator(
+          viewer,
+          id,
+          userId,
+        ),
+      };
+    },
+  );
 }

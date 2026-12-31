@@ -182,6 +182,14 @@ import {
 } from "./pages/AdminPages";
 import { UserProfilePage } from "./pages/UserProfilePage";
 import { MessagesPage } from "./pages/MessagesPage";
+const SocialPage = lazyPage(
+  () => import("./pages/social/SocialPage"),
+  "SocialPage",
+);
+const SocialDiscoverPage = lazyPage(
+  () => import("./pages/social/SocialDiscoverPage"),
+  "SocialDiscoverPage",
+);
 import { StatsPage, StatsRedirect } from "./pages/stats/StatsPage";
 import { SettingsProfilePage } from "./pages/SettingsProfilePage";
 import { SettingsRatingsPage } from "./pages/SettingsRatingsPage";
@@ -696,6 +704,8 @@ function Bootstrap() {
         <Route path="u/:handle/stats/:domain" element={<StatsPage />} />
         <Route path="u/:handle/stats" element={<StatsPage />} />
         <Route path="u/:handle" element={<UserProfilePage />} />
+        <Route path="social" element={<SocialPage />} />
+        <Route path="social/discover" element={<SocialDiscoverPage />} />
         <Route path="social/messages" element={<MessagesPage />} />
         <Route
           path="social/messages/:conversationId"

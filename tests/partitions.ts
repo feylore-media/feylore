@@ -101,6 +101,7 @@ export const serverUnitTestFiles = [
   "tests/user-identity-allocation.test.ts",
   "tests/social-relationships.test.ts",
   "tests/social-comments-moderation.test.ts",
+  "tests/social-wave5.test.ts",
   "tests/messaging-bridge-contracts.test.ts",
   "tests/identity-settings-security.test.ts",
   "tests/fonts-validation.test.ts",

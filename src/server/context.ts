@@ -102,6 +102,11 @@ import { ProfilePlatformService } from "./modules/profiles/service.js";
 import { SocialRelationshipService } from "./modules/social/relationships.js";
 import { SocialCommentService } from "./modules/social/comments.js";
 import { ModerationService } from "./modules/social/moderation.js";
+import { RecommendationService } from "./modules/social/recommendations.js";
+import { InvitationService } from "./modules/social/invitations.js";
+import { SocialActivityProjectionService } from "./modules/social/activity.js";
+import { SocialDiscoveryService } from "./modules/social/discovery.js";
+import { MusicPlaylistSocialService } from "./modules/music/playlists-social.js";
 import { MessagingService } from "./modules/messaging/service.js";
 import { ConversationExpansionService } from "./modules/messaging/expansion.js";
 import { UserAdminService } from "./modules/users/admin-service.js";
@@ -211,6 +216,11 @@ export interface AppContext {
   socialRelationships: SocialRelationshipService;
   socialComments: SocialCommentService;
   moderation: ModerationService;
+  socialRecommendations: RecommendationService;
+  socialInvitations: InvitationService;
+  socialActivity: SocialActivityProjectionService;
+  socialDiscovery: SocialDiscoveryService;
+  musicPlaylistSocial: MusicPlaylistSocialService;
   messaging: MessagingService;
   conversationExpansion: ConversationExpansionService;
   mentions: MentionService;
@@ -768,6 +778,18 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const presenceRealtime = new PresenceRealtimeHub();
   presence.setRealtimeHub(presenceRealtime);
   presence.setUnifiedRealtimeHub(realtime);
+  const socialRecommendations = new RecommendationService(db, userBlocks);
+  socialRecommendations.setRealtimeHub(realtime);
+  const socialInvitations = new InvitationService(db, userBlocks);
+  socialInvitations.setRealtimeHub(realtime);
+  const socialActivity = new SocialActivityProjectionService(
+    db,
+    userBlocks,
+    socialRelationships,
+    presence,
+  );
+  const socialDiscovery = new SocialDiscoveryService(db, userBlocks);
+  const musicPlaylistSocial = new MusicPlaylistSocialService(db, userBlocks);
   playbackParties.setUnifiedRealtimeHub(realtime);
   userBlocks.setOnBlockChanged(async (blockerId, blockedId) => {
     await presenceRealtime.publishForUser(blockerId, "privacy");
@@ -914,6 +936,11 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     socialRelationships,
     socialComments,
     moderation,
+    socialRecommendations,
+    socialInvitations,
+    socialActivity,
+    socialDiscovery,
+    musicPlaylistSocial,
     messaging,
     conversationExpansion,
     mentions,

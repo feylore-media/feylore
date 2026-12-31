@@ -1,0 +1,169 @@
+import { and, desc, eq, or } from "drizzle-orm";
+import type { Database } from "../../db/client.js";
+import * as schema from "../../db/schema.js";
+import { generateId } from "../../security/crypto.js";
+import {
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+} from "../../../shared/errors.js";
+import {
+  createRecommendationSchema,
+  respondRecommendationSchema,
+  type RecommendationState,
+  type RecommendationTargetType,
+  type SocialRecommendationPublic,
+} from "../../../shared/social.js";
+import type { AuthUser } from "../authorization/service.js";
+import type { UserBlockService } from "../users/blocks-service.js";
+import type { RealtimeHub } from "../realtime/hub.js";
+import { loadSocialUserSummaries } from "./user-summary.js";
+
+export class RecommendationService {
+  private realtimeHub?: RealtimeHub;
+
+  constructor(
+    private readonly db: Database,
+    private readonly blocks: UserBlockService,
+  ) {}
+
+  setRealtimeHub(hub: RealtimeHub) {
+    this.realtimeHub = hub;
+  }
+
+  async create(
+    sender: AuthUser,
+    rawInput: unknown,
+  ): Promise<SocialRecommendationPublic> {
+    const input = createRecommendationSchema.parse(rawInput);
+    if (input.recipientUserId === sender.id) {
+      throw new ValidationError("You cannot recommend to yourself");
+    }
+
+    const recipient = await this.db.query.users.findFirst({
+      where: eq(schema.users.id, input.recipientUserId),
+    });
+    if (!recipient || recipient.disabledAt) {
+      throw new NotFoundError("Recipient not found");
+    }
+    if (await this.blocks.isBlockedEitherWay(sender.id, recipient.id)) {
+      throw new ForbiddenError("Cannot send recommendation to this user");
+    }
+
+    const id = generateId();
+    await this.db.insert(schema.socialRecommendations).values({
+      id,
+      senderUserId: sender.id,
+      recipientUserId: recipient.id,
+      targetType: input.targetType,
+      targetId: input.targetId,
+      workType: input.workType ?? null,
+      note: input.note ?? null,
+      state: "pending",
+    });
+
+    if (this.realtimeHub) {
+      await this.realtimeHub.publishSignal({
+        topic: "notifications",
+        eventType: "notification.created",
+        targetUserIds: [recipient.id],
+        entityId: id,
+        meta: {
+          kind: "recommendation",
+          senderUserId: sender.id,
+        },
+      });
+    }
+
+    const list = await this.listForUser(sender, "sent", undefined, 50);
+    const created = list.find((r) => r.id === id);
+    if (!created) throw new NotFoundError("Recommendation not found");
+    return created;
+  }
+
+  async listForUser(
+    viewer: AuthUser,
+    direction: "received" | "sent" = "received",
+    state?: RecommendationState,
+    limit = 50,
+  ): Promise<SocialRecommendationPublic[]> {
+    const bounded = Math.min(Math.max(limit, 1), 100);
+    const dirCol =
+      direction === "sent"
+        ? schema.socialRecommendations.senderUserId
+        : schema.socialRecommendations.recipientUserId;
+
+    const conditions = [eq(dirCol, viewer.id)];
+    if (state) {
+      conditions.push(eq(schema.socialRecommendations.state, state));
+    }
+
+    const rows = await this.db
+      .select()
+      .from(schema.socialRecommendations)
+      .where(and(...conditions))
+      .orderBy(desc(schema.socialRecommendations.createdAt))
+      .limit(bounded);
+
+    const blocked = await this.blocks.getBlockedPartnerIds(viewer.id);
+    const visible = rows.filter(
+      (r) => !blocked.has(r.senderUserId) && !blocked.has(r.recipientUserId),
+    );
+
+    const userIds = visible.flatMap((r) => [r.senderUserId, r.recipientUserId]);
+    const users = await loadSocialUserSummaries(this.db, userIds);
+
+    return visible
+      .map((r) => {
+        const senderSummary = users.get(r.senderUserId);
+        const recipientSummary = users.get(r.recipientUserId);
+        if (!senderSummary || !recipientSummary) return null;
+        return {
+          id: r.id,
+          targetType: r.targetType as RecommendationTargetType,
+          targetId: r.targetId,
+          workType: r.workType ?? null,
+          note: r.note ?? null,
+          state: r.state as RecommendationState,
+          respondedAt: r.respondedAt ? r.respondedAt.toISOString() : null,
+          createdAt: r.createdAt.toISOString(),
+          sender: senderSummary,
+          recipient: recipientSummary,
+        };
+      })
+      .filter((x): x is SocialRecommendationPublic => x !== null);
+  }
+
+  async respond(
+    viewer: AuthUser,
+    recommendationId: string,
+    rawInput: unknown,
+  ): Promise<{ id: string; state: RecommendationState }> {
+    const input = respondRecommendationSchema.parse(rawInput);
+    const existing = await this.db.query.socialRecommendations.findFirst({
+      where: eq(schema.socialRecommendations.id, recommendationId),
+    });
+    if (!existing) throw new NotFoundError("Recommendation not found");
+    if (existing.recipientUserId !== viewer.id) {
+      throw new ForbiddenError("Only the recipient can respond");
+    }
+
+    await this.db
+      .update(schema.socialRecommendations)
+      .set({
+        state: input.state,
+        respondedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(schema.socialRecommendations.id, recommendationId),
+          or(
+            eq(schema.socialRecommendations.recipientUserId, viewer.id),
+            eq(schema.socialRecommendations.senderUserId, viewer.id),
+          ),
+        ),
+      );
+
+    return { id: recommendationId, state: input.state };
+  }
+}

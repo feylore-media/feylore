@@ -15,6 +15,7 @@ import { RelatedMediaSection } from "../../../components/work-detail/RelatedMedi
 import { PhysicalCopiesSection } from "../../../components/books/detail/PhysicalCopiesSection";
 import { ManualProgressControl } from "../../../components/journal/ManualProgressControl";
 import { WorkJournalSection } from "../../../components/journal/WorkJournalSection";
+import { WorkSocialContextSection } from "../../../components/social/WorkSocialContextSection";
 import { AudiobookM4bPanel } from "../../../components/audiobooks/AudiobookM4bPanel";
 import { EmptyState, LoadingState } from "../../../components/states";
 import { Button, ButtonLink } from "../../../components/primitives";
@@ -281,6 +282,11 @@ export function AudiobookDetailPage() {
         workType="audiobook"
         workId={audiobook.id}
         workTitle={audiobook.title}
+      />
+      <WorkSocialContextSection workType="audiobook" workId={audiobook.id} />
+      <WorkSocialContextSection
+        workType="audiobook"
+        workId={audiobook.id}
       />
     </div>
   );
