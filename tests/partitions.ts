@@ -100,6 +100,7 @@ export const serverUnitTestFiles = [
   "tests/no-google-fonts.test.ts",
   "tests/user-identity-allocation.test.ts",
   "tests/social-relationships.test.ts",
+  "tests/messaging-bridge-contracts.test.ts",
   "tests/identity-settings-security.test.ts",
   "tests/fonts-validation.test.ts",
   "tests/home-layout-contract.test.ts",

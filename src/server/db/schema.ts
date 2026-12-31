@@ -8333,3 +8333,204 @@ export const externalSyncTombstones = pgTable("external_sync_tombstones", {
     .notNull()
     .defaultNow(),
 });
+
+// --- Social Messaging (Wave S3) ---
+
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: uuid("id").primaryKey(),
+    kind: text("kind").notNull(),
+    directPairKey: text("direct_pair_key").unique(),
+    title: text("title"),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    ownerUserId: uuid("owner_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    lastMessageAt: timestamp("last_message_at", { withTimezone: true }),
+    lastMessagePreview: text("last_message_preview"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("conversations_last_message_idx").on(t.lastMessageAt)],
+);
+
+export const conversationParticipants = pgTable(
+  "conversation_participants",
+  {
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: text("role").notNull().default("member"),
+    membershipState: text("membership_state").notNull().default("active"),
+    mutedUntil: timestamp("muted_until", { withTimezone: true }),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    lastReadMessageId: uuid("last_read_message_id"),
+    lastReadAt: timestamp("last_read_at", { withTimezone: true }),
+    historyVisibleFrom: timestamp("history_visible_from", {
+      withTimezone: true,
+    })
+      .notNull()
+      .defaultNow(),
+    joinedAt: timestamp("joined_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.conversationId, t.userId] }),
+    index("conversation_participants_user_idx").on(
+      t.userId,
+      t.membershipState,
+      t.archivedAt,
+    ),
+  ],
+);
+
+export const conversationMessages = pgTable(
+  "conversation_messages",
+  {
+    id: uuid("id").primaryKey(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    senderUserId: uuid("sender_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    replyToMessageId: uuid("reply_to_message_id"),
+    body: text("body").notNull().default(""),
+    spoilerProtected: boolean("spoiler_protected").notNull().default(false),
+    structuredObjectJson: jsonb("structured_object_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    originKind: text("origin_kind").notNull().default("local"),
+    originRefJson: jsonb("origin_ref_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    pinnedAt: timestamp("pinned_at", { withTimezone: true }),
+    pinnedByUserId: uuid("pinned_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    editedAt: timestamp("edited_at", { withTimezone: true }),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("conversation_messages_conv_created_idx").on(
+      t.conversationId,
+      t.createdAt,
+      t.id,
+    ),
+  ],
+);
+
+export const conversationMessageReactions = pgTable(
+  "conversation_message_reactions",
+  {
+    messageId: uuid("message_id")
+      .notNull()
+      .references(() => conversationMessages.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    emoji: text("emoji").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.messageId, t.userId, t.emoji] })],
+);
+
+export const conversationPolls = pgTable(
+  "conversation_polls",
+  {
+    id: uuid("id").primaryKey(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    messageId: uuid("message_id")
+      .notNull()
+      .references(() => conversationMessages.id, { onDelete: "cascade" }),
+    question: text("question").notNull(),
+    optionsJson: jsonb("options_json").$type<string[]>().notNull(),
+    allowsMultiple: boolean("allows_multiple").notNull().default(false),
+    closesAt: timestamp("closes_at", { withTimezone: true }),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    createdByUserId: uuid("created_by_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [uniqueIndex("conversation_polls_message_uidx").on(t.messageId)],
+);
+
+export const conversationPollVotes = pgTable(
+  "conversation_poll_votes",
+  {
+    pollId: uuid("poll_id")
+      .notNull()
+      .references(() => conversationPolls.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    optionIndex: integer("option_index").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.pollId, t.userId, t.optionIndex] })],
+);
+
+export const conversationExperienceLinks = pgTable(
+  "conversation_experience_links",
+  {
+    id: uuid("id").primaryKey(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    experienceKind: text("experience_kind").notNull(),
+    experienceId: uuid("experience_id").notNull(),
+    createdByUserId: uuid("created_by_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("conversation_experience_links_uidx").on(
+      t.conversationId,
+      t.experienceKind,
+      t.experienceId,
+    ),
+  ],
+);
+
+export const userMessagingPreferences = pgTable("user_messaging_preferences", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  dmPolicy: text("dm_policy").notNull().default("followers"),
+  groupInvitePolicy: text("group_invite_policy").notNull().default("friends"),
+  readReceiptsEnabled: boolean("read_receipts_enabled").notNull().default(true),
+  typingIndicatorsEnabled: boolean("typing_indicators_enabled")
+    .notNull()
+    .default(true),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});

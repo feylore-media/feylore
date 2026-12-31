@@ -218,6 +218,13 @@
       "when": 1799664000000,
       "tag": "0030_identity_drop_username_and_audience_consolidation",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1799750400000,
+      "tag": "0031_social_messaging",
+      "breakpoints": true
     }
   ]
 }

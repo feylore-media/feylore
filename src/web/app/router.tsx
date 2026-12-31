@@ -181,6 +181,7 @@ import {
   AdminConversionPage,
 } from "./pages/AdminPages";
 import { UserProfilePage } from "./pages/UserProfilePage";
+import { MessagesPage } from "./pages/MessagesPage";
 import { StatsPage, StatsRedirect } from "./pages/stats/StatsPage";
 import { SettingsProfilePage } from "./pages/SettingsProfilePage";
 import { SettingsRatingsPage } from "./pages/SettingsRatingsPage";
@@ -691,6 +692,11 @@ function Bootstrap() {
         <Route path="u/:handle/stats/:domain" element={<StatsPage />} />
         <Route path="u/:handle/stats" element={<StatsPage />} />
         <Route path="u/:handle" element={<UserProfilePage />} />
+        <Route path="social/messages" element={<MessagesPage />} />
+        <Route
+          path="social/messages/:conversationId"
+          element={<MessagesPage />}
+        />
         <Route
           path="clubs/:id/topics/:topicId"
           element={<ClubTopicDetailPage />}

@@ -100,6 +100,8 @@ import { ChallengeService } from "./modules/challenges/service.js";
 import { ProfileService } from "./modules/users/profile-service.js";
 import { ProfilePlatformService } from "./modules/profiles/service.js";
 import { SocialRelationshipService } from "./modules/social/relationships.js";
+import { MessagingService } from "./modules/messaging/service.js";
+import { ConversationExpansionService } from "./modules/messaging/expansion.js";
 import { UserAdminService } from "./modules/users/admin-service.js";
 import { RoleAdminService } from "./modules/authorization/role-admin-service.js";
 import { MailService } from "./modules/mail/service.js";
@@ -205,6 +207,8 @@ export interface AppContext {
   clubOverview: ClubOverviewService;
   userBlocks: UserBlockService;
   socialRelationships: SocialRelationshipService;
+  messaging: MessagingService;
+  conversationExpansion: ConversationExpansionService;
   mentions: MentionService;
   playbackPartyRealtime: PlaybackPartyRealtimeHub;
   playbackParties: PlaybackPartyService;
@@ -536,6 +540,14 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const clubDiscussion = new ClubDiscussionService(db, clubs, userState, tv);
   clubDiscussion.setDomainEvents(domainEvents);
   const mentions = new MentionService(db, clubs, shelves, userBlocks);
+  const messaging = new MessagingService(
+    db,
+    userBlocks,
+    socialRelationships,
+    mentions,
+  );
+  messaging.setRealtimeHub(realtime);
+  const conversationExpansion = new ConversationExpansionService(db, messaging);
   mentions.setDomainEvents(domainEvents);
   clubDiscussion.setMentions(mentions);
   universes.setMentions(mentions);
@@ -889,6 +901,8 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     clubOverview,
     userBlocks,
     socialRelationships,
+    messaging,
+    conversationExpansion,
     mentions,
     playbackPartyRealtime,
     playbackParties,

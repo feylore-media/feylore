@@ -91,6 +91,20 @@ export class MentionService {
       }
       return;
     }
+    if (contextType === "conversation") {
+      const participant =
+        await this.db.query.conversationParticipants.findFirst({
+          where: and(
+            eq(schema.conversationParticipants.conversationId, contextId),
+            eq(schema.conversationParticipants.userId, user.id),
+            eq(schema.conversationParticipants.membershipState, "active"),
+          ),
+        });
+      if (!participant) {
+        throw new ForbiddenError("Conversation participation required");
+      }
+      return;
+    }
     throw new ForbiddenError("Unsupported mention context");
   }
 
@@ -305,6 +319,49 @@ export class MentionService {
         .map(toCandidate);
     }
 
+    if (params.contextType === "conversation") {
+      const rows = await this.db
+        .select({
+          userId: schema.users.id,
+          displayName: schema.users.displayName,
+          discriminator: schema.users.discriminator,
+          profileHandle: schema.users.profileHandle,
+          pronouns: schema.userProfiles.pronouns,
+          avatarFileId: schema.users.avatarFileId,
+          cosmetics: schema.userProfiles.cosmetics,
+        })
+        .from(schema.conversationParticipants)
+        .innerJoin(
+          schema.users,
+          eq(schema.users.id, schema.conversationParticipants.userId),
+        )
+        .leftJoin(
+          schema.userProfiles,
+          eq(schema.userProfiles.userId, schema.users.id),
+        )
+        .where(
+          and(
+            eq(
+              schema.conversationParticipants.conversationId,
+              params.contextId,
+            ),
+            eq(schema.conversationParticipants.membershipState, "active"),
+            isNull(schema.users.disabledAt),
+            searchPredicate,
+          ),
+        )
+        .orderBy(
+          asc(schema.users.displayNameNormalized),
+          asc(schema.users.discriminator),
+        )
+        .limit(limit + blockedIds.size);
+
+      return rows
+        .filter((r) => !blockedIds.has(r.userId))
+        .slice(0, limit)
+        .map(toCandidate);
+    }
+
     return [];
   }
 
@@ -420,6 +477,21 @@ export class MentionService {
           );
         eligibleUserIds = new Set(participants.map((p) => p.userId));
       }
+    } else if (input.contextType === "conversation") {
+      const participants = await executor
+        .select({ userId: schema.conversationParticipants.userId })
+        .from(schema.conversationParticipants)
+        .where(
+          and(
+            eq(schema.conversationParticipants.conversationId, input.contextId),
+            eq(schema.conversationParticipants.membershipState, "active"),
+            inArray(
+              schema.conversationParticipants.userId,
+              userRows.map((u) => u.userId),
+            ),
+          ),
+        );
+      eligibleUserIds = new Set(participants.map((p) => p.userId));
     } else if (input.contextType === "journal") {
       // Strictly fail-closed for private or missing journal entries.
       const entryRows = await executor

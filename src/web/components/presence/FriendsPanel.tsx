@@ -8,6 +8,10 @@ import { Input } from "../primitives";
 import { StatusIndicator } from "../ui";
 import { UserAvatar, UserIdentity } from "../users";
 import { CustomStatusDialog } from "./CustomStatusDialog";
+import {
+  QuickReplyPopover,
+  type QuickReplyTarget,
+} from "../messaging/QuickReplyPopover";
 import styles from "./FriendsPanel.module.css";
 
 interface FriendPresenceEntry {
@@ -57,6 +61,8 @@ export function FriendsPanel({ onClose }: { onClose?: () => void }) {
   const [friends, setFriends] = useState<FriendPresenceEntry[]>([]);
   const [filter, setFilter] = useState("");
   const [statusDialogOpen, setStatusDialogOpen] = useState(false);
+  const [quickChatTarget, setQuickChatTarget] =
+    useState<QuickReplyTarget | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -210,6 +216,30 @@ export function FriendsPanel({ onClose }: { onClose?: () => void }) {
                             </span>
                           )}
                         </div>
+                        <button
+                          type="button"
+                          aria-label={`Message ${friend.displayName}`}
+                          title={`Message ${friend.displayName}`}
+                          onClick={() =>
+                            setQuickChatTarget({
+                              userId: friend.userId,
+                              displayName: friend.displayName,
+                              discriminator: friend.discriminator,
+                              profileHandle: friend.profileHandle,
+                            })
+                          }
+                          style={{
+                            border: "1px solid var(--color-border)",
+                            background: "transparent",
+                            color: "var(--color-text-muted)",
+                            borderRadius: "var(--radius-sm)",
+                            padding: "1px var(--space-2)",
+                            fontSize: "var(--text-xs)",
+                            cursor: "pointer",
+                          }}
+                        >
+                          Chat
+                        </button>
                         <StatusIndicator
                           role={group.role}
                           variant="dot"
@@ -229,6 +259,12 @@ export function FriendsPanel({ onClose }: { onClose?: () => void }) {
         open={statusDialogOpen}
         onOpenChange={setStatusDialogOpen}
       />
+      {quickChatTarget && (
+        <QuickReplyPopover
+          target={quickChatTarget}
+          onClose={() => setQuickChatTarget(null)}
+        />
+      )}
     </aside>
   );
 }
