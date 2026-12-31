@@ -13,6 +13,8 @@ import { usePermission } from "../../auth-context";
 import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
 import { RelatedMediaSection } from "../../../components/work-detail/RelatedMediaSection";
 import { PhysicalCopiesSection } from "../../../components/books/detail/PhysicalCopiesSection";
+import { ManualProgressControl } from "../../../components/journal/ManualProgressControl";
+import { WorkJournalSection } from "../../../components/journal/WorkJournalSection";
 import { AudiobookM4bPanel } from "../../../components/audiobooks/AudiobookM4bPanel";
 import { EmptyState, LoadingState } from "../../../components/states";
 import { Button, ButtonLink } from "../../../components/primitives";
@@ -267,6 +269,18 @@ export function AudiobookDetailPage() {
         manifestations={audiobook.manifestations}
         refreshVersion={0}
         resourceBase="audiobooks"
+      />
+      <ManualProgressControl
+        workType="audiobook"
+        workId={audiobook.id}
+        mediaType="audiobooks"
+        representationId={primaryRepresentationId}
+        onUpdated={reload}
+      />
+      <WorkJournalSection
+        workType="audiobook"
+        workId={audiobook.id}
+        workTitle={audiobook.title}
       />
     </div>
   );

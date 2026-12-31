@@ -2,7 +2,6 @@ import { and, eq } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { statsMediaTypeFromWorkType } from "../../../shared/stats.js";
-import { resolveWorkFromRepresentation } from "../reading-progress/resolve-work.js";
 import { StatsFactRecorder } from "./facts.js";
 
 export interface StatsBackfillCounts {

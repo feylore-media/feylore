@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, or } from "drizzle-orm";
+import { and, desc, eq, or } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { NotFoundError } from "../../../shared/errors.js";
@@ -7,7 +7,10 @@ import {
   type CanonicalLocator,
   type MappingQuality,
 } from "../../../shared/locator/index.js";
-import type { ContentVisibility, WorkSnapshot } from "../../../shared/consumption.js";
+import type {
+  ContentVisibility,
+  WorkSnapshot,
+} from "../../../shared/consumption.js";
 import { generateId } from "../../security/crypto.js";
 import type { ContentAudiencePolicyService } from "../audience/policy.js";
 
@@ -52,18 +55,25 @@ export class UserReviewService {
   }
 
   async upsertReview(userId: string, input: UpsertUserReviewInput) {
-    const existing = await this.getOwnReview(userId, input.workType, input.workId);
+    const existing = await this.getOwnReview(
+      userId,
+      input.workType,
+      input.workId,
+    );
     const now = new Date();
     const { visibility, federateEnabled } = this.audience.normalizeVisibility(
       input.visibility ?? (existing?.visibility as ContentVisibility) ?? "app",
       input.federateEnabled ?? existing?.federateEnabled ?? false,
     );
-    const status = input.status ?? (existing?.status as "draft" | "published") ?? "published";
+    const status =
+      input.status ??
+      (existing?.status as "draft" | "published") ??
+      "published";
     const publishedAt =
-      status === "published" ? existing?.publishedAt ?? now : null;
+      status === "published" ? (existing?.publishedAt ?? now) : null;
     const spoilerBoundary = input.spoilerBoundary
       ? normalizeCanonicalLocator(input.spoilerBoundary)
-      : existing?.spoilerBoundaryJson ?? null;
+      : (existing?.spoilerBoundaryJson ?? null);
 
     if (existing) {
       const [updated] = await this.db
@@ -75,7 +85,8 @@ export class UserReviewService {
               : existing.occurrenceId,
           status,
           title: input.title !== undefined ? input.title : existing.title,
-          summary: input.summary !== undefined ? input.summary : existing.summary,
+          summary:
+            input.summary !== undefined ? input.summary : existing.summary,
           body: input.body !== undefined ? input.body : existing.body,
           recommendation:
             input.recommendation !== undefined
@@ -87,9 +98,11 @@ export class UserReviewService {
               : existing.trajectoryJson,
           visibility,
           federateEnabled,
-          spoilerProtected:
-            input.spoilerProtected ?? existing.spoilerProtected,
-          spoilerBoundaryJson: spoilerBoundary as Record<string, unknown> | null,
+          spoilerProtected: input.spoilerProtected ?? existing.spoilerProtected,
+          spoilerBoundaryJson: spoilerBoundary as Record<
+            string,
+            unknown
+          > | null,
           workSnapshotJson:
             (input.workSnapshot as unknown as Record<string, unknown>) ??
             existing.workSnapshotJson,
@@ -173,7 +186,10 @@ export class UserReviewService {
 
     const filtered = await this.audience.filterAndPrioritize(
       viewerUserId,
-      rows.map((r) => ({ ...r, visibility: r.visibility as ContentVisibility })),
+      rows.map((r) => ({
+        ...r,
+        visibility: r.visibility as ContentVisibility,
+      })),
       { prioritizeFollowed: options?.prioritizeFollowed ?? true },
     );
 
@@ -238,10 +254,7 @@ export async function confirmJournalEntryEquivalentLocator(
  * Delete any mention notifications/records for a journal entry when it is
  * privatized or deleted.
  */
-export async function cleanupJournalMentions(
-  db: Database,
-  entryId: string,
-) {
+export async function cleanupJournalMentions(db: Database, entryId: string) {
   await db
     .delete(schema.userMentions)
     .where(

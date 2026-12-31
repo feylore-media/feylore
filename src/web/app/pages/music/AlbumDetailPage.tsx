@@ -17,6 +17,8 @@ import { AlbumCover } from "../../../components/music/AlbumCover";
 import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
 import { SubjectRatingControl } from "../../../components/ratings/SubjectRatingControl";
 import { ItemTags } from "../ItemTags";
+import { ManualProgressControl } from "../../../components/journal/ManualProgressControl";
+import { WorkJournalSection } from "../../../components/journal/WorkJournalSection";
 import { Button, Input, Select } from "../../../components/primitives";
 import { Icon } from "../../../components/icons/Icon";
 import {
@@ -80,7 +82,9 @@ function formatTechSpec(track: TrackListItem | undefined): string | null {
   const parts: string[] = [];
   if (track.codec) parts.push(track.codec.toUpperCase());
   if (track.bitDepth && track.sampleRate) {
-    parts.push(`${track.bitDepth}-bit / ${(track.sampleRate / 1000).toFixed(1).replace(/\.0$/, "")} kHz`);
+    parts.push(
+      `${track.bitDepth}-bit / ${(track.sampleRate / 1000).toFixed(1).replace(/\.0$/, "")} kHz`,
+    );
   } else if (track.bitrateKbps) {
     parts.push(`${track.bitrateKbps} kbps`);
   }
@@ -291,10 +295,12 @@ export function AlbumDetailPage() {
     if (!lyricsTrack) return;
     setLyricsLoading(true);
     try {
-      const res = await api<{ data: { lyrics: string | null; fetched: boolean } }>(
-        `/music/tracks/${lyricsTrack.id}/lyrics/fetch`,
-        { method: "POST", body: JSON.stringify({ overwrite: false }) },
-      );
+      const res = await api<{
+        data: { lyrics: string | null; fetched: boolean };
+      }>(`/music/tracks/${lyricsTrack.id}/lyrics/fetch`, {
+        method: "POST",
+        body: JSON.stringify({ overwrite: false }),
+      });
       setLyricsText(res.data.lyrics);
       if (res.data.fetched) reload();
     } finally {
@@ -480,7 +486,9 @@ export function AlbumDetailPage() {
               onClick={() => void toggleFavorite()}
             >
               <Icon
-                icon={album.userState.favorite ? UiHeartFilledIcon : UiHeartIcon}
+                icon={
+                  album.userState.favorite ? UiHeartFilledIcon : UiHeartIcon
+                }
                 size="sm"
               />
             </Button>
@@ -876,7 +884,9 @@ export function AlbumDetailPage() {
                 <span className={mx.itemCardTitle}>{album.catalogNumber}</span>
               </div>
             )}
-            {album.tracks.some((tr) => tr.codec || tr.replaygainTrackGainDb != null) && (
+            {album.tracks.some(
+              (tr) => tr.codec || tr.replaygainTrackGainDb != null,
+            ) && (
               <div className={mx.itemCard}>
                 <span className={mx.itemCardSub}>Audio &amp; ReplayGain</span>
                 <span className={mx.itemCardTitle}>
@@ -911,6 +921,16 @@ export function AlbumDetailPage() {
           </div>
         </section>
       )}
+      <ManualProgressControl
+        workType="album"
+        workId={album.id}
+        mediaType="music"
+      />
+      <WorkJournalSection
+        workType="album"
+        workId={album.id}
+        workTitle={album.title}
+      />
     </div>
   );
 }

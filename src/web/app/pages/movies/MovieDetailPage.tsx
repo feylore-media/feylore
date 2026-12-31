@@ -14,6 +14,8 @@ import { api } from "../../api";
 import { useAccountApi } from "../../useAccountApi";
 import { useMovieDetail } from "../../../hooks/movies/useMovieDetail";
 import { MovieCover } from "../../../components/movies/MovieCover";
+import { ManualProgressControl } from "../../../components/journal/ManualProgressControl";
+import { WorkJournalSection } from "../../../components/journal/WorkJournalSection";
 import { Button, Input, Select } from "../../../components/primitives";
 import { ErrorState, LoadingState } from "../../../components/states";
 import { StatusIndicator } from "../../../components/ui";
@@ -211,8 +213,7 @@ export function MovieDetailPage() {
   const togglePlanned = async (intent: "planned" | "acquisition_wishlist") => {
     setBusyAction(true);
     setMoreOpen(false);
-    const active =
-      intent === "planned" ? inWatchlist : inAcquisitionWishlist;
+    const active = intent === "planned" ? inWatchlist : inAcquisitionWishlist;
     try {
       if (active) {
         await api(`/planned/movie/${movie.id}?intent=${intent}`, {
@@ -242,7 +243,9 @@ export function MovieDetailPage() {
         }),
       });
       await loadDomainState(movie.id);
-      setStatusMessage(watches.length > 0 ? "Rewatch logged" : "Marked as watched");
+      setStatusMessage(
+        watches.length > 0 ? "Rewatch logged" : "Marked as watched",
+      );
     } finally {
       setBusyAction(false);
     }
@@ -286,7 +289,8 @@ export function MovieDetailPage() {
     progress?.durationSeconds && progress.positionSeconds > 0
       ? Math.round((progress.positionSeconds / progress.durationSeconds) * 100)
       : null;
-  const hasProgress = progressPct != null && progressPct > 0 && progressPct < 98;
+  const hasProgress =
+    progressPct != null && progressPct > 0 && progressPct < 98;
   const runtime = formatRuntime(movie.runtimeSeconds);
   const year = movie.releaseDate?.slice(0, 4);
   const directors = movie.credits.filter((c) =>
@@ -296,8 +300,8 @@ export function MovieDetailPage() {
     (c) => !c.role.toLowerCase().includes("director"),
   );
   const backdropFileId =
-    (movie as MovieDetail & { backdropFileId?: string | null }).backdropFileId ??
-    movie.coverFileId;
+    (movie as MovieDetail & { backdropFileId?: string | null })
+      .backdropFileId ?? movie.coverFileId;
   const availabilityLabel = hasPlayableFile
     ? null
     : physicalCopies.length > 0
@@ -388,149 +392,147 @@ export function MovieDetailPage() {
           </div>
 
           <div className={vx.actionBar}>
-              {hasPlayableFile ? (
-                <Button
-                  type="button"
-                  variant="primary"
-                  disabled={startingPlayback}
-                  onClick={() => void handlePlay()}
-                >
-                  {isThisMoviePlaying
-                    ? t("pause")
-                    : hasProgress
-                      ? `${t("continueWatching")} (${progressPct}%)`
-                      : t("watch")}
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="primary"
-                  disabled={busyAction}
-                  onClick={() => void logWatch()}
-                >
-                  {watches.length > 0 ? "Log Rewatch" : "Mark Watched"}
-                </Button>
-              )}
-
-              {editions.length > 1 && (
-                <select
-                  aria-label="Creative edition"
-                  className={vx.editionSelect}
-                  value={selectedEditionId}
-                  onChange={(e) => setSelectedEditionId(e.target.value)}
-                >
-                  {editions.map((ed) => (
-                    <option key={ed.id} value={ed.id}>
-                      {ed.title}
-                    </option>
-                  ))}
-                </select>
-              )}
-
+            {hasPlayableFile ? (
               <Button
                 type="button"
+                variant="primary"
+                disabled={startingPlayback}
+                onClick={() => void handlePlay()}
+              >
+                {isThisMoviePlaying
+                  ? t("pause")
+                  : hasProgress
+                    ? `${t("continueWatching")} (${progressPct}%)`
+                    : t("watch")}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="primary"
                 disabled={busyAction}
-                aria-pressed={inWatchlist}
-                onClick={() => void togglePlanned("planned")}
+                onClick={() => void logWatch()}
               >
-                {inWatchlist ? "In Watchlist" : "+ Watchlist"}
+                {watches.length > 0 ? "Log Rewatch" : "Mark Watched"}
               </Button>
+            )}
 
+            {editions.length > 1 && (
+              <select
+                aria-label="Creative edition"
+                className={vx.editionSelect}
+                value={selectedEditionId}
+                onChange={(e) => setSelectedEditionId(e.target.value)}
+              >
+                {editions.map((ed) => (
+                  <option key={ed.id} value={ed.id}>
+                    {ed.title}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            <Button
+              type="button"
+              disabled={busyAction}
+              aria-pressed={inWatchlist}
+              onClick={() => void togglePlanned("planned")}
+            >
+              {inWatchlist ? "In Watchlist" : "+ Watchlist"}
+            </Button>
+
+            <Button
+              type="button"
+              aria-pressed={movie.userState.favorite}
+              onClick={() => void toggleFavorite()}
+            >
+              {movie.userState.favorite ? "★ Favorited" : "☆ Favorite"}
+            </Button>
+
+            <ItemTags type="movie" id={movie.id} title={movie.title} />
+
+            <div className={vx.overflowWrap}>
               <Button
                 type="button"
-                aria-pressed={movie.userState.favorite}
-                onClick={() => void toggleFavorite()}
+                aria-expanded={moreOpen}
+                aria-haspopup="menu"
+                onClick={() => setMoreOpen((v) => !v)}
               >
-                {movie.userState.favorite ? "★ Favorited" : "☆ Favorite"}
+                ···
               </Button>
-
-              <ItemTags type="movie" id={movie.id} title={movie.title} />
-
-              <div className={vx.overflowWrap}>
-                <Button
-                  type="button"
-                  aria-expanded={moreOpen}
-                  aria-haspopup="menu"
-                  onClick={() => setMoreOpen((v) => !v)}
-                >
-                  ···
-                </Button>
-                {moreOpen && (
-                  <div className={vx.overflowMenu} role="menu">
-                    {hasPlayableFile && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className={vx.overflowItem}
-                        onClick={() => void logWatch()}
-                      >
-                        {watches.length > 0 ? "Log Rewatch" : "Mark Watched"}
-                      </button>
-                    )}
+              {moreOpen && (
+                <div className={vx.overflowMenu} role="menu">
+                  {hasPlayableFile && (
                     <button
                       type="button"
                       role="menuitem"
                       className={vx.overflowItem}
-                      onClick={() => void togglePlanned("acquisition_wishlist")}
+                      onClick={() => void logWatch()}
                     >
-                      {inAcquisitionWishlist
-                        ? "Remove from Buy Wishlist"
-                        : "Add to Acquisition Wishlist"}
+                      {watches.length > 0 ? "Log Rewatch" : "Mark Watched"}
                     </button>
+                  )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={vx.overflowItem}
+                    onClick={() => void togglePlanned("acquisition_wishlist")}
+                  >
+                    {inAcquisitionWishlist
+                      ? "Remove from Buy Wishlist"
+                      : "Add to Acquisition Wishlist"}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={vx.overflowItem}
+                    onClick={() => void resetProgress()}
+                  >
+                    Reset Resume Progress
+                  </button>
+                  {primaryFileId && primaryRep && (
                     <button
                       type="button"
                       role="menuitem"
                       className={vx.overflowItem}
-                      onClick={() => void resetProgress()}
-                    >
-                      Reset Resume Progress
-                    </button>
-                    {primaryFileId && primaryRep && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className={vx.overflowItem}
-                        disabled={videoDownload?.status === "available"}
-                        onClick={() => {
-                          setMoreOpen(false);
-                          void startDownload(primaryFileId, primaryRep.id);
-                        }}
-                      >
-                        {videoDownload?.status === "available"
-                          ? td("downloaded")
-                          : td("download")}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className={vx.overflowItem}
+                      disabled={videoDownload?.status === "available"}
                       onClick={() => {
                         setMoreOpen(false);
-                        setStatusMessage(
-                          "Recommendation link copied to clipboard",
-                        );
-                        void navigator.clipboard?.writeText(
-                          window.location.href,
-                        );
+                        void startDownload(primaryFileId, primaryRep.id);
                       }}
                     >
-                      Recommend / Share Link
+                      {videoDownload?.status === "available"
+                        ? td("downloaded")
+                        : td("download")}
                     </button>
-                  </div>
-                )}
-              </div>
+                  )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={vx.overflowItem}
+                    onClick={() => {
+                      setMoreOpen(false);
+                      setStatusMessage(
+                        "Recommendation link copied to clipboard",
+                      );
+                      void navigator.clipboard?.writeText(window.location.href);
+                    }}
+                  >
+                    Recommend / Share Link
+                  </button>
+                </div>
+              )}
             </div>
+          </div>
 
-            {statusMessage && (
-              <div
-                role="status"
-                className={vx.statusToast}
-                style={{ gridColumn: "1 / -1" }}
-              >
-                {statusMessage}
-              </div>
-            )}
+          {statusMessage && (
+            <div
+              role="status"
+              className={vx.statusToast}
+              style={{ gridColumn: "1 / -1" }}
+            >
+              {statusMessage}
+            </div>
+          )}
         </div>
       </section>
 
@@ -614,7 +616,9 @@ export function MovieDetailPage() {
 
             {movie.collections.length > 0 && (
               <section className={vx.section}>
-                <h2 className={vx.sectionTitle}>Collections &amp; Franchises</h2>
+                <h2 className={vx.sectionTitle}>
+                  Collections &amp; Franchises
+                </h2>
                 <div className={vx.cardList}>
                   {movie.collections.map((col) => (
                     <Link
@@ -698,7 +702,10 @@ export function MovieDetailPage() {
                       </span>
                       <span className={vx.itemCardSub}>
                         {rep.files
-                          .map((f) => `${f.mediaType ?? "video"} (${Math.round((f.size ?? 0) / (1024 * 1024))} MB)`)
+                          .map(
+                            (f) =>
+                              `${f.mediaType ?? "video"} (${Math.round((f.size ?? 0) / (1024 * 1024))} MB)`,
+                          )
                           .join(" · ")}
                       </span>
                     </div>
@@ -714,7 +721,9 @@ export function MovieDetailPage() {
           <section className={vx.section}>
             <h2 className={vx.sectionTitle}>Extras &amp; Trailers</h2>
             {extras.length === 0 ? (
-              <p className={vx.itemCardSub}>No extras or trailers linked yet.</p>
+              <p className={vx.itemCardSub}>
+                No extras or trailers linked yet.
+              </p>
             ) : (
               <div className={vx.cardList}>
                 {extras.map((ex) => (
@@ -740,16 +749,16 @@ export function MovieDetailPage() {
         <section className={vx.section}>
           <div className={vx.seasonHeader}>
             <h2 className={vx.sectionTitle}>Physical Media &amp; Box Sets</h2>
-            <Button
-              type="button"
-              onClick={() => setShowAddPhysical((v) => !v)}
-            >
+            <Button type="button" onClick={() => setShowAddPhysical((v) => !v)}>
               {showAddPhysical ? "Cancel" : "+ Add Physical Copy"}
             </Button>
           </div>
 
           {showAddPhysical && (
-            <form onSubmit={(e) => void addPhysicalCopy(e)} className={vx.inlineForm}>
+            <form
+              onSubmit={(e) => void addPhysicalCopy(e)}
+              className={vx.inlineForm}
+            >
               <Select
                 aria-label="Physical format"
                 value={newCopyFormat}
@@ -790,7 +799,12 @@ export function MovieDetailPage() {
                       {copy.boxSetTitle ? ` (${copy.boxSetTitle})` : ""}
                     </span>
                     <span className={vx.itemCardSub}>
-                      {[copy.regionCode, copy.location, copy.condition, copy.upcEan]
+                      {[
+                        copy.regionCode,
+                        copy.location,
+                        copy.condition,
+                        copy.upcEan,
+                      ]
                         .filter(Boolean)
                         .join(" · ") || "Owned copy"}
                     </span>
@@ -816,8 +830,8 @@ export function MovieDetailPage() {
           </div>
           {watches.length === 0 ? (
             <p className={vx.itemCardSub}>
-              No watches recorded yet. Log a watch or finish playing to start your
-              diary.
+              No watches recorded yet. Log a watch or finish playing to start
+              your diary.
             </p>
           ) : (
             <div className={vx.cardList}>
@@ -839,6 +853,18 @@ export function MovieDetailPage() {
           )}
         </section>
       )}
+      <ManualProgressControl
+        workType="movie"
+        workId={movie.id}
+        mediaType="movies"
+        durationSeconds={movie.runtimeSeconds ?? null}
+        repeatCount={watches.length}
+      />
+      <WorkJournalSection
+        workType="movie"
+        workId={movie.id}
+        workTitle={movie.title}
+      />
     </div>
   );
 }

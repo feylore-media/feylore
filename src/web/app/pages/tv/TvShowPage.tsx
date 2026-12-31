@@ -16,6 +16,8 @@ import { Button, ButtonLink } from "../../../components/primitives";
 import { StatusIndicator } from "../../../components/ui";
 import { ErrorState, LoadingState } from "../../../components/states";
 import { ItemTags } from "../ItemTags";
+import { ManualProgressControl } from "../../../components/journal/ManualProgressControl";
+import { WorkJournalSection } from "../../../components/journal/WorkJournalSection";
 import { PERMISSIONS } from "@shared/permissions";
 import { usePermission } from "../../auth-context";
 import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
@@ -112,10 +114,7 @@ export function TvShowPage() {
   useEffect(() => {
     if (!show || show.seasons.length === 0) return;
     setSelectedSeasonNumber((prev) => {
-      if (
-        prev != null &&
-        show.seasons.some((s) => s.seasonNumber === prev)
-      ) {
+      if (prev != null && show.seasons.some((s) => s.seasonNumber === prev)) {
         return prev;
       }
       if (show.continueEpisode) return show.continueEpisode.seasonNumber;
@@ -244,8 +243,7 @@ export function TvShowPage() {
   async function togglePlanned(intent: "planned" | "acquisition_wishlist") {
     setBusy(true);
     setStatusMessage(null);
-    const active =
-      intent === "planned" ? inWatchlist : inAcquisitionWishlist;
+    const active = intent === "planned" ? inWatchlist : inAcquisitionWishlist;
     try {
       if (active) {
         await api(`/planned/show/${show!.id}?intent=${intent}`, {
@@ -387,86 +385,90 @@ export function TvShowPage() {
           </div>
 
           <div className={styles.actionBar}>
-              {continueEp && primaryCtaLabel && (
-                <ButtonLink
-                  to={tvEpisodePath(
-                    show.slug,
-                    continueEp.seasonNumber,
-                    continueEp.episodeNumber,
-                  )}
-                  variant="primary"
-                >
-                  {primaryCtaLabel}
-                </ButtonLink>
-              )}
-
-              <Button
-                type="button"
-                disabled={busy}
-                onClick={() => void togglePlanned("planned")}
-                aria-pressed={inWatchlist}
-              >
-                {inWatchlist ? "In Watchlist" : "Watchlist"}
-              </Button>
-
-              <Button
-                type="button"
-                onClick={() => void toggleFavorite()}
-                aria-pressed={show.userState.favorite}
-              >
-                {show.userState.favorite ? "★ Favorited" : t("favorite")}
-              </Button>
-
-              <div className={styles.overflowWrap}>
-                <Button
-                  type="button"
-                  aria-label="More show actions"
-                  aria-expanded={menuOpen}
-                  onClick={() => setMenuOpen((o) => !o)}
-                >
-                  ···
-                </Button>
-                {menuOpen && (
-                  <div className={styles.overflowMenu} role="menu">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className={styles.overflowItem}
-                      onClick={() => {
-                        setMenuOpen(false);
-                        void togglePlanned("acquisition_wishlist");
-                      }}
-                    >
-                      <span>
-                        {inAcquisitionWishlist
-                          ? "Remove from Buy Wishlist"
-                          : "Add to Buy Wishlist"}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className={styles.overflowItem}
-                      onClick={() => void markShowWatched(false)}
-                    >
-                      <span>Mark Entire Show Watched</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className={styles.overflowItem}
-                      onClick={() => void markShowWatched(true)}
-                    >
-                      <span>Reset Show Progress</span>
-                    </button>
-                  </div>
+            {continueEp && primaryCtaLabel && (
+              <ButtonLink
+                to={tvEpisodePath(
+                  show.slug,
+                  continueEp.seasonNumber,
+                  continueEp.episodeNumber,
                 )}
-              </div>
+                variant="primary"
+              >
+                {primaryCtaLabel}
+              </ButtonLink>
+            )}
+
+            <Button
+              type="button"
+              disabled={busy}
+              onClick={() => void togglePlanned("planned")}
+              aria-pressed={inWatchlist}
+            >
+              {inWatchlist ? "In Watchlist" : "Watchlist"}
+            </Button>
+
+            <Button
+              type="button"
+              onClick={() => void toggleFavorite()}
+              aria-pressed={show.userState.favorite}
+            >
+              {show.userState.favorite ? "★ Favorited" : t("favorite")}
+            </Button>
+
+            <div className={styles.overflowWrap}>
+              <Button
+                type="button"
+                aria-label="More show actions"
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((o) => !o)}
+              >
+                ···
+              </Button>
+              {menuOpen && (
+                <div className={styles.overflowMenu} role="menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={styles.overflowItem}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      void togglePlanned("acquisition_wishlist");
+                    }}
+                  >
+                    <span>
+                      {inAcquisitionWishlist
+                        ? "Remove from Buy Wishlist"
+                        : "Add to Buy Wishlist"}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={styles.overflowItem}
+                    onClick={() => void markShowWatched(false)}
+                  >
+                    <span>Mark Entire Show Watched</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={styles.overflowItem}
+                    onClick={() => void markShowWatched(true)}
+                  >
+                    <span>Reset Show Progress</span>
+                  </button>
+                </div>
+              )}
             </div>
+          </div>
         </div>
       </section>
 
-      <div className={styles.tabStrip} role="tablist" aria-label="Show sections">
+      <div
+        className={styles.tabStrip}
+        role="tablist"
+        aria-label="Show sections"
+      >
         <button
           type="button"
           role="tab"
@@ -502,7 +504,11 @@ export function TvShowPage() {
       {activeTab === "episodes" && (
         <section className={styles.section} aria-label="Episodes">
           <div className={styles.seasonHeader}>
-            <div className={styles.seasonPills} role="group" aria-label="Seasons">
+            <div
+              className={styles.seasonPills}
+              role="group"
+              aria-label="Seasons"
+            >
               {selectedOrderSlug === "default" &&
                 show.seasons.map((season) => {
                   const prog = show.seasonProgress.find(
@@ -613,7 +619,9 @@ export function TvShowPage() {
                           </span>
                         )}
                         {entry.airDate && (
-                          <span className={styles.metaDot}>{entry.airDate}</span>
+                          <span className={styles.metaDot}>
+                            {entry.airDate}
+                          </span>
                         )}
                         {formatRuntime(entry.runtimeSeconds) && (
                           <span className={styles.metaDot}>
@@ -879,6 +887,12 @@ export function TvShowPage() {
           </section>
         </div>
       )}
+      <ManualProgressControl workType="show" workId={show.id} mediaType="tv" />
+      <WorkJournalSection
+        workType="show"
+        workId={show.id}
+        workTitle={show.title}
+      />
     </div>
   );
 }

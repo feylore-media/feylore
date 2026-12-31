@@ -121,9 +121,9 @@ Feylore is the authoritative progress server — not a passive broker of incompa
 
 | Adapter | Auth | Domains | Directions | Verification Tier |
 | --- | --- | --- | --- | --- |
-| `feylore_native` | Session cookie | All 7 domains | Bidirectional | `live_verified` *(unit/foundation; Wave 6/7 browser pending)* |
-| `kosync` | Revocable `client_app_credentials` (`clientType: 'kosync'`) | Books | Disabled / Import / Export / Bidirectional | `simulated_client_verified` *(physical KOReader hardware unverified)* |
-| `opds_progression` | Revocable `client_app_credentials` (`opds`) | Books, Comics | Disabled / Import / Export / Bidirectional | `simulated_client_verified` *(Books catalog extension pending Wave 5 completion)* |
+| `feylore_native` | Session cookie | All 7 domains | Bidirectional | `integration_verified` *(canonical HTTP/API & 0028 integration verified; live Chrome DevTools visual pass environment-blocked)* |
+| `kosync` | Revocable `client_app_credentials` (`clientType: 'kosync'`) | Books | Disabled / Import / Export / Bidirectional | `simulated_client_verified` *(HTTP/DB protocol verified; physical KOReader hardware unverified)* |
+| `opds_progression` | Revocable `client_app_credentials` (`opds`) | Books, Comics | Disabled / Import / Export / Bidirectional | `integration_verified` *(Books & Comics catalog + progression endpoints verified on 0028)* |
 | `gpodder` | Revocable `client_app_credentials` (`gpodder`) | Podcasts | Disabled / Import / Export / Bidirectional | `simulated_client_verified` |
 | `trakt` | Encrypted `connected_accounts` | Movies, TV | Disabled / Import only | `simulated_api_verified` *(outbound export deferred)* |
 | `listenbrainz` / `lastfm` | Encrypted `connected_accounts` | Music | Disabled / Export only | `simulated_api_verified` |

@@ -89,12 +89,16 @@ export async function resolveDirectEquivalentWorks(
   const seen = new Set<string>();
   const equivalents: WorkRef[] = [];
   for (const r of rows) {
-    const isSource = r.sourceType === work.workType && r.sourceId === work.workId;
+    const isSource =
+      r.sourceType === work.workType && r.sourceId === work.workId;
     const other: WorkRef = isSource
       ? { workType: r.targetType, workId: r.targetId }
       : { workType: r.sourceType, workId: r.sourceId };
     const key = `${other.workType}:${other.workId}`;
-    if (!seen.has(key) && (other.workType !== work.workType || other.workId !== work.workId)) {
+    if (
+      !seen.has(key) &&
+      (other.workType !== work.workType || other.workId !== work.workId)
+    ) {
       seen.add(key);
       equivalents.push(other);
     }
@@ -186,7 +190,16 @@ export class ConsumptionProgressService {
       input.idempotencyKey &&
       existing.lastIdempotencyKey === input.idempotencyKey
     ) {
-      await this.logObservation(userId, input, normalizedLocator, clampedClientTime, options?.connectionId ?? null, options?.externalEventId ?? null, existing.occurrenceId, "idempotent");
+      await this.logObservation(
+        userId,
+        input,
+        normalizedLocator,
+        clampedClientTime,
+        options?.connectionId ?? null,
+        options?.externalEventId ?? null,
+        existing.occurrenceId,
+        "idempotent",
+      );
       return {
         outcome: "idempotent",
         progress: existing,
@@ -200,7 +213,16 @@ export class ConsumptionProgressService {
       existing &&
       existing.version !== input.expectedVersion
     ) {
-      await this.logObservation(userId, input, normalizedLocator, clampedClientTime, options?.connectionId ?? null, options?.externalEventId ?? null, existing.occurrenceId, "conflicted");
+      await this.logObservation(
+        userId,
+        input,
+        normalizedLocator,
+        clampedClientTime,
+        options?.connectionId ?? null,
+        options?.externalEventId ?? null,
+        existing.occurrenceId,
+        "conflicted",
+      );
       throw new ConflictError(
         `Progress revision conflict (current version ${existing.version})`,
       );
@@ -209,7 +231,16 @@ export class ConsumptionProgressService {
     // 3. Stale timestamp rejection
     if (existing?.clientUpdatedAt && clampedClientTime) {
       if (clampedClientTime.getTime() < existing.clientUpdatedAt.getTime()) {
-        await this.logObservation(userId, input, normalizedLocator, clampedClientTime, options?.connectionId ?? null, options?.externalEventId ?? null, existing.occurrenceId, "stale");
+        await this.logObservation(
+          userId,
+          input,
+          normalizedLocator,
+          clampedClientTime,
+          options?.connectionId ?? null,
+          options?.externalEventId ?? null,
+          existing.occurrenceId,
+          "stale",
+        );
         return {
           outcome: "stale",
           progress: existing,
@@ -226,7 +257,16 @@ export class ConsumptionProgressService {
         existing.mappingQuality === "verified" ||
         existing.mappingQuality === "user_confirmed")
     ) {
-      await this.logObservation(userId, input, normalizedLocator, clampedClientTime, options?.connectionId ?? null, options?.externalEventId ?? null, existing.occurrenceId, "rejected");
+      await this.logObservation(
+        userId,
+        input,
+        normalizedLocator,
+        clampedClientTime,
+        options?.connectionId ?? null,
+        options?.externalEventId ?? null,
+        existing.occurrenceId,
+        "rejected",
+      );
       return {
         outcome: "stale",
         progress: existing,
@@ -255,8 +295,7 @@ export class ConsumptionProgressService {
       (progression != null && progression >= DEFAULT_COMPLETION_THRESHOLD);
 
     // NON-DESTRUCTIVE backward browsing: never clear existing.completedAt automatically!
-    const nextCompletedAt =
-      existing?.completedAt ?? (isCompleted ? now : null);
+    const nextCompletedAt = existing?.completedAt ?? (isCompleted ? now : null);
 
     let saved: typeof schema.representationProgress.$inferSelect;
     if (existing) {
@@ -324,8 +363,47 @@ export class ConsumptionProgressService {
             null,
           updatedAt: now,
         })
+        .onConflictDoNothing()
         .returning();
-      saved = inserted!;
+      if (inserted) {
+        saved = inserted;
+      } else {
+        const raced = await this.db.query.representationProgress.findFirst({
+          where:
+            representationId !== null
+              ? and(
+                  eq(schema.representationProgress.userId, userId),
+                  eq(
+                    schema.representationProgress.representationId,
+                    representationId,
+                  ),
+                )
+              : and(
+                  eq(schema.representationProgress.userId, userId),
+                  eq(schema.representationProgress.workType, work.workType),
+                  eq(schema.representationProgress.workId, work.workId),
+                  isNull(schema.representationProgress.representationId),
+                  eq(schema.representationProgress.isFilelessManual, true),
+                ),
+        });
+        if (!raced) {
+          throw new ConflictError("Concurrent progress update failed");
+        }
+        const [updated] = await this.db
+          .update(schema.representationProgress)
+          .set({
+            locatorJson: nextLocator as unknown as Record<string, unknown>,
+            version: raced.version + 1,
+            clientUpdatedAt: clampedClientTime,
+            completedAt: isCompleted
+              ? (raced.completedAt ?? now)
+              : raced.completedAt,
+            updatedAt: now,
+          })
+          .where(eq(schema.representationProgress.id, raced.id))
+          .returning();
+        saved = updated!;
+      }
     }
 
     // Mirror into occurrence_positions (concurrent source positions per occurrence)

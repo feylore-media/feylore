@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { and, desc, eq, gte, isNull, lt } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../db/client.js";
 import * as schema from "../db/schema.js";
@@ -66,7 +66,12 @@ const upsertReviewSchema = z.object({
   body: z.string().max(50000).nullable().optional(),
   recommendation: z.string().max(64).nullable().optional(),
   trajectory: z
-    .array(z.object({ progress: z.number().min(0).max(100), rating: z.number().min(0).max(100) }))
+    .array(
+      z.object({
+        progress: z.number().min(0).max(100),
+        rating: z.number().min(0).max(100),
+      }),
+    )
     .nullable()
     .optional(),
   visibility: contentVisibilitySchema.optional(),
@@ -103,7 +108,12 @@ const syncPolicyPatchSchema = z.object({
     "journal",
     "ratings",
   ]),
-  direction: z.enum(["disabled", "import_only", "export_only", "bidirectional"]),
+  direction: z.enum([
+    "disabled",
+    "import_only",
+    "export_only",
+    "bidirectional",
+  ]),
 });
 
 /**
@@ -265,10 +275,7 @@ export function registerCanonicalJournalRoutes(
       workId: request.query.workId,
       sourceType: request.query.sourceType,
       visibility: request.query.visibility as
-        | "private"
-        | "followers"
-        | "app"
-        | undefined,
+        "private" | "followers" | "app" | undefined,
       search: request.query.search,
       limit: request.query.limit ? Number(request.query.limit) : undefined,
       offset: request.query.offset ? Number(request.query.offset) : undefined,
@@ -399,9 +406,7 @@ export function registerCanonicalJournalRoutes(
       columns: { defaultVisibilityJson: true },
     });
     const defaultVis = (prefs?.defaultVisibilityJson?.review ?? "app") as
-      | "private"
-      | "followers"
-      | "app";
+      "private" | "followers" | "app";
     const saved = await reviewService.upsertReview(user.id, {
       ...body,
       visibility: body.visibility ?? defaultVis,
@@ -576,7 +581,8 @@ export function registerCanonicalJournalRoutes(
       2100,
       Math.max(
         2000,
-        Number(request.query.year ?? now.getUTCFullYear()) || now.getUTCFullYear(),
+        Number(request.query.year ?? now.getUTCFullYear()) ||
+          now.getUTCFullYear(),
       ),
     );
     const month = Math.min(
@@ -592,106 +598,130 @@ export function registerCanonicalJournalRoutes(
       columns: { timezone: true },
     });
     const timezone = prefs?.timezone ?? "UTC";
+    const yearPrefix = `${year}-`;
+    const monthPrefix = `${year}-${String(month).padStart(2, "0")}-`;
     const yearStart = new Date(Date.UTC(year - 1, 11, 30));
     const yearEnd = new Date(Date.UTC(year + 1, 0, 2));
 
-    const [sessions, journalRows] = await Promise.all([
-      db
-        .select()
-        .from(schema.consumptionSessions)
-        .where(
-          and(
-            eq(schema.consumptionSessions.userId, user.id),
-            isNull(schema.consumptionSessions.dismissedAt),
-            isNull(schema.consumptionSessions.mergedIntoSessionId),
-            gte(schema.consumptionSessions.startedAt, yearStart),
-            lt(schema.consumptionSessions.startedAt, yearEnd),
-          ),
-        ),
-      db
-        .select({
-          id: schema.journalEntries.id,
-          createdAt: schema.journalEntries.createdAt,
-        })
-        .from(schema.journalEntries)
-        .where(
-          and(
-            eq(schema.journalEntries.userId, user.id),
-            gte(schema.journalEntries.createdAt, yearStart),
-            lt(schema.journalEntries.createdAt, yearEnd),
-          ),
-        ),
-    ]);
+    const client = (
+      db as unknown as {
+        $client: {
+          query: <T = Record<string, unknown>>(
+            sqlText: string,
+            params?: unknown[],
+          ) => Promise<{ rows: T[] }>;
+        };
+      }
+    ).$client;
 
-    const dayMap = new Map<
-      string,
-      { activeSeconds: number; sessionCount: number; completedCount: number }
-    >();
-    const monthPrefix = `${year}-${String(month).padStart(2, "0")}-`;
+    const [dailyRes, mediaRes, sourceRes, worksRes, journalRes] =
+      await Promise.all([
+        client.query<{
+          day: string;
+          active_seconds: number;
+          session_count: number;
+          completed_count: number;
+        }>(
+          `SELECT to_char(started_at AT TIME ZONE $2, 'YYYY-MM-DD') AS day,
+                  COALESCE(SUM(COALESCE(active_duration_seconds, 0)), 0)::int AS active_seconds,
+                  COUNT(*)::int AS session_count,
+                  COUNT(*) FILTER (WHERE completed_during_session)::int AS completed_count
+           FROM consumption_sessions
+           WHERE user_id = $1
+             AND dismissed_at IS NULL
+             AND merged_into_session_id IS NULL
+             AND started_at >= $3 AND started_at < $4
+             AND to_char(started_at AT TIME ZONE $2, 'YYYY-MM-DD') LIKE $5
+           GROUP BY 1
+           ORDER BY 1 ASC`,
+          [user.id, timezone, yearStart, yearEnd, `${yearPrefix}%`],
+        ),
+        client.query<{ media_type: string; active_seconds: number }>(
+          `SELECT media_type,
+                  COALESCE(SUM(COALESCE(active_duration_seconds, 0)), 0)::int AS active_seconds
+           FROM consumption_sessions
+           WHERE user_id = $1
+             AND dismissed_at IS NULL
+             AND merged_into_session_id IS NULL
+             AND started_at >= $3 AND started_at < $4
+             AND to_char(started_at AT TIME ZONE $2, 'YYYY-MM-DD') LIKE $5
+           GROUP BY media_type`,
+          [user.id, timezone, yearStart, yearEnd, `${monthPrefix}%`],
+        ),
+        client.query<{ source: string; active_seconds: number }>(
+          `SELECT COALESCE(NULLIF(source_app, ''), NULLIF(source_type, ''), 'feylore') AS source,
+                  COALESCE(SUM(COALESCE(active_duration_seconds, 0)), 0)::int AS active_seconds
+           FROM consumption_sessions
+           WHERE user_id = $1
+             AND dismissed_at IS NULL
+             AND merged_into_session_id IS NULL
+             AND started_at >= $3 AND started_at < $4
+             AND to_char(started_at AT TIME ZONE $2, 'YYYY-MM-DD') LIKE $5
+           GROUP BY 1`,
+          [user.id, timezone, yearStart, yearEnd, `${monthPrefix}%`],
+        ),
+        client.query<{ unique_works: number }>(
+          `SELECT COUNT(DISTINCT (work_type || ':' || work_id))::int AS unique_works
+           FROM consumption_sessions
+           WHERE user_id = $1
+             AND dismissed_at IS NULL
+             AND merged_into_session_id IS NULL
+             AND started_at >= $3 AND started_at < $4
+             AND to_char(started_at AT TIME ZONE $2, 'YYYY-MM-DD') LIKE $5`,
+          [user.id, timezone, yearStart, yearEnd, `${monthPrefix}%`],
+        ),
+        client.query<{ cnt: number }>(
+          `SELECT COUNT(*)::int AS cnt
+           FROM journal_entries
+           WHERE user_id = $1
+             AND created_at >= $3 AND created_at < $4
+             AND to_char(created_at AT TIME ZONE $2, 'YYYY-MM-DD') LIKE $5`,
+          [user.id, timezone, yearStart, yearEnd, `${monthPrefix}%`],
+        ),
+      ]);
+
+    const dailyHeatmap = dailyRes.rows.map((r) => ({
+      date: r.day,
+      activeSeconds: r.active_seconds,
+      sessionCount: r.session_count,
+      completedCount: r.completed_count,
+    }));
+
     let monthTotalSeconds = 0;
     let monthCompleted = 0;
-    const monthDays = new Set<string>();
-    const monthWorks = new Set<string>();
-    const byMediaType: Record<string, number> = {};
-    const bySourceApp: Record<string, number> = {};
-    const monthDayTotals = new Map<string, number>();
-
-    for (const s of sessions) {
-      const day = localDayKey(s.startedAt, timezone);
-      if (!day.startsWith(`${year}-`)) continue;
-      const secs = s.activeDurationSeconds ?? 0;
-      const cur = dayMap.get(day) ?? {
-        activeSeconds: 0,
-        sessionCount: 0,
-        completedCount: 0,
-      };
-      cur.activeSeconds += secs;
-      cur.sessionCount += 1;
-      if (s.completedDuringSession) cur.completedCount += 1;
-      dayMap.set(day, cur);
-
-      if (day.startsWith(monthPrefix)) {
-        monthTotalSeconds += secs;
-        if (s.completedDuringSession) monthCompleted += 1;
-        monthDays.add(day);
-        monthWorks.add(`${s.workType}:${s.workId}`);
-        byMediaType[s.mediaType] = (byMediaType[s.mediaType] ?? 0) + secs;
-        const src = s.sourceApp || s.sourceType || "feylore";
-        bySourceApp[src] = (bySourceApp[src] ?? 0) + secs;
-        monthDayTotals.set(day, (monthDayTotals.get(day) ?? 0) + secs);
-      }
-    }
-
-    let monthJournalCount = 0;
-    for (const j of journalRows) {
-      const day = localDayKey(j.createdAt, timezone);
-      if (day.startsWith(monthPrefix)) monthJournalCount += 1;
-    }
-
+    let monthDays = 0;
     let longestDayDate: string | null = null;
     let longestDaySeconds = 0;
-    for (const [d, secs] of monthDayTotals.entries()) {
-      if (secs > longestDaySeconds) {
-        longestDaySeconds = secs;
-        longestDayDate = d;
+    for (const d of dailyHeatmap) {
+      if (!d.date.startsWith(monthPrefix)) continue;
+      monthDays += 1;
+      monthTotalSeconds += d.activeSeconds;
+      monthCompleted += d.completedCount;
+      if (d.activeSeconds > longestDaySeconds) {
+        longestDaySeconds = d.activeSeconds;
+        longestDayDate = d.date;
       }
     }
 
+    const byMediaType: Record<string, number> = {};
+    for (const r of mediaRes.rows) byMediaType[r.media_type] = r.active_seconds;
+    const bySourceApp: Record<string, number> = {};
+    for (const r of sourceRes.rows) bySourceApp[r.source] = r.active_seconds;
+
+    void localDayKey;
     return {
       data: {
         year,
         month,
         timezone,
-        dailyHeatmap: [...dayMap.entries()]
-          .sort(([a], [b]) => a.localeCompare(b))
-          .map(([date, stats]) => ({ date, ...stats })),
+        dailyHeatmap,
         monthSummary: {
           month,
           totalActiveSeconds: monthTotalSeconds,
-          activeDays: monthDays.size,
-          uniqueWorks: monthWorks.size,
+          activeDays: monthDays,
+          uniqueWorks: worksRes.rows[0]?.unique_works ?? 0,
           completedCount: monthCompleted,
-          journalEntriesCount: monthJournalCount,
+          journalEntriesCount: journalRes.rows[0]?.cnt ?? 0,
           longestDayDate,
           longestDaySeconds,
           byMediaType,

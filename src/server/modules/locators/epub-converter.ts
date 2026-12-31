@@ -88,7 +88,9 @@ function findBodyElement(doc: unknown): Element | null {
   return root;
 }
 
-function parseSmilClockToSeconds(raw: string | null | undefined): number | null {
+function parseSmilClockToSeconds(
+  raw: string | null | undefined,
+): number | null {
   if (!raw) return null;
   const s = raw.trim();
   if (!s) return null;
@@ -208,10 +210,7 @@ function buildXPointerFromNode(
     : base;
 }
 
-function findNearestAncestorId(
-  root: Element,
-  target: Element,
-): string | null {
+function findNearestAncestorId(root: Element, target: Element): string | null {
   let current: Element | null = target;
   while (current && current !== root) {
     const id = current.getAttribute("id");
@@ -240,7 +239,7 @@ function resolveLocalCfi(
   }
 
   let current: Element = root;
-  let clamped = false;
+  const clamped = false;
   for (let i = 0; i < steps.length; i++) {
     const step = steps[i]!;
     if (step % 2 === 0) {
@@ -345,7 +344,10 @@ function computeCharOffsetAndNode(
   body: Element,
   targetElement: Element,
   localTextOffset: number,
-): { charOffset: number; contextText: { before?: string; highlight?: string; after?: string } } {
+): {
+  charOffset: number;
+  contextText: { before?: string; highlight?: string; after?: string };
+} {
   let total = 0;
   let foundOffset: number | null = null;
   let fullText = "";
@@ -372,8 +374,11 @@ function computeCharOffsetAndNode(
   const offset = foundOffset ?? 0;
   const targetText = normalizeWhitespace(targetElement.textContent ?? "");
   const sliceHighlight = targetText.slice(0, 48) || undefined;
-  const before = fullText.slice(Math.max(0, offset - 32), offset).trim() || undefined;
-  const after = fullText.slice(offset, Math.min(fullText.length, offset + 32)).trim() || undefined;
+  const before =
+    fullText.slice(Math.max(0, offset - 32), offset).trim() || undefined;
+  const after =
+    fullText.slice(offset, Math.min(fullText.length, offset + 32)).trim() ||
+    undefined;
 
   return {
     charOffset: offset,
@@ -391,15 +396,21 @@ function findElementAtCharOffset(
 ): { element: Element; textOffset: number } | null {
   let total = 0;
   let lastElement: Element = body;
-  const walk = (node: Node): { element: Element; textOffset: number } | null => {
+  const walk = (
+    node: Node,
+  ): { element: Element; textOffset: number } | null => {
     if (isElementNode(node)) lastElement = node;
     if (isTextNode(node)) {
       const len = (node.textContent ?? "").length;
       if (total + len >= targetOffset) {
-        const parent = node.parentNode && isElementNode(node.parentNode)
-          ? node.parentNode
-          : lastElement;
-        return { element: parent, textOffset: Math.max(0, targetOffset - total) };
+        const parent =
+          node.parentNode && isElementNode(node.parentNode)
+            ? node.parentNode
+            : lastElement;
+        return {
+          element: parent,
+          textOffset: Math.max(0, targetOffset - total),
+        };
       }
       total += len;
       return null;
@@ -432,7 +443,10 @@ function findUniqueTextMatch(
     if (idx < 0) break;
     let ok = true;
     if (query.before) {
-      const pre = fullText.slice(Math.max(0, idx - query.before.length - 8), idx);
+      const pre = fullText.slice(
+        Math.max(0, idx - query.before.length - 8),
+        idx,
+      );
       if (!pre.includes(query.before.trim())) ok = false;
     }
     if (ok && query.after) {
@@ -553,7 +567,9 @@ export async function koreaderXPointerToCanonical(
   const textLen = (target.textContent ?? "").length;
   const clamped = parsed.textOffset != null && parsed.textOffset > textLen;
   const safeOffset =
-    parsed.textOffset != null ? Math.min(parsed.textOffset, textLen) : undefined;
+    parsed.textOffset != null
+      ? Math.min(parsed.textOffset, textLen)
+      : undefined;
 
   const spineStep = (spineIdx + 1) * 2;
   const localCfi = buildLocalCfiFromNode(root, target, safeOffset);
@@ -605,7 +621,11 @@ export async function koreaderXPointerToCanonical(
 export async function canonicalToKoreaderXPointer(
   epubBytes: Uint8Array,
   locator: CanonicalLocator,
-): Promise<{ xpointer: string | null; mappingQuality: MappingQuality; strategy: string }> {
+): Promise<{
+  xpointer: string | null;
+  mappingQuality: MappingQuality;
+  strategy: string;
+}> {
   // Fast path: preserve existing exact xpointer fragment if present
   for (const frag of locator.locations.fragments ?? []) {
     const existing = parseXPointerFragment(frag);
@@ -646,8 +666,11 @@ export async function canonicalToKoreaderXPointer(
     };
   }
 
-  let resolved: { element: Element; textOffset?: number; clamped?: boolean } | null =
-    null;
+  let resolved: {
+    element: Element;
+    textOffset?: number;
+    clamped?: boolean;
+  } | null = null;
 
   // 1. Try EPUB CFI
   const cfi = extractEpubCfi(locator);
@@ -688,7 +711,11 @@ export async function canonicalToKoreaderXPointer(
     };
   }
 
-  const localXptr = buildXPointerFromNode(root, resolved.element, resolved.textOffset);
+  const localXptr = buildXPointerFromNode(
+    root,
+    resolved.element,
+    resolved.textOffset,
+  );
   if (!localXptr) {
     return {
       xpointer: null,
@@ -808,7 +835,11 @@ export async function convertEpubToEpubLocator(
 
     if (candidates.length === 1) {
       const hit = candidates[0]!;
-      const localCfi = buildLocalCfiFromNode(hit.root, hit.element, hit.textOffset);
+      const localCfi = buildLocalCfiFromNode(
+        hit.root,
+        hit.element,
+        hit.textOffset,
+      );
       const fullCfi = localCfi
         ? `epubcfi(/6/${(hit.spineIndex + 1) * 2}!${localCfi})`
         : undefined;
@@ -898,7 +929,8 @@ export async function convertEpubMediaOverlayLocator(
       const textSrc = textEl.getAttribute("src") ?? "";
       const [textHref, textFrag] = textSrc.split("#");
       const audioSrc = audioEl.getAttribute("src") ?? "";
-      const clipBegin = parseSmilClockToSeconds(audioEl.getAttribute("clipBegin")) ?? 0;
+      const clipBegin =
+        parseSmilClockToSeconds(audioEl.getAttribute("clipBegin")) ?? 0;
       const clipEnd = parseSmilClockToSeconds(audioEl.getAttribute("clipEnd"));
 
       if (direction === "text_to_audio") {

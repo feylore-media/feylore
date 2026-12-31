@@ -144,10 +144,10 @@ export function bookCatalog(ctx: AppContext, base: string): Contributor {
         const reps = byWork.get(b.id) ?? [];
         const links: Link[] = [];
         for (const r of reps) {
-          const repBase = `${base}${root}/v2/books/works/${b.id}/representations/${r.rep}`;
+          const repBase = `${base}${root}/books/${b.id}/${r.rep}`;
           if (user.permissions.has(P.FILES_READ)) {
             links.push({
-              href: `${repBase}/download`,
+              href: `${repBase}/original.${r.format}`,
               type: bookFormats[r.format] ?? "application/octet-stream",
               rel: acquisition,
             });

@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import type { GoalCandidate } from "../../../shared/goal-evaluation.js";
@@ -37,19 +37,27 @@ export function createCompletedReadingProvider(
         .select()
         .from(schema.representationProgress)
         .where(eq(schema.representationProgress.userId, userId));
-      const readingRows = playbackRows.filter((row) => row.completedAt !== null);
+      const readingRows = playbackRows.filter(
+        (row) => row.completedAt !== null,
+      );
 
       const bookIds = readingRows
         .filter((row) => row.workType === "book")
         .map((row) => row.workId);
       const authors = bookIds.length
         ? await db
-            .select({ bookId: schema.bookAuthors.bookId, peopleId: schema.bookAuthors.peopleId })
+            .select({
+              bookId: schema.bookAuthors.bookId,
+              peopleId: schema.bookAuthors.peopleId,
+            })
             .from(schema.bookAuthors)
         : [];
       const genres = bookIds.length
         ? await db
-            .select({ bookId: schema.bookGenres.bookId, name: schema.bookGenres.name })
+            .select({
+              bookId: schema.bookGenres.bookId,
+              name: schema.bookGenres.name,
+            })
             .from(schema.bookGenres)
         : [];
       const audiobookIds = playbackRows
@@ -57,23 +65,38 @@ export function createCompletedReadingProvider(
         .map((row) => row.workId);
       const audiobookAuthors = audiobookIds.length
         ? await db
-            .select({ audiobookId: schema.audiobookAuthors.audiobookId, peopleId: schema.audiobookAuthors.peopleId })
+            .select({
+              audiobookId: schema.audiobookAuthors.audiobookId,
+              peopleId: schema.audiobookAuthors.peopleId,
+            })
             .from(schema.audiobookAuthors)
         : [];
       const audiobookGenres = audiobookIds.length
         ? await db
-            .select({ audiobookId: schema.audiobookGenres.audiobookId, name: schema.audiobookGenres.name })
+            .select({
+              audiobookId: schema.audiobookGenres.audiobookId,
+              name: schema.audiobookGenres.name,
+            })
             .from(schema.audiobookGenres)
         : [];
       const books = bookIds.length
-        ? await db.select({ id: schema.books.id, title: schema.books.title }).from(schema.books)
+        ? await db
+            .select({ id: schema.books.id, title: schema.books.title })
+            .from(schema.books)
         : [];
       const audiobooks = audiobookIds.length
-        ? await db.select({ id: schema.audiobooks.id, title: schema.audiobooks.title }).from(schema.audiobooks)
+        ? await db
+            .select({
+              id: schema.audiobooks.id,
+              title: schema.audiobooks.title,
+            })
+            .from(schema.audiobooks)
         : [];
       const titles = new Map([
         ...books.map((book) => [`book:${book.id}`, book.title] as const),
-        ...audiobooks.map((book) => [`audiobook:${book.id}`, book.title] as const),
+        ...audiobooks.map(
+          (book) => [`audiobook:${book.id}`, book.title] as const,
+        ),
       ]);
       const authorsByBook = new Map<string, string[]>();
       for (const author of authors) {
@@ -240,28 +263,35 @@ export function createMusicListeningProvider(
     domains: ["music"],
     activities: ["completed"],
     async getCandidates({ userId, period }) {
-      const [sessionEvents, progressRows, allTracks, allAlbums, allGenres, allAlbumArtists, allArtists] =
-        await Promise.all([
-          db
-            .select()
-            .from(schema.consumptionSessions)
-            .where(
-              and(
-                eq(schema.consumptionSessions.userId, userId),
-                eq(schema.consumptionSessions.mediaType, "music"),
-                isNull(schema.consumptionSessions.dismissedAt),
-              ),
+      const [
+        sessionEvents,
+        progressRows,
+        allTracks,
+        allAlbums,
+        allGenres,
+        allAlbumArtists,
+        allArtists,
+      ] = await Promise.all([
+        db
+          .select()
+          .from(schema.consumptionSessions)
+          .where(
+            and(
+              eq(schema.consumptionSessions.userId, userId),
+              eq(schema.consumptionSessions.mediaType, "music"),
+              isNull(schema.consumptionSessions.dismissedAt),
             ),
-          db
-            .select()
-            .from(schema.representationProgress)
-            .where(eq(schema.representationProgress.userId, userId)),
-          db.select().from(schema.musicTracks),
-          db.select().from(schema.albums),
-          db.select().from(schema.albumGenres),
-          db.select().from(schema.albumArtists),
-          db.select().from(schema.musicArtists),
-        ]);
+          ),
+        db
+          .select()
+          .from(schema.representationProgress)
+          .where(eq(schema.representationProgress.userId, userId)),
+        db.select().from(schema.musicTracks),
+        db.select().from(schema.albums),
+        db.select().from(schema.albumGenres),
+        db.select().from(schema.albumArtists),
+        db.select().from(schema.musicArtists),
+      ]);
       const events = sessionEvents.map((ev) => {
         const orig = (ev.originalValuesJson ?? {}) as {
           trackId?: string | null;
@@ -308,7 +338,10 @@ export function createMusicListeningProvider(
       }
 
       const candidates: GoalCandidate[] = [];
-      const playedTracksByAlbum = new Map<string, { trackIds: Set<string>; latestAt: Date; totalMinutes: number }>();
+      const playedTracksByAlbum = new Map<
+        string,
+        { trackIds: Set<string>; latestAt: Date; totalMinutes: number }
+      >();
 
       // 1. Qualifying listening events
       const manualCompletedAlbumIds = new Set<string>();
@@ -371,11 +404,14 @@ export function createMusicListeningProvider(
       // 2. Completed track progress rows (when not already covered by listening events)
       const coveredTrackIds = new Set(
         events
-          .filter((e) => e.qualifying && inPeriod(e.playedAt, period) && e.trackId)
+          .filter(
+            (e) => e.qualifying && inPeriod(e.playedAt, period) && e.trackId,
+          )
           .map((e) => e.trackId!),
       );
       for (const row of progressRows) {
-        if (row.workType !== "track" || !inPeriod(row.updatedAt, period)) continue;
+        if (row.workType !== "track" || !inPeriod(row.updatedAt, period))
+          continue;
         const prov = row.nativeProvenanceJson as {
           rawValue?: Record<string, unknown>;
         } | null;
@@ -518,7 +554,11 @@ export function createCompletedPlaybackProvider(
       if (candidates.length === 0) return [];
 
       const ids = candidates.map((row) => row.workId);
-      const attributes = await loadCandidateAttributes(db, config.subjectType, ids);
+      const attributes = await loadCandidateAttributes(
+        db,
+        config.subjectType,
+        ids,
+      );
       return candidates.map((row) => {
         const value = attributes.get(row.workId) ?? {};
         return {
@@ -550,8 +590,12 @@ async function loadCandidateAttributes(
     for (const row of rows.filter((item) => ids.includes(item.id))) {
       result.set(row.id, {
         title: row.title,
-        genre: genres.filter((genre) => genre.movieId === row.id).map((genre) => genre.name),
-        releaseYear: row.releaseDate ? Number(row.releaseDate.slice(0, 4)) : undefined,
+        genre: genres
+          .filter((genre) => genre.movieId === row.id)
+          .map((genre) => genre.name),
+        releaseYear: row.releaseDate
+          ? Number(row.releaseDate.slice(0, 4))
+          : undefined,
       });
     }
   } else if (subjectType === "tv_episode") {
@@ -560,7 +604,9 @@ async function loadCandidateAttributes(
     for (const row of rows.filter((item) => ids.includes(item.id))) {
       result.set(row.id, {
         title: row.title,
-        genre: genres.filter((genre) => genre.showId === row.showId).map((genre) => genre.name),
+        genre: genres
+          .filter((genre) => genre.showId === row.showId)
+          .map((genre) => genre.name),
         releaseYear: row.airDate ? Number(row.airDate.slice(0, 4)) : undefined,
       });
     }
@@ -578,10 +624,14 @@ async function loadCandidateAttributes(
     const artists = await db.select().from(schema.albumArtists);
     const people = await db.select().from(schema.musicArtists);
     for (const row of rows.filter((item) => ids.includes(item.id))) {
-      const artistIds = artists.filter((artist) => artist.albumId === row.id).map((artist) => artist.artistId);
+      const artistIds = artists
+        .filter((artist) => artist.albumId === row.id)
+        .map((artist) => artist.artistId);
       result.set(row.id, {
         title: row.title,
-        genre: genres.filter((genre) => genre.albumId === row.id).map((genre) => genre.name),
+        genre: genres
+          .filter((genre) => genre.albumId === row.id)
+          .map((genre) => genre.name),
         creatorPersonIds: people
           .filter((artist) => artistIds.includes(artist.id) && artist.peopleId)
           .map((artist) => artist.peopleId!),

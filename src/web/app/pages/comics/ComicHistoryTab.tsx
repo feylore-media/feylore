@@ -14,6 +14,7 @@ import { Button, Input, Select } from "../../../components/primitives";
 import { LoadingState } from "../../../components/states";
 import { Badge, FormField, Notice, Tag } from "../../../components/ui";
 import { WorkDetailSection } from "../../../components/work-detail/WorkDetailSection";
+import { ManualProgressControl } from "../../../components/journal/ManualProgressControl";
 import workStyles from "../../../components/work-detail/work-detail.module.css";
 
 export function ComicHistoryTab({ comic }: { comic: ComicDetail }) {
@@ -98,6 +99,22 @@ export function ComicHistoryTab({ comic }: { comic: ComicDetail }) {
       <WorkDetailSection
         label={t("readingStatusSection", { defaultValue: "Reading status" })}
       >
+        <ManualProgressControl
+          workType="comic"
+          workId={comic.id}
+          mediaType="comics"
+          initialStatus={
+            record?.status === "finished"
+              ? "completed"
+              : record?.status === "reading"
+                ? "in_progress"
+                : null
+          }
+          repeatCount={record?.completedReadCount ?? occurrences.length}
+          onUpdated={() => {
+            void client.invalidateQueries({ queryKey: historyKey });
+          }}
+        />
         <div className={workStyles.historySummaryGrid}>
           <div className={workStyles.heroFactItem}>
             <dt>{t("statusLabel", { defaultValue: "Status" })}</dt>

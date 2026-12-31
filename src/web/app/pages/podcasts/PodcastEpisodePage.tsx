@@ -12,6 +12,8 @@ import type {
 import type { PlaybackManifest } from "@shared/playback";
 import { api } from "../../api";
 import { ItemTags } from "../ItemTags";
+import { ManualProgressControl } from "../../../components/journal/ManualProgressControl";
+import { WorkJournalSection } from "../../../components/journal/WorkJournalSection";
 import { PodcastDescription } from "../../../components/podcasts/PodcastDescription";
 import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
 import { SubjectRatingControl } from "../../../components/ratings/SubjectRatingControl";
@@ -730,9 +732,7 @@ export function PodcastEpisodePage() {
                     {formatPodcastTimestamp(bm.positionSeconds)}
                   </span>
                   <div className={px.epMain}>
-                    <span className={px.epTitle}>
-                      {bm.title || "Bookmark"}
-                    </span>
+                    <span className={px.epTitle}>{bm.title || "Bookmark"}</span>
                     {bm.note && <span className={px.epSub}>{bm.note}</span>}
                   </div>
                   <div className={px.epActions}>
@@ -761,6 +761,17 @@ export function PodcastEpisodePage() {
           )}
         </section>
       )}
+      <ManualProgressControl
+        workType="podcast_episode"
+        workId={episode.id}
+        mediaType="podcasts"
+        durationSeconds={episode.durationSeconds ?? null}
+      />
+      <WorkJournalSection
+        workType="podcast_episode"
+        workId={episode.id}
+        workTitle={episode.title}
+      />
     </div>
   );
 }

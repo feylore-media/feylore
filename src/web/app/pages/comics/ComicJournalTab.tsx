@@ -22,6 +22,7 @@ import {
   Tag,
 } from "../../../components/ui";
 import { WorkDetailSection } from "../../../components/work-detail/WorkDetailSection";
+import { WorkJournalSection } from "../../../components/journal/WorkJournalSection";
 import workStyles from "../../../components/work-detail/work-detail.module.css";
 
 interface ComicBookmarkRow {
@@ -268,6 +269,11 @@ export function ComicJournalTab({ comic }: { comic: ComicDetail }) {
           )}
         </TabPanel>
       </Tabs>
+      <WorkJournalSection
+        workType="comic"
+        workId={comic.id}
+        workTitle={comic.title}
+      />
     </WorkDetailSection>
   );
 }

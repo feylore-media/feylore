@@ -85,7 +85,7 @@ Federation is an **independent opt-in distribution setting** (`federate_enabled`
 
 ## 6. Post-Revocation & Media-Removal Integrity
 
-Personal history tables (`representation_progress`, `consumption_occurrences`, `consumption_sessions`, `user_reviews`, `journal_entries`, `user_bookmarks`, `user_annotations`) avoid destructive `ON DELETE CASCADE` links to representations, files, manifestations, or books in migrations `0025`–`0027` (active once legacy tables are dropped in `0028`).
+Personal history tables (`representation_progress`, `consumption_occurrences`, `consumption_sessions`, `user_reviews`, `journal_entries`, `user_bookmarks`, `user_annotations`) avoid destructive `ON DELETE CASCADE` links to representations, files, manifestations, or books in migrations `0025`–`0028`, with all 15 legacy tables dropped in `0028`.
 
 Each personal record retains a sanitized **`work_snapshot_json`** (`title`, `subtitle`, `mediaType`, `workType`, `workId`, `creators`, `releaseYear`, `identifiers`) containing **no file paths, file IDs, or stream URLs**. When a user loses library access or a file/representation is removed:
 
@@ -105,6 +105,5 @@ Each personal record retains a sanitized **`work_snapshot_json`** (`title`, `sub
 
 ## 8. Known Limitations
 
-- Migrations `0025`–`0027` have passed `pnpm db:check` and server typechecking, but live PostgreSQL execution and populated upgrade verification have **not yet run** in this environment (see [JOURNAL-MATURITY-TRACKER.md](audit/JOURNAL-MATURITY-TRACKER.md)).
 - Full profile/home/social UI projections and operational cross-server federation transport are deferred outside this cycle.
 - Self-hosted instance administrators with direct server/database access are outside the application authorization boundary.

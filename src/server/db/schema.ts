@@ -7,7 +7,6 @@ import type {
   GoodreadsImportRecord,
 } from "../../shared/goodreads-import.js";
 import type { ProfileCosmetics } from "../../shared/profile-cosmetics.js";
-import type { ReadingPositionAnchor } from "../../shared/reading-position.js";
 import { DEFAULT_PROFILE_COSMETICS } from "../../shared/profile-cosmetics.js";
 import { sql, isNull } from "drizzle-orm";
 import {
@@ -5022,8 +5021,6 @@ export const userPlannedItems = pgTable(
   ],
 );
 
-
-
 /**
  * Video markers for intro, recap, credits, post-credits, and chapter skip points.
  */
@@ -5817,7 +5814,10 @@ export const journalEntries = pgTable(
       () => representations.id,
       { onDelete: "set null" },
     ),
-    locationJson: jsonb("location_json").$type<Record<string, unknown> | null>(),
+    locationJson: jsonb("location_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
     nativeProvenanceJson: jsonb("native_provenance_json").$type<Record<
       string,
       unknown
@@ -5876,8 +5876,6 @@ export const journalEntries = pgTable(
     ),
   ],
 );
-
-
 
 // --- Stats: user_stat_facts (see docs/STATS.md) ---
 
@@ -7800,7 +7798,9 @@ export const representationProgress = pgTable(
       () => consumptionOccurrences.id,
       { onDelete: "set null" },
     ),
-    locatorJson: jsonb("locator_json").$type<Record<string, unknown>>().notNull(),
+    locatorJson: jsonb("locator_json")
+      .$type<Record<string, unknown>>()
+      .notNull(),
     nativeProvenanceJson: jsonb("native_provenance_json").$type<Record<
       string,
       unknown
@@ -7833,10 +7833,7 @@ export const representationProgress = pgTable(
       t.workType,
       t.workId,
     ),
-    index("representation_progress_user_updated_idx").on(
-      t.userId,
-      t.updatedAt,
-    ),
+    index("representation_progress_user_updated_idx").on(t.userId, t.updatedAt),
   ],
 );
 
@@ -7852,7 +7849,9 @@ export const occurrencePositions = pgTable(
     sourceType: text("source_type").notNull(),
     connectionId: uuid("connection_id"),
     sourceKey: text("source_key").notNull(),
-    locatorJson: jsonb("locator_json").$type<Record<string, unknown>>().notNull(),
+    locatorJson: jsonb("locator_json")
+      .$type<Record<string, unknown>>()
+      .notNull(),
     nativeProvenanceJson: jsonb("native_provenance_json").$type<Record<
       string,
       unknown
@@ -7908,7 +7907,9 @@ export const progressObservations = pgTable(
     clientId: text("client_id"),
     externalEventId: text("external_event_id"),
     idempotencyKey: text("idempotency_key"),
-    locatorJson: jsonb("locator_json").$type<Record<string, unknown>>().notNull(),
+    locatorJson: jsonb("locator_json")
+      .$type<Record<string, unknown>>()
+      .notNull(),
     nativeProvenanceJson: jsonb("native_provenance_json").$type<Record<
       string,
       unknown
@@ -8083,7 +8084,9 @@ export const journalEntryLocators = pgTable(
       () => representations.id,
       { onDelete: "set null" },
     ),
-    locatorJson: jsonb("locator_json").$type<Record<string, unknown>>().notNull(),
+    locatorJson: jsonb("locator_json")
+      .$type<Record<string, unknown>>()
+      .notNull(),
     uriFragment: text("uri_fragment"),
     mappingQuality: text("mapping_quality").notNull(),
     conversionStrategy: text("conversion_strategy"),
