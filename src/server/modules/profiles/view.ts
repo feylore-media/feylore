@@ -1349,7 +1349,6 @@ export async function buildViewerProfileView(
       customCss: extended.customCss ?? null,
       cosmetics: normalizeProfileCosmetics(extended.cosmetics),
     },
-    guestbookEnabled: extended.guestbookEnabled,
     memberSince: user.createdAt ? user.createdAt.toISOString() : null,
     goals: profileGoals,
     recentAchievements,

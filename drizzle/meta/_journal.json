@@ -225,6 +225,13 @@
       "when": 1799750400000,
       "tag": "0031_social_messaging",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1799836800000,
+      "tag": "0032_social_comments_moderation_invitations",
+      "breakpoints": true
     }
   ]
 }

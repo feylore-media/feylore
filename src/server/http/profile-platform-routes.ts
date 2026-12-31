@@ -16,7 +16,6 @@ import { generateId } from "../security/crypto.js";
 import path from "node:path";
 import {
   extendedProfileUpdateSchema,
-  guestbookEntryInputSchema,
   obsessionInputSchema,
   obsessionReorderSchema,
   profileArtifactInputSchema,
@@ -30,7 +29,6 @@ import {
   buildViewerProfileView,
   filterFollowListForViewer,
 } from "../modules/profiles/view.js";
-import { normalizeProfileCosmetics } from "../../shared/profile-cosmetics.js";
 
 const paginationSchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
@@ -315,87 +313,6 @@ export function registerProfilePlatformRoutes(
         body.orderedIds,
       ),
     };
-  });
-
-  // ---- Guestbook ----
-  app.get("/api/v1/users/:userId/guestbook", async (request) => {
-    const viewer = requireAuth(request);
-    const { userId } = z
-      .object({ userId: z.string().uuid() })
-      .parse(request.params);
-    const query = paginationSchema.parse(request.query);
-    const target = await ctx.profiles.findById(userId);
-    if (!target) throw new NotFoundError("Profile not found");
-    const canView = await ctx.profiles.canViewProfileAsync(target, viewer.id);
-    if (!canView) throw new NotFoundError("Profile not found");
-    const rows = await ctx.profilePlatform.listGuestbook(
-      target.id,
-      query.limit,
-      query.offset,
-    );
-    return {
-      data: rows.map((r) => ({
-        id: r.entry.id,
-        body: r.entry.body,
-        authorUserId: r.author.id,
-        authorDisplayName: r.author.displayName,
-        authorDiscriminator: r.author.discriminator,
-        authorProfileHandle: r.author.profileHandle,
-        authorAvatarUrl: ctx.profiles.avatarUrl(
-          r.author.avatarFileId,
-          r.author.id,
-        ),
-        authorCosmetics: normalizeProfileCosmetics(r.authorCosmetics),
-        isOwn: r.entry.authorUserId === viewer.id,
-        createdAt: r.entry.createdAt.toISOString(),
-        updatedAt: r.entry.updatedAt.toISOString(),
-      })),
-    };
-  });
-
-  app.post("/api/v1/users/:userId/guestbook", async (request, reply) => {
-    const viewer = requireAuth(request);
-    const { userId } = z
-      .object({ userId: z.string().uuid() })
-      .parse(request.params);
-    const body = guestbookEntryInputSchema.parse(request.body);
-    const target = await ctx.profiles.findById(userId);
-    if (!target) throw new NotFoundError("Profile not found");
-    const canView = await ctx.profiles.canViewProfileAsync(target, viewer.id);
-    if (!canView) throw new NotFoundError("Profile not found");
-    const created = await ctx.profilePlatform.postGuestbook(
-      target.id,
-      viewer.id,
-      body.body,
-    );
-    if (!created) throw new NotFoundError("Entry not found");
-    reply.status(201);
-    return { data: created };
-  });
-
-  app.patch("/api/v1/profiles/guestbook/:entryId", async (request) => {
-    const viewer = requireAuth(request);
-    const { entryId } = z
-      .object({ entryId: z.string().uuid() })
-      .parse(request.params);
-    const body = guestbookEntryInputSchema.parse(request.body);
-    return {
-      data: await ctx.profilePlatform.editGuestbookEntry(
-        entryId,
-        viewer.id,
-        body.body,
-      ),
-    };
-  });
-
-  app.delete("/api/v1/profiles/guestbook/:entryId", async (request, reply) => {
-    const viewer = requireAuth(request);
-    const { entryId } = z
-      .object({ entryId: z.string().uuid() })
-      .parse(request.params);
-    await ctx.profilePlatform.deleteGuestbookEntry(entryId, viewer.id);
-    reply.status(204);
-    return null;
   });
 
   // Banner upload, retrieval, and removal (managed storage only)

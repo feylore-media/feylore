@@ -1,9 +1,8 @@
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import {
   ConflictError,
-  ForbiddenError,
   NotFoundError,
   ValidationError,
 } from "../../../shared/errors.js";
@@ -107,9 +106,6 @@ export class ProfilePlatformService {
       updates.customCss = input.customCss
         ? sanitizeProfileCss(input.customCss)
         : null;
-    }
-    if (input.guestbookEnabled !== undefined) {
-      updates.guestbookEnabled = input.guestbookEnabled;
     }
     if (input.cosmetics !== undefined) {
       // Merge onto existing cosmetics so future cosmetic classes survive a
@@ -577,99 +573,6 @@ export class ProfilePlatformService {
         .where(eq(schema.userProfileArtifacts.id, orderedIds[i]!));
     }
     return this.listArtifacts(userId);
-  }
-
-  // ---- Guestbook ----
-
-  async listGuestbook(profileUserId: string, limit = 20, offset = 0) {
-    const rows = await this.db
-      .select({
-        entry: schema.profileGuestbookEntries,
-        author: schema.users,
-        authorCosmetics: schema.userProfiles.cosmetics,
-      })
-      .from(schema.profileGuestbookEntries)
-      .innerJoin(
-        schema.users,
-        eq(schema.users.id, schema.profileGuestbookEntries.authorUserId),
-      )
-      .leftJoin(
-        schema.userProfiles,
-        eq(schema.userProfiles.userId, schema.users.id),
-      )
-      .where(
-        and(
-          eq(schema.profileGuestbookEntries.profileUserId, profileUserId),
-          isNull(schema.profileGuestbookEntries.deletedAt),
-        ),
-      )
-      .orderBy(desc(schema.profileGuestbookEntries.createdAt))
-      .limit(Math.min(limit, 50))
-      .offset(offset);
-    return rows;
-  }
-
-  async postGuestbook(
-    profileUserId: string,
-    authorUserId: string,
-    body: string,
-  ) {
-    const profile = await this.ensureUserProfile(profileUserId);
-    if (!profile.guestbookEnabled && profileUserId !== authorUserId) {
-      throw new ForbiddenError("Guestbook is disabled");
-    }
-    const trimmed = body.trim();
-    if (!trimmed) throw new ValidationError("Entry cannot be empty");
-    if (trimmed.length > 1000) throw new ValidationError("Entry is too long");
-    const id = generateId();
-    await this.db.insert(schema.profileGuestbookEntries).values({
-      id,
-      profileUserId,
-      authorUserId,
-      body: trimmed,
-    });
-    return this.db.query.profileGuestbookEntries.findFirst({
-      where: eq(schema.profileGuestbookEntries.id, id),
-    });
-  }
-
-  async editGuestbookEntry(
-    entryId: string,
-    authorUserId: string,
-    body: string,
-  ) {
-    const row = await this.db.query.profileGuestbookEntries.findFirst({
-      where: eq(schema.profileGuestbookEntries.id, entryId),
-    });
-    if (!row || row.deletedAt) throw new NotFoundError("Entry not found");
-    if (row.authorUserId !== authorUserId) {
-      throw new ForbiddenError("You can only edit your own entries");
-    }
-    const trimmed = body.trim();
-    if (!trimmed) throw new ValidationError("Entry cannot be empty");
-    await this.db
-      .update(schema.profileGuestbookEntries)
-      .set({ body: trimmed.slice(0, 1000), updatedAt: new Date() })
-      .where(eq(schema.profileGuestbookEntries.id, entryId));
-    return this.db.query.profileGuestbookEntries.findFirst({
-      where: eq(schema.profileGuestbookEntries.id, entryId),
-    });
-  }
-
-  async deleteGuestbookEntry(entryId: string, viewerUserId: string) {
-    const row = await this.db.query.profileGuestbookEntries.findFirst({
-      where: eq(schema.profileGuestbookEntries.id, entryId),
-    });
-    if (!row || row.deletedAt) throw new NotFoundError("Entry not found");
-    const isAuthor = row.authorUserId === viewerUserId;
-    const isOwner = row.profileUserId === viewerUserId;
-    if (!isAuthor && !isOwner) {
-      throw new ForbiddenError("Not allowed to delete this entry");
-    }
-    await this.db
-      .update(schema.profileGuestbookEntries)
-      .set({ deletedAt: new Date(), updatedAt: new Date() })
-      .where(eq(schema.profileGuestbookEntries.id, entryId));
   }
 
   bannerUrl(

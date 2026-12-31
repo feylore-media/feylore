@@ -2,7 +2,11 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { AppContext } from "../context.js";
 import { requireAuth } from "./auth-hooks.js";
-import { socialSubscriptionUpdateSchema } from "../../shared/social.js";
+import {
+  SOCIAL_COMMENT_TARGET_TYPES,
+  socialSubscriptionUpdateSchema,
+} from "../../shared/social.js";
+import { PERMISSIONS } from "../../shared/permissions.js";
 
 export function registerSocialRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get("/api/v1/social/relationships/:userId", async (request) => {
@@ -154,6 +158,91 @@ export function registerSocialRoutes(app: FastifyInstance, ctx: AppContext) {
         targetUserId,
         body,
       ),
+    };
+  });
+
+  // ---- Unified Comments & Reactions ----
+
+  app.get("/api/v1/social/comments", async (request) => {
+    const viewer = requireAuth(request);
+    const query = z
+      .object({
+        targetType: z.enum(SOCIAL_COMMENT_TARGET_TYPES),
+        targetId: z.string().uuid(),
+        limit: z.coerce.number().int().min(1).max(100).default(50),
+      })
+      .parse(request.query ?? {});
+    return {
+      data: await ctx.socialComments.listComments(
+        viewer,
+        query.targetType,
+        query.targetId,
+        query.limit,
+      ),
+    };
+  });
+
+  app.post("/api/v1/social/comments", async (request, reply) => {
+    const viewer = requireAuth(request);
+    const created = await ctx.socialComments.createComment(
+      viewer,
+      request.body,
+    );
+    reply.status(201);
+    return { data: created };
+  });
+
+  app.patch("/api/v1/social/comments/:id", async (request) => {
+    const viewer = requireAuth(request);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    return {
+      data: await ctx.socialComments.editComment(viewer, id, request.body),
+    };
+  });
+
+  app.delete("/api/v1/social/comments/:id", async (request) => {
+    const viewer = requireAuth(request);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    await ctx.socialComments.deleteComment(viewer, id);
+    return { data: { ok: true } };
+  });
+
+  app.post("/api/v1/social/reactions", async (request) => {
+    const viewer = requireAuth(request);
+    return {
+      data: await ctx.socialComments.toggleReaction(viewer, request.body),
+    };
+  });
+
+  // ---- Reported-Content Moderation ----
+
+  app.post("/api/v1/social/reports", async (request, reply) => {
+    const viewer = requireAuth(request);
+    const report = await ctx.moderation.createReport(viewer, request.body);
+    reply.status(201);
+    return { data: report };
+  });
+
+  app.get("/api/v1/admin/moderation/reports", async (request) => {
+    const viewer = requireAuth(request);
+    ctx.authz.require(viewer, PERMISSIONS.USERS_READ);
+    const { status, limit } = z
+      .object({
+        status: z
+          .enum(["open", "reviewing", "resolved", "dismissed", "all"])
+          .default("open"),
+        limit: z.coerce.number().int().min(1).max(100).default(50),
+      })
+      .parse(request.query ?? {});
+    return { data: await ctx.moderation.listReports(status, limit) };
+  });
+
+  app.post("/api/v1/admin/moderation/reports/:id/action", async (request) => {
+    const viewer = requireAuth(request);
+    ctx.authz.require(viewer, PERMISSIONS.USERS_WRITE);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    return {
+      data: await ctx.moderation.decideReport(viewer, id, request.body),
     };
   });
 }

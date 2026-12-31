@@ -262,6 +262,10 @@ const AdminUsersPage = lazyPage(
   () => import("./pages/admin/AdminUsersPage"),
   "AdminUsersPage",
 );
+const AdminModerationPage = lazyPage(
+  () => import("./pages/admin/AdminModerationPage"),
+  "AdminModerationPage",
+);
 const AdminRolesPage = lazyPage(
   () => import("./pages/admin/AdminRolesPage"),
   "AdminRolesPage",
@@ -1083,6 +1087,14 @@ function Bootstrap() {
             element={
               <AdminSectionRoute sectionId="permissions">
                 <AdminPermissionsPage />
+              </AdminSectionRoute>
+            }
+          />
+          <Route
+            path="access/moderation"
+            element={
+              <AdminSectionRoute sectionId="moderation">
+                <AdminModerationPage />
               </AdminSectionRoute>
             }
           />

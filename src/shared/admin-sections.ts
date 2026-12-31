@@ -177,6 +177,12 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     items: [
       item("users", "/admin/access/users", "users", PERMISSIONS.USERS_READ),
       item("roles", "/admin/access/roles", "roles", PERMISSIONS.ROLES_READ),
+      item(
+        "moderation",
+        "/admin/access/moderation",
+        "audit",
+        PERMISSIONS.USERS_READ,
+      ),
     ],
   },
   {

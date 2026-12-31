@@ -30,7 +30,6 @@ export const PROFILE_LINK_LABEL_MAX = 60;
 export const PROFILE_LINK_URL_MAX = 2048;
 export const PROFILE_OBSESSION_MAX = 3;
 export const PROFILE_OBSESSION_NOTE_MAX = 140;
-export const PROFILE_GUESTBOOK_BODY_MAX = 1000;
 export const PROFILE_ARTIFACT_CONFIG_MAX_BYTES = 8000;
 
 export const profileArtifactSizes = ["small", "medium", "wide"] as const;
@@ -209,10 +208,6 @@ export const profileArtifactReorderSchema = z.object({
   orderedIds: z.array(z.string().uuid()).min(1).max(50),
 });
 
-export const guestbookEntryInputSchema = z.object({
-  body: z.string().min(1).max(PROFILE_GUESTBOOK_BODY_MAX),
-});
-
 const PROFILE_ACCENT_HEX_RE = /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/;
 
 const profileAccentSchema = z
@@ -251,7 +246,6 @@ export const extendedProfileUpdateSchema = z.object({
     .nullable()
     .optional(),
   customCss: z.string().max(PROFILE_CUSTOM_CSS_MAX).nullable().optional(),
-  guestbookEnabled: z.boolean().optional(),
   cosmetics: cosmeticsUpdateSchema.optional(),
 });
 
@@ -428,7 +422,6 @@ export interface ViewerProfileView {
     customCss: string | null;
     cosmetics: ProfileCosmetics;
   };
-  guestbookEnabled: boolean;
   /** ISO timestamp of account creation; used for sparse-profile empty states. */
   memberSince: string | null;
   goals: ProfileGoalView[];

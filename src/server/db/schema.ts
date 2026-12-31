@@ -6513,7 +6513,6 @@ export const userProfiles = pgTable("user_profiles", {
     .$type<ProfileCosmetics>()
     .notNull()
     .default(DEFAULT_PROFILE_COSMETICS),
-  guestbookEnabled: boolean("guestbook_enabled").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -6661,34 +6660,6 @@ export const userProfileArtifacts = pgTable(
   (t) => [
     index("user_profile_artifacts_user_sort_idx").on(t.userId, t.sortOrder),
     index("user_profile_artifacts_user_idx").on(t.userId),
-  ],
-);
-
-export const profileGuestbookEntries = pgTable(
-  "profile_guestbook_entries",
-  {
-    id: uuid("id").primaryKey(),
-    profileUserId: uuid("profile_user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    authorUserId: uuid("author_user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    body: text("body").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-    deletedAt: timestamp("deleted_at", { withTimezone: true }),
-  },
-  (t) => [
-    index("profile_guestbook_profile_created_idx").on(
-      t.profileUserId,
-      t.createdAt,
-    ),
-    index("profile_guestbook_author_idx").on(t.authorUserId),
   ],
 );
 
@@ -8534,3 +8505,158 @@ export const userMessagingPreferences = pgTable("user_messaging_preferences", {
     .notNull()
     .defaultNow(),
 });
+
+
+// --- Social Comments, Reactions, Moderation, Recommendations & Invitations (Waves S4-S5) ---
+
+export const socialComments = pgTable(
+  "social_comments",
+  {
+    id: uuid("id").primaryKey(),
+    targetType: text("target_type").notNull(),
+    targetId: uuid("target_id").notNull(),
+    parentCommentId: uuid("parent_comment_id"),
+    authorUserId: uuid("author_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    spoilerProtected: boolean("spoiler_protected").notNull().default(false),
+    editedAt: timestamp("edited_at", { withTimezone: true }),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("social_comments_target_idx").on(
+      t.targetType,
+      t.targetId,
+      t.createdAt,
+    ),
+  ],
+);
+
+export const socialReactions = pgTable(
+  "social_reactions",
+  {
+    targetType: text("target_type").notNull(),
+    targetId: uuid("target_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    emoji: text("emoji").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.targetType, t.targetId, t.userId, t.emoji] }),
+    index("social_reactions_target_idx").on(t.targetType, t.targetId),
+  ],
+);
+
+export const contentReports = pgTable(
+  "content_reports",
+  {
+    id: uuid("id").primaryKey(),
+    reporterUserId: uuid("reporter_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    targetType: text("target_type").notNull(),
+    targetId: uuid("target_id").notNull(),
+    reason: text("reason").notNull(),
+    details: text("details"),
+    contextSnapshotJson: jsonb("context_snapshot_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    status: text("status").notNull().default("open"),
+    reviewedByUserId: uuid("reviewed_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    resolutionNote: text("resolution_note"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("content_reports_status_created_idx").on(t.status, t.createdAt),
+  ],
+);
+
+export const moderationActions = pgTable("moderation_actions", {
+  id: uuid("id").primaryKey(),
+  reportId: uuid("report_id").references(() => contentReports.id, {
+    onDelete: "set null",
+  }),
+  moderatorUserId: uuid("moderator_user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  targetUserId: uuid("target_user_id").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  actionType: text("action_type").notNull(),
+  reason: text("reason"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const socialRecommendations = pgTable(
+  "social_recommendations",
+  {
+    id: uuid("id").primaryKey(),
+    senderUserId: uuid("sender_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    recipientUserId: uuid("recipient_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    targetType: text("target_type").notNull(),
+    targetId: text("target_id").notNull(),
+    workType: text("work_type"),
+    note: text("note"),
+    state: text("state").notNull().default("pending"),
+    respondedAt: timestamp("responded_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("social_recommendations_recipient_idx").on(
+      t.recipientUserId,
+      t.state,
+      t.createdAt,
+    ),
+  ],
+);
+
+export const socialInvitations = pgTable(
+  "social_invitations",
+  {
+    id: uuid("id").primaryKey(),
+    kind: text("kind").notNull(),
+    targetId: uuid("target_id").notNull(),
+    inviterUserId: uuid("inviter_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    inviteeUserId: uuid("invitee_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    message: text("message"),
+    state: text("state").notNull().default("pending"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    respondedAt: timestamp("responded_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("social_invitations_invitee_idx").on(
+      t.inviteeUserId,
+      t.state,
+      t.createdAt,
+    ),
+  ],
+);

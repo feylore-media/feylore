@@ -41,7 +41,6 @@ import {
   SettingsFeedbackBanner,
   SettingsPageHeader,
   SettingsPageShell,
-  SettingsToggleRow,
 } from "../../components/settings/SettingsScaffold";
 import {
   PROFILE_USERNAME_ACCENT_STYLES,
@@ -56,9 +55,9 @@ import {
   type ViewerProfileView,
 } from "@shared/profile-platform";
 
-type Section = "profile" | "customize" | "appearance" | "guestbook";
+type Section = "profile" | "customize" | "appearance";
 
-const SECTIONS: Section[] = ["profile", "customize", "appearance", "guestbook"];
+const SECTIONS: Section[] = ["profile", "customize", "appearance"];
 
 const COLOR_DEFAULT = "default";
 
@@ -75,7 +74,6 @@ interface ExtendedRow {
   surfaceTreatment: string | null;
   customCss: string | null;
   cosmetics: ProfileCosmetics;
-  guestbookEnabled: boolean;
 }
 
 interface ArtifactRow {
@@ -181,9 +179,6 @@ export function SettingsProfilePage() {
       }
       if ("customCss" in patch) payload.customCss = patch.customCss;
       if ("cosmetics" in patch) payload.cosmetics = patch.cosmetics;
-      if ("guestbookEnabled" in patch) {
-        payload.guestbookEnabled = patch.guestbookEnabled;
-      }
 
       const res = await api<{ data: ExtendedRow }>("/profiles/me", {
         method: "PATCH",
@@ -213,7 +208,6 @@ export function SettingsProfilePage() {
     customize: t("profileTabFeaturedContent", {
       defaultValue: "Featured content",
     }),
-    guestbook: t("profileTabGuestbook", { defaultValue: "Guestbook" }),
   };
 
   const previewBannerUrl = extended?.bannerFileId
@@ -259,7 +253,6 @@ export function SettingsProfilePage() {
                 <Tab id="profile">{sectionLabels.profile}</Tab>
                 <Tab id="appearance">{sectionLabels.appearance}</Tab>
                 <Tab id="customize">{sectionLabels.customize}</Tab>
-                <Tab id="guestbook">{sectionLabels.guestbook}</Tab>
               </TabList>
               <TabPanel id="profile">
                 <ProfileSection
@@ -285,13 +278,6 @@ export function SettingsProfilePage() {
                   artifacts={artifacts}
                   onReload={() => void load()}
                   onFeedback={setFeedback}
-                />
-              </TabPanel>
-              <TabPanel id="guestbook">
-                <GuestbookPrefsSection
-                  extended={extended}
-                  saving={saving}
-                  onSave={saveExtended}
                 />
               </TabPanel>
             </Tabs>
@@ -1388,35 +1374,6 @@ function NameStyleEditor({
         Save name style
       </Button>
     </section>
-  );
-}
-
-function GuestbookPrefsSection({
-  extended,
-  saving,
-  onSave,
-}: {
-  extended: ExtendedRow;
-  saving: boolean;
-  onSave: (patch: Partial<ExtendedRow>) => void;
-}) {
-  const { t } = useTranslation("settings");
-  return (
-    <FormSection
-      title={t("profileTabGuestbook", { defaultValue: "Guestbook" })}
-      description={t("guestbookPrefsLead", {
-        defaultValue:
-          "Guestbook is deliberately simple: no threads, attachments, or reactions.",
-      })}
-    >
-      <SettingsToggleRow
-        id="profile-guestbook-enabled"
-        label={t("enableGuestbook", { defaultValue: "Enable guestbook" })}
-        checked={extended.guestbookEnabled}
-        disabled={saving}
-        onChange={(checked) => onSave({ guestbookEnabled: checked })}
-      />
-    </FormSection>
   );
 }
 

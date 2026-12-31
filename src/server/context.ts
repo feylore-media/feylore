@@ -100,6 +100,8 @@ import { ChallengeService } from "./modules/challenges/service.js";
 import { ProfileService } from "./modules/users/profile-service.js";
 import { ProfilePlatformService } from "./modules/profiles/service.js";
 import { SocialRelationshipService } from "./modules/social/relationships.js";
+import { SocialCommentService } from "./modules/social/comments.js";
+import { ModerationService } from "./modules/social/moderation.js";
 import { MessagingService } from "./modules/messaging/service.js";
 import { ConversationExpansionService } from "./modules/messaging/expansion.js";
 import { UserAdminService } from "./modules/users/admin-service.js";
@@ -207,6 +209,8 @@ export interface AppContext {
   clubOverview: ClubOverviewService;
   userBlocks: UserBlockService;
   socialRelationships: SocialRelationshipService;
+  socialComments: SocialCommentService;
+  moderation: ModerationService;
   messaging: MessagingService;
   conversationExpansion: ConversationExpansionService;
   mentions: MentionService;
@@ -465,6 +469,13 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const userBlocks = new UserBlockService(db);
   const socialRelationships = new SocialRelationshipService(db, userBlocks);
   profilePlatform.setRelationships(socialRelationships);
+  const socialComments = new SocialCommentService(
+    db,
+    userBlocks,
+    profiles,
+    shelves,
+  );
+  const moderation = new ModerationService(db);
   const federationPolicy = new FederationPolicyService(db, systemSettings);
   const audience = new ContentAudiencePolicyService(db, federationPolicy);
   const realtime = new RealtimeHub(db, config.DATABASE_URL);
@@ -901,6 +912,8 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     clubOverview,
     userBlocks,
     socialRelationships,
+    socialComments,
+    moderation,
     messaging,
     conversationExpansion,
     mentions,

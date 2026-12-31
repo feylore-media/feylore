@@ -4,10 +4,10 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../app/api";
 import {
   type ProfileAchievementView,
-  type ProfileCosmetics,
   type ViewerProfileView,
 } from "@shared/profile-platform";
-import { UserAvatar, UserIdentity } from "../users";
+import { UserIdentity } from "../users";
+import { CommentThread } from "../social/CommentThread";
 import { ARTIFACT_REGISTRY } from "./artifactRegistry";
 import { AchievementIcon } from "../achievements/AchievementIcon";
 import { ChallengeProfileSection } from "../../app/pages/ChallengePages";
@@ -43,7 +43,7 @@ export function ProfileView({ handle }: { handle: string }) {
   >(null);
   const [followList, setFollowList] = useState<FollowPerson[]>([]);
   const [activeTab, setActiveTab] = useState<
-    "stats" | "guestbook" | "goals" | null
+    "stats" | "comments" | "goals" | null
   >(null);
 
   useEffect(() => {
@@ -114,9 +114,7 @@ export function ProfileView({ handle }: { handle: string }) {
   const showStatsTab = normalizedArtifacts.some(
     ({ artifact }) => artifact.artifactType === "stats",
   );
-  const showGuestbookTab = profile
-    ? profile.guestbookEnabled || profile.isOwner
-    : false;
+  const showCommentsTab = Boolean(profile);
   const showGoalsTab = profile ? profile.goals.length > 0 : false;
   const statsArtifact = normalizedArtifacts.find(
     ({ artifact }) => artifact.artifactType === "stats",
@@ -126,15 +124,15 @@ export function ProfileView({ handle }: { handle: string }) {
   );
 
   useEffect(() => {
-    if (!showStatsTab && !showGuestbookTab && !showGoalsTab) {
+    if (!showStatsTab && !showCommentsTab && !showGoalsTab) {
       setActiveTab(null);
       return;
     }
     if (activeTab === "stats" && showStatsTab) return;
-    if (activeTab === "guestbook" && showGuestbookTab) return;
+    if (activeTab === "comments" && showCommentsTab) return;
     if (activeTab === "goals" && showGoalsTab) return;
-    setActiveTab(showStatsTab ? "stats" : showGoalsTab ? "goals" : "guestbook");
-  }, [activeTab, showGoalsTab, showGuestbookTab, showStatsTab]);
+    setActiveTab(showStatsTab ? "stats" : showGoalsTab ? "goals" : "comments");
+  }, [activeTab, showGoalsTab, showCommentsTab, showStatsTab]);
 
   async function toggleFollow() {
     if (!profile || followBusy) return;
@@ -318,7 +316,7 @@ export function ProfileView({ handle }: { handle: string }) {
 
       <ChallengeProfileSection userId={profile.id} />
 
-      {(showStatsTab || showGuestbookTab || showGoalsTab) && (
+      {(showStatsTab || showCommentsTab || showGoalsTab) && (
         <nav
           className={styles.profileTabs}
           aria-label={t("profileSections", {
@@ -335,14 +333,14 @@ export function ProfileView({ handle }: { handle: string }) {
               {t("tabStats", { defaultValue: "Stats" })}
             </button>
           )}
-          {showGuestbookTab && (
+          {showCommentsTab && (
             <button
               type="button"
               className={styles.profileTab}
-              onClick={() => setActiveTab("guestbook")}
-              aria-current={activeTab === "guestbook" ? "page" : undefined}
+              onClick={() => setActiveTab("comments")}
+              aria-current={activeTab === "comments" ? "page" : undefined}
             >
-              {t("tabGuestbook", { defaultValue: "Guestbook" })}
+              {t("tabComments", { defaultValue: "Comments" })}
             </button>
           )}
           {showGoalsTab && (
@@ -362,12 +360,15 @@ export function ProfileView({ handle }: { handle: string }) {
         <div className={styles.profileTabContent}>{statsArtifact.body}</div>
       )}
 
-      {activeTab === "guestbook" && (
-        <GuestbookSection
-          userId={profile.id}
-          enabled={profile.guestbookEnabled}
-          isOwner={profile.isOwner}
-        />
+      {activeTab === "comments" && profile && (
+        <div className={styles.profileTabContent}>
+          <CommentThread
+            targetType="profile"
+            targetId={profile.id}
+            ownerUserId={profile.id}
+            title={t("profileComments", { defaultValue: "Comments" })}
+          />
+        </div>
       )}
 
       {activeTab === "goals" && profile && (
@@ -398,12 +399,15 @@ export function ProfileView({ handle }: { handle: string }) {
         </section>
       )}
 
-      {activeTab === null && showGuestbookTab && (
-        <GuestbookSection
-          userId={profile.id}
-          enabled={profile.guestbookEnabled}
-          isOwner={profile.isOwner}
-        />
+      {activeTab === null && showCommentsTab && profile && (
+        <div className={styles.profileTabContent}>
+          <CommentThread
+            targetType="profile"
+            targetId={profile.id}
+            ownerUserId={profile.id}
+            title={t("profileComments", { defaultValue: "Comments" })}
+          />
+        </div>
       )}
     </div>
   );
@@ -617,215 +621,5 @@ function FollowDialog({
         )}
       </div>
     </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Guestbook — the page footer and social sign-off. Pinned to the      */
-/* bottom, outside the artifact grid; never a movable artifact.        */
-/* ------------------------------------------------------------------ */
-
-type GuestbookEntry = {
-  id: string;
-  body: string;
-  authorUserId: string;
-  authorDisplayName: string;
-  authorDiscriminator?: string | null;
-  authorProfileHandle?: string | null;
-  authorAvatarUrl?: string;
-  authorCosmetics?: ProfileCosmetics | null;
-  isOwn: boolean;
-  createdAt: string;
-};
-
-function GuestbookSection({
-  userId,
-  enabled,
-  isOwner,
-}: {
-  userId: string;
-  enabled: boolean;
-  isOwner: boolean;
-}) {
-  const { t } = useTranslation("profile");
-  const [entries, setEntries] = useState<GuestbookEntry[]>([]);
-  const [total, setTotal] = useState<number | null>(null);
-  const [body, setBody] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!enabled && !isOwner) return;
-    let live = true;
-    void api<{ data: GuestbookEntry[] }>(
-      `/users/${encodeURIComponent(userId)}/guestbook?limit=20`,
-    )
-      .then((res) => {
-        if (!live) return;
-        setEntries(res.data);
-        setTotal(res.data.length);
-      })
-      .catch(() => {
-        if (live) setEntries([]);
-      });
-    return () => {
-      live = false;
-    };
-  }, [userId, enabled, isOwner]);
-
-  if (!enabled && !isOwner) return null;
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    const trimmed = body.trim();
-    if (!trimmed || busy) return;
-    setBusy(true);
-    setMessage(null);
-    try {
-      await api(`/users/${encodeURIComponent(userId)}/guestbook`, {
-        method: "POST",
-        body: JSON.stringify({ body: trimmed }),
-      });
-      setBody("");
-      const res = await api<{ data: GuestbookEntry[] }>(
-        `/users/${encodeURIComponent(userId)}/guestbook?limit=20`,
-      );
-      setEntries(res.data);
-      setTotal(res.data.length);
-    } catch (err) {
-      setMessage(
-        err instanceof Error
-          ? err.message
-          : t("guestbookError", { defaultValue: "Could not post entry." }),
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function remove(entryId: string) {
-    setMessage(null);
-    try {
-      await api(`/profiles/guestbook/${entryId}`, { method: "DELETE" });
-      setEntries((prev) => prev.filter((e) => e.id !== entryId));
-      setTotal((prev) => (prev === null ? null : Math.max(0, prev - 1)));
-    } catch (err) {
-      setMessage(
-        err instanceof Error
-          ? err.message
-          : t("guestbookDeleteError", {
-              defaultValue: "Could not delete entry.",
-            }),
-      );
-    }
-  }
-
-  return (
-    <footer
-      className={styles.guestbook}
-      aria-label={t("guestbook", { defaultValue: "Guestbook" })}
-    >
-      <h2 className={styles.profileArtifactTitle}>
-        {t("guestbook", { defaultValue: "Guestbook" })}
-        {total !== null && (
-          <span className={styles.artifactMeta}>
-            {" "}
-            ·{" "}
-            {t("guestbookCount", {
-              defaultValue: "{{count}} entries",
-              count: total,
-            })}
-          </span>
-        )}
-      </h2>
-      {!enabled && isOwner && (
-        <p className={styles.artifactMeta}>
-          {t("guestbookDisabled", {
-            defaultValue: "Guestbook is disabled. Enable it in ",
-          })}
-          <Link to="/settings/profile">
-            {t("profileSettings", { defaultValue: "profile settings" })}
-          </Link>
-          .
-        </p>
-      )}
-      {entries.length === 0 ? (
-        <p className={styles.artifactMeta}>
-          {t("guestbookEmpty", {
-            defaultValue: "No messages yet — be the first to sign.",
-          })}
-        </p>
-      ) : (
-        <ul className={styles.guestbookList}>
-          {entries.map((entry) => (
-            <li key={entry.id} className={styles.guestbookEntry}>
-              <UserAvatar
-                displayName={entry.authorDisplayName}
-                avatarUrl={entry.authorAvatarUrl}
-                size="sm"
-              />
-              <div className={styles.guestbookBody}>
-                <p className={styles.guestbookAuthor}>
-                  <UserIdentity
-                    user={{
-                      id: entry.authorUserId,
-                      displayName: entry.authorDisplayName,
-                      discriminator: entry.authorDiscriminator ?? null,
-                      profileHandle: entry.authorProfileHandle ?? null,
-                      avatarUrl: entry.authorAvatarUrl,
-                      cosmetics: entry.authorCosmetics ?? null,
-                    }}
-                    variant="compact"
-                  />
-                </p>
-                <p className={styles.guestbookText}>{entry.body}</p>
-                <p className={styles.artifactMeta}>
-                  <time dateTime={entry.createdAt}>
-                    {new Date(entry.createdAt).toLocaleDateString()}
-                  </time>
-                  {(entry.isOwn || isOwner) && (
-                    <>
-                      {" · "}
-                      <button
-                        type="button"
-                        className={styles.inlineButton}
-                        onClick={() => void remove(entry.id)}
-                      >
-                        {t("delete", { defaultValue: "Delete" })}
-                      </button>
-                    </>
-                  )}
-                </p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      {(enabled || isOwner) && (
-        <form onSubmit={(e) => void submit(e)} className={styles.guestbookForm}>
-          <label htmlFor="guestbook-body">
-            {t("leaveMessage", { defaultValue: "Leave a message" })}
-          </label>
-          <textarea
-            id="guestbook-body"
-            value={body}
-            rows={3}
-            maxLength={1000}
-            onChange={(e) => setBody(e.target.value)}
-            placeholder={t("guestbookPlaceholder", {
-              defaultValue: "Sign the guestbook",
-            })}
-          />
-          <button type="submit" disabled={busy || !body.trim()}>
-            {t("post", { defaultValue: "Post" })}
-          </button>
-        </form>
-      )}
-      {message && (
-        <p role="status" className={styles.artifactMeta}>
-          {message}
-        </p>
-      )}
-    </footer>
   );
 }
