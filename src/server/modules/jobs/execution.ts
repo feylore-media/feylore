@@ -68,7 +68,10 @@ export class JobExecution {
   private dispatchWorkerStarted = false;
   private metadataCacheScheduleEnsured = false;
   private listenClient?: pg.Client;
-  private settingsCache = new Map<string, { value: unknown; expiresAt: number }>();
+  private settingsCache = new Map<
+    string,
+    { value: unknown; expiresAt: number }
+  >();
 
   get workerIdentity() {
     return this.workerId;
@@ -125,6 +128,9 @@ export class JobExecution {
       .catch(() => {});
   }
 
+  private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+  private reconnectAttempt = 0;
+
   private async startNotificationListener() {
     if (this.listenClient || !this.connectionString || this.stopped) return;
     const client = new pg.Client({ connectionString: this.connectionString });
@@ -135,16 +141,26 @@ export class JobExecution {
         .then(() => this.pollSharedQueueImmediately())
         .catch(() => {});
     });
-    client.on("error", () => {
+    const scheduleReconnect = () => {
       if (this.listenClient === client) this.listenClient = undefined;
       void client.end().catch(() => {});
-    });
+      if (this.stopped || this.reconnectTimer) return;
+      const delayMs = Math.min(30_000, 1_000 * 2 ** this.reconnectAttempt);
+      this.reconnectAttempt = Math.min(5, this.reconnectAttempt + 1);
+      this.reconnectTimer = setTimeout(() => {
+        this.reconnectTimer = undefined;
+        void this.startNotificationListener();
+      }, delayMs);
+      this.reconnectTimer.unref();
+    };
+    client.on("error", scheduleReconnect);
+    client.on("end", scheduleReconnect);
     try {
       await client.connect();
       await client.query(`LISTEN ${JOB_NOTIFY_CHANNEL}`);
+      this.reconnectAttempt = 0;
     } catch {
-      if (this.listenClient === client) this.listenClient = undefined;
-      void client.end().catch(() => {});
+      scheduleReconnect();
     }
   }
 
@@ -156,17 +172,9 @@ export class JobExecution {
       })
       .catch(() => []);
     for (const delivery of jobs ?? []) {
-      void this.deliver(
-        delivery.data.key,
-        delivery.id,
-        delivery.data.runId,
-      )
-        .catch(() => {})
-        .finally(() =>
-          this.boss
-            .complete(SHARED_DISPATCH_QUEUE, delivery.id)
-            .catch(() => {}),
-        );
+      void this.deliver(delivery.data.key, delivery.id, delivery.data.runId)
+        .then(() => this.boss.complete(SHARED_DISPATCH_QUEUE, delivery.id))
+        .catch(() => {});
     }
   }
 

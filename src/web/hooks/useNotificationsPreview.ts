@@ -7,6 +7,7 @@ import {
   markNotificationRead,
   markNotificationSeen,
 } from "../app/notifications-api";
+import { useRealtimeOptional } from "../realtime/RealtimeProvider";
 
 export interface NotificationsPreviewState {
   notifications: NotificationPublic[];
@@ -28,7 +29,6 @@ export interface NotificationsPreviewState {
 }
 
 const PREVIEW_LIMIT = 5;
-const UNREAD_POLL_MS = 30_000;
 
 /**
  * Drives the account-popover notification preview and the header unread badge.
@@ -36,6 +36,7 @@ const UNREAD_POLL_MS = 30_000;
  * scoped to the preview surface (latest items + badge count).
  */
 export function useNotificationsPreview(): NotificationsPreviewState {
+  const realtime = useRealtimeOptional();
   const [notifications, setNotifications] = useState<NotificationPublic[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [hasMore, setHasMore] = useState(false);
@@ -61,23 +62,34 @@ export function useNotificationsPreview(): NotificationsPreviewState {
   }, []);
 
   useEffect(() => {
-    let active = true;
     void reload();
-    const timer = setInterval(() => {
-      if (!active) return;
-      fetchUnreadNotificationCount()
-        .then((res) => {
-          if (active) setUnreadCount(res.data.count);
-        })
-        .catch(() => {
-          // Keep the last known badge value; polling retries shortly.
-        });
-    }, UNREAD_POLL_MS);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
   }, [reload]);
+
+  useEffect(() => {
+    if (!realtime) return;
+    const unsubCreated = realtime.subscribe("notification.created", (data) => {
+      if (typeof data.unreadCount === "number") {
+        setUnreadCount(data.unreadCount);
+      }
+      void reload();
+    });
+    const unsubCount = realtime.subscribe(
+      "notification.unread_count",
+      (data) => {
+        if (typeof data.unreadCount === "number") {
+          setUnreadCount(data.unreadCount);
+        }
+      },
+    );
+    const unsubResync = realtime.subscribe("realtime.resync", () => {
+      void reload();
+    });
+    return () => {
+      unsubCreated();
+      unsubCount();
+      unsubResync();
+    };
+  }, [realtime, reload]);
 
   const markRead = useCallback((notification: NotificationPublic) => {
     if (notification.readAt !== null) return;
@@ -103,9 +115,7 @@ export function useNotificationsPreview(): NotificationsPreviewState {
           // Seen is a lightweight hint; failures never block the interaction.
         });
       }
-      return prev.map((n) =>
-        n.seenAt === null ? { ...n, seenAt: now } : n,
-      );
+      return prev.map((n) => (n.seenAt === null ? { ...n, seenAt: now } : n));
     });
   }, []);
 

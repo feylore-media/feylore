@@ -125,6 +125,7 @@ import { PlaybackPartyService } from "./modules/playback/parties.js";
 import { createWatchPartyNotificationSources } from "./modules/notifications/sources/playback-party.js";
 import { FederationPolicyService } from "./modules/federation/index.js";
 import { ContentAudiencePolicyService } from "./modules/audience/policy.js";
+import { RealtimeHub } from "./modules/realtime/hub.js";
 import { AchievementEarnedSource } from "./modules/notifications/sources/achievement-earned.js";
 import { ChallengeInviteSource } from "./modules/notifications/sources/challenge-invite.js";
 import {
@@ -208,6 +209,7 @@ export interface AppContext {
   playbackParties: PlaybackPartyService;
   federationPolicy: FederationPolicyService;
   audience: ContentAudiencePolicyService;
+  realtime: RealtimeHub;
   downloads: DownloadService;
   devices: DeviceService;
   audit: AuditService;
@@ -458,6 +460,8 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const userBlocks = new UserBlockService(db);
   const federationPolicy = new FederationPolicyService(db, systemSettings);
   const audience = new ContentAudiencePolicyService(db, federationPolicy);
+  const realtime = new RealtimeHub(db, config.DATABASE_URL);
+  notifications.setRealtimeHub(realtime);
   registerNotificationSource(
     domainEvents,
     notificationSourceRegistry,
@@ -743,6 +747,42 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   stats.setDisclosureDeps(libraryMembership, systemSettings);
   const presenceRealtime = new PresenceRealtimeHub();
   presence.setRealtimeHub(presenceRealtime);
+  presence.setUnifiedRealtimeHub(realtime);
+  playbackParties.setUnifiedRealtimeHub(realtime);
+  realtime.onSignal(async (signal) => {
+    if (
+      signal.topic === "presence" &&
+      signal.eventType === "presence.changed"
+    ) {
+      const username =
+        typeof signal.meta?.username === "string" ? signal.meta.username : null;
+      const reason =
+        typeof signal.meta?.reason === "string"
+          ? (signal.meta.reason as
+              | "ended"
+              | "expired"
+              | "privacy"
+              | "access_revoked"
+              | "module_disabled"
+              | "invisible")
+          : "ended";
+      if (username) {
+        await presenceRealtime.publishForUsername(username, reason);
+      }
+    } else if (
+      signal.topic === "party" &&
+      signal.eventType === "party.ended" &&
+      signal.entityId
+    ) {
+      const status =
+        signal.meta?.status === "cancelled" ? "cancelled" : "ended";
+      const reason =
+        typeof signal.meta?.reason === "string"
+          ? signal.meta.reason
+          : undefined;
+      playbackPartyRealtime.closeParty(signal.entityId, status, reason);
+    }
+  });
   libraryMembership.setOnRemoved(async () => {
     await presenceRealtime.publishAllWatched("access_revoked");
   });
@@ -849,6 +889,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     playbackParties,
     federationPolicy,
     audience,
+    realtime,
     downloads,
     devices,
     audit,

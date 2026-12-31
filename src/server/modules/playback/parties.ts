@@ -14,6 +14,7 @@ import type { ClubService } from "../clubs/service.js";
 import type { FileService } from "../files/service.js";
 import type { PlaybackService } from "./service.js";
 import type { PlaybackPartyRealtimeHub } from "./party-realtime.js";
+import type { RealtimeHub } from "../realtime/hub.js";
 import type { MentionService } from "../mentions/service.js";
 import type { DomainEventBus } from "../notifications/events.js";
 import { normalizeProfileCosmetics } from "../../../shared/profile-cosmetics.js";
@@ -42,6 +43,7 @@ const CUT_MISMATCH_SECONDS = 5;
 
 export class PlaybackPartyService {
   private domainEvents?: DomainEventBus;
+  private unifiedRealtime?: RealtimeHub;
 
   constructor(
     private readonly db: Database,
@@ -54,6 +56,10 @@ export class PlaybackPartyService {
 
   setDomainEvents(events: DomainEventBus) {
     this.domainEvents = events;
+  }
+
+  setUnifiedRealtimeHub(hub: RealtimeHub) {
+    this.unifiedRealtime = hub;
   }
 
   private async resolveWorkMeta(
@@ -1322,6 +1328,14 @@ export class PlaybackPartyService {
         })
         .where(eq(schema.playbackParties.id, stale.id));
       this.realtime.closeParty(stale.id, "ended", "abandoned");
+      if (this.unifiedRealtime) {
+        void this.unifiedRealtime.publishSignal({
+          topic: "party",
+          eventType: "party.ended",
+          entityId: stale.id,
+          meta: { status: "ended", reason: "abandoned" },
+        });
+      }
       abandonedEnded += 1;
     }
 

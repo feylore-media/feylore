@@ -16,6 +16,7 @@ import { UiSettingsIcon } from "../components/icons/ui-icons";
 import { useInstanceDisplayName } from "./instance-context";
 import { PodcastSync } from "../downloads/PodcastSync";
 import { PresenceStreamProvider } from "../presence/PresenceStreamProvider";
+import { RealtimeProvider } from "../realtime/RealtimeProvider";
 import { PlaybackProvider } from "../playback/context/PlaybackProvider";
 import {
   isPlayerVisible,
@@ -135,10 +136,11 @@ export function AppShell() {
 
   const visibleMediaNav = useMemo(
     () =>
-      MEDIA_NAV.filter((item) =>
-        isNavKeyEnabled(item.key, enabledModules, enabledFeatureModules) &&
-        (item.key !== "comics" ||
-          user?.permissions.includes(PERMISSIONS.COMICS_READ) === true),
+      MEDIA_NAV.filter(
+        (item) =>
+          isNavKeyEnabled(item.key, enabledModules, enabledFeatureModules) &&
+          (item.key !== "comics" ||
+            user?.permissions.includes(PERMISSIONS.COMICS_READ) === true),
       ),
     [enabledModules, enabledFeatureModules, user],
   );
@@ -160,146 +162,130 @@ export function AppShell() {
   }
 
   return (
-    <PresenceStreamProvider>
-      <PlaybackProvider>
-        <PodcastSync />
-        <div className={`${styles.shell} ${collapsed ? styles.collapsed : ""}`}>
-          <aside className={styles.sidebar} aria-label="Primary navigation">
-            <div className={styles.sidebarHeader}>
-              {!collapsed && (
-                <Link
-                  to="/"
-                  className={styles.sidebarBrand}
-                  aria-label="Feylore home"
-                >
-                  <Logo size="sm" />
-                  <span>{displayName}</span>
-                </Link>
-              )}
-              <button
-                type="button"
-                className={styles.sidebarToggle}
-                onClick={() => setCollapsed((c) => !c)}
-                aria-label="Toggle sidebar"
-                aria-expanded={!collapsed}
-              >
-                {collapsed ? "»" : "«"}
-              </button>
-            </div>
-            <nav className={styles.navGroup} aria-label="Primary">
-              <NavItems items={PRIMARY_NAV} collapsed={collapsed} />
-            </nav>
-            <nav className={styles.navGroup} aria-label="Library">
-              {!collapsed && <div className={styles.sectionLabel}>Library</div>}
-              <NavItems items={visibleMediaNav} collapsed={collapsed} />
-            </nav>
-            <div className={styles.sidebarUtility}>
-              {moduleLoadError && (
-                <div role="alert">
-                  <p>{t("nav:moduleNavigationUnavailable")}</p>
-                  <button type="button" onClick={() => void refreshModules()}>
-                    {t("common:retry", { defaultValue: "Retry" })}
-                  </button>
-                </div>
-              )}
-              <NavItems items={visibleSecondaryNav} collapsed={collapsed} />
-            </div>
-          </aside>
-
-          <header className={styles.header}>
-            <Link to="/" className={styles.brandLink} aria-label="Feylore home">
-              <Logo size="xs" />
-            </Link>
-            {inAdmin ? (
-              <div className={styles.adminSearch}>
-                <AdminSearchInput />
-              </div>
-            ) : (
-              <form
-                className={styles.search}
-                onSubmit={submitSearch}
-                role="search"
-              >
-                <div className={styles.searchField}>
-                  <Icon icon={UiSearchIcon} size="sm" />
-                  <input
-                    className={styles.searchInput}
-                    placeholder={t("common:search")}
-                    aria-label={t("common:search")}
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                  />
-                </div>
-              </form>
-            )}
-            <div className={styles.headerActions}>
-              <HeaderAddButton />
-              <AccountMenu />
-            </div>
-          </header>
-
-          <main className={styles.main} id="main-content">
-            <AppErrorBoundary>
-              <Outlet />
-            </AppErrorBoundary>
-          </main>
-
-          {mobileSheet && (
-            <div
-              className={styles.mobileSheetBackdrop}
-              role="presentation"
-              onClick={() => setMobileSheet(null)}
-            >
-              <div
-                className={styles.mobileSheet}
-                role="dialog"
-                aria-modal="true"
-                aria-label={
-                  mobileSheet === "library" ? "Library" : "More destinations"
-                }
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div className={styles.mobileSheetHeader}>
-                  <span className={styles.mobileSheetTitle}>
-                    {mobileSheet === "library" ? "Library" : "More"}
-                  </span>
-                  <button
-                    type="button"
-                    className={styles.mobileSheetClose}
-                    onClick={() => setMobileSheet(null)}
-                    aria-label="Close"
+    <RealtimeProvider>
+      <PresenceStreamProvider>
+        <PlaybackProvider>
+          <PodcastSync />
+          <div
+            className={`${styles.shell} ${collapsed ? styles.collapsed : ""}`}
+          >
+            <aside className={styles.sidebar} aria-label="Primary navigation">
+              <div className={styles.sidebarHeader}>
+                {!collapsed && (
+                  <Link
+                    to="/"
+                    className={styles.sidebarBrand}
+                    aria-label="Feylore home"
                   >
-                    ✕
-                  </button>
+                    <Logo size="sm" />
+                    <span>{displayName}</span>
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  className={styles.sidebarToggle}
+                  onClick={() => setCollapsed((c) => !c)}
+                  aria-label="Toggle sidebar"
+                  aria-expanded={!collapsed}
+                >
+                  {collapsed ? "»" : "«"}
+                </button>
+              </div>
+              <nav className={styles.navGroup} aria-label="Primary">
+                <NavItems items={PRIMARY_NAV} collapsed={collapsed} />
+              </nav>
+              <nav className={styles.navGroup} aria-label="Library">
+                {!collapsed && (
+                  <div className={styles.sectionLabel}>Library</div>
+                )}
+                <NavItems items={visibleMediaNav} collapsed={collapsed} />
+              </nav>
+              <div className={styles.sidebarUtility}>
+                {moduleLoadError && (
+                  <div role="alert">
+                    <p>{t("nav:moduleNavigationUnavailable")}</p>
+                    <button type="button" onClick={() => void refreshModules()}>
+                      {t("common:retry", { defaultValue: "Retry" })}
+                    </button>
+                  </div>
+                )}
+                <NavItems items={visibleSecondaryNav} collapsed={collapsed} />
+              </div>
+            </aside>
+
+            <header className={styles.header}>
+              <Link
+                to="/"
+                className={styles.brandLink}
+                aria-label="Feylore home"
+              >
+                <Logo size="xs" />
+              </Link>
+              {inAdmin ? (
+                <div className={styles.adminSearch}>
+                  <AdminSearchInput />
                 </div>
-                <div className={styles.mobileSheetGrid}>
-                  {mobileSheet === "library" ? (
-                    visibleMediaNav.map((item) => (
-                      <NavLink
-                        key={item.to}
-                        to={item.to}
-                        className={({ isActive }) =>
-                          `${styles.mobileSheetItem} ${isActive ? styles.mobileActive : ""}`
-                        }
-                        onClick={() => setMobileSheet(null)}
-                      >
-                        <NavIcon name={item.icon} />
-                        <span>{t(`nav:${item.key}`)}</span>
-                      </NavLink>
-                    ))
-                  ) : (
-                    <>
-                      <NavLink
-                        to="/universes"
-                        className={({ isActive }) =>
-                          `${styles.mobileSheetItem} ${isActive ? styles.mobileActive : ""}`
-                        }
-                        onClick={() => setMobileSheet(null)}
-                      >
-                        <NavIcon name="universes" />
-                        <span>{t("nav:universes")}</span>
-                      </NavLink>
-                      {visibleSecondaryNav.map((item) => (
+              ) : (
+                <form
+                  className={styles.search}
+                  onSubmit={submitSearch}
+                  role="search"
+                >
+                  <div className={styles.searchField}>
+                    <Icon icon={UiSearchIcon} size="sm" />
+                    <input
+                      className={styles.searchInput}
+                      placeholder={t("common:search")}
+                      aria-label={t("common:search")}
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                    />
+                  </div>
+                </form>
+              )}
+              <div className={styles.headerActions}>
+                <HeaderAddButton />
+                <AccountMenu />
+              </div>
+            </header>
+
+            <main className={styles.main} id="main-content">
+              <AppErrorBoundary>
+                <Outlet />
+              </AppErrorBoundary>
+            </main>
+
+            {mobileSheet && (
+              <div
+                className={styles.mobileSheetBackdrop}
+                role="presentation"
+                onClick={() => setMobileSheet(null)}
+              >
+                <div
+                  className={styles.mobileSheet}
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={
+                    mobileSheet === "library" ? "Library" : "More destinations"
+                  }
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className={styles.mobileSheetHeader}>
+                    <span className={styles.mobileSheetTitle}>
+                      {mobileSheet === "library" ? "Library" : "More"}
+                    </span>
+                    <button
+                      type="button"
+                      className={styles.mobileSheetClose}
+                      onClick={() => setMobileSheet(null)}
+                      aria-label="Close"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <div className={styles.mobileSheetGrid}>
+                    {mobileSheet === "library" ? (
+                      visibleMediaNav.map((item) => (
                         <NavLink
                           key={item.to}
                           to={item.to}
@@ -311,95 +297,123 @@ export function AppShell() {
                           <NavIcon name={item.icon} />
                           <span>{t(`nav:${item.key}`)}</span>
                         </NavLink>
-                      ))}
-                      <NavLink
-                        to="/settings"
-                        className={({ isActive }) =>
-                          `${styles.mobileSheetItem} ${isActive ? styles.mobileActive : ""}`
-                        }
-                        onClick={() => setMobileSheet(null)}
-                      >
-                        <Icon icon={UiSettingsIcon} size="md" />
-                        <span>{t("common:settings")}</span>
-                      </NavLink>
-                    </>
-                  )}
+                      ))
+                    ) : (
+                      <>
+                        <NavLink
+                          to="/universes"
+                          className={({ isActive }) =>
+                            `${styles.mobileSheetItem} ${isActive ? styles.mobileActive : ""}`
+                          }
+                          onClick={() => setMobileSheet(null)}
+                        >
+                          <NavIcon name="universes" />
+                          <span>{t("nav:universes")}</span>
+                        </NavLink>
+                        {visibleSecondaryNav.map((item) => (
+                          <NavLink
+                            key={item.to}
+                            to={item.to}
+                            className={({ isActive }) =>
+                              `${styles.mobileSheetItem} ${isActive ? styles.mobileActive : ""}`
+                            }
+                            onClick={() => setMobileSheet(null)}
+                          >
+                            <NavIcon name={item.icon} />
+                            <span>{t(`nav:${item.key}`)}</span>
+                          </NavLink>
+                        ))}
+                        <NavLink
+                          to="/settings"
+                          className={({ isActive }) =>
+                            `${styles.mobileSheetItem} ${isActive ? styles.mobileActive : ""}`
+                          }
+                          onClick={() => setMobileSheet(null)}
+                        >
+                          <Icon icon={UiSettingsIcon} size="md" />
+                          <span>{t("common:settings")}</span>
+                        </NavLink>
+                      </>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
 
-          <nav className={styles.mobileNav} aria-label="Mobile navigation">
-            <NavLink
-              to="/"
-              end
-              className={({ isActive }) =>
-                isActive ? styles.mobileActive : undefined
-              }
-            >
-              <NavIcon name="home" />
-              {t("nav:home")}
-            </NavLink>
-            <button
-              type="button"
-              className={`${styles.mobileNavButton} ${
-                mobileSheet === "library" ||
-                visibleMediaNav.some((m) => location.pathname.startsWith(m.to))
-                  ? styles.mobileActive
-                  : ""
-              }`}
-              aria-expanded={mobileSheet === "library"}
-              onClick={() =>
-                setMobileSheet((prev) =>
-                  prev === "library" ? null : "library",
-                )
-              }
-            >
-              <NavIcon name="books" />
-              Library
-            </button>
-            <NavLink
-              to="/shelves"
-              className={({ isActive }) =>
-                isActive ? styles.mobileActive : undefined
-              }
-            >
-              <NavIcon name="shelves" />
-              {t("nav:shelves")}
-            </NavLink>
-            <NavLink
-              to="/search"
-              className={({ isActive }) =>
-                isActive ? styles.mobileActive : undefined
-              }
-            >
-              <Icon icon={UiSearchIcon} size="md" />
-              {t("common:search")}
-            </NavLink>
-            <button
-              type="button"
-              className={`${styles.mobileNavButton} ${
-                mobileSheet === "more" ||
-                location.pathname.startsWith("/settings") ||
-                location.pathname.startsWith("/downloads")
-                  ? styles.mobileActive
-                  : ""
-              }`}
-              aria-expanded={mobileSheet === "more"}
-              onClick={() =>
-                setMobileSheet((prev) => (prev === "more" ? null : "more"))
-              }
-            >
-              <Icon icon={UiSettingsIcon} size="md" />
-              More
-            </button>
-          </nav>
+            <nav className={styles.mobileNav} aria-label="Mobile navigation">
+              <NavLink
+                to="/"
+                end
+                className={({ isActive }) =>
+                  isActive ? styles.mobileActive : undefined
+                }
+              >
+                <NavIcon name="home" />
+                {t("nav:home")}
+              </NavLink>
+              <button
+                type="button"
+                className={`${styles.mobileNavButton} ${
+                  mobileSheet === "library" ||
+                  visibleMediaNav.some((m) =>
+                    location.pathname.startsWith(m.to),
+                  )
+                    ? styles.mobileActive
+                    : ""
+                }`}
+                aria-expanded={mobileSheet === "library"}
+                onClick={() =>
+                  setMobileSheet((prev) =>
+                    prev === "library" ? null : "library",
+                  )
+                }
+              >
+                <NavIcon name="books" />
+                Library
+              </button>
+              <NavLink
+                to="/shelves"
+                className={({ isActive }) =>
+                  isActive ? styles.mobileActive : undefined
+                }
+              >
+                <NavIcon name="shelves" />
+                {t("nav:shelves")}
+              </NavLink>
+              <NavLink
+                to="/search"
+                className={({ isActive }) =>
+                  isActive ? styles.mobileActive : undefined
+                }
+              >
+                <Icon icon={UiSearchIcon} size="md" />
+                {t("common:search")}
+              </NavLink>
+              <button
+                type="button"
+                className={`${styles.mobileNavButton} ${
+                  mobileSheet === "more" ||
+                  location.pathname.startsWith("/settings") ||
+                  location.pathname.startsWith("/downloads")
+                    ? styles.mobileActive
+                    : ""
+                }`}
+                aria-expanded={mobileSheet === "more"}
+                onClick={() =>
+                  setMobileSheet((prev) => (prev === "more" ? null : "more"))
+                }
+              >
+                <Icon icon={UiSettingsIcon} size="md" />
+                More
+              </button>
+            </nav>
 
-          <ShellMiniPlayer />
-          <FullPlayer />
-          <VideoPlayer />
-        </div>
-      </PlaybackProvider>
-    </PresenceStreamProvider>
+            <ShellMiniPlayer />
+            <FullPlayer />
+            <VideoPlayer />
+          </div>
+        </PlaybackProvider>
+      </PresenceStreamProvider>
+    </RealtimeProvider>
   );
 }

@@ -266,6 +266,7 @@ import { registerGpodderRoutes } from "./gpodder-routes.js";
 import { registerConnectedAccountsRoutes } from "./connected-accounts-routes.js";
 import { registerUserRatingRoutes } from "./user-rating-routes.js";
 import { registerCanonicalJournalRoutes } from "./journal-canonical-routes.js";
+import { registerRealtimeRoutes } from "./realtime-routes.js";
 import { registerKosyncRoutes } from "./kosync-routes.js";
 import { ensureProgressSyncEnabled } from "../modules/reading-progress/sync-preference.js";
 
@@ -292,6 +293,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     ctx.federationPolicy,
     ctx.audience,
   );
+  registerRealtimeRoutes(app, ctx);
   registerKosyncRoutes(app, ctx.db, ctx.clientCredentials);
   await registerMetadataDatasetRoutes(app, ctx);
   await registerMetadataEnrichmentRoutes(app, ctx);
@@ -504,6 +506,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       body.token,
     );
     if (body.disabled) {
+      ctx.realtime.invalidateViewer(id);
       ctx.presenceRealtime.invalidateViewer(id);
       ctx.playbackPartyRealtime.invalidateViewer(id);
       ctx.channelRealtime.invalidateViewer(id);

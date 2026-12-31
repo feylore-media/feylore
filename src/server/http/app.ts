@@ -199,6 +199,9 @@ export async function buildApp(options: { rateLimitMax?: number } = {}) {
   registerAuthHooks(app, ctx.auth, config);
   app.setErrorHandler(errorHandler);
   await registerRoutes(app, ctx);
+  if (config.NODE_ENV !== "test") {
+    await ctx.realtime.startListener();
+  }
 
   // Register built-in fonts (safe to fail when assets are absent).
   await ctx.fonts.ensureBuiltins().catch((err) => {
@@ -275,6 +278,7 @@ export async function buildApp(options: { rateLimitMax?: number } = {}) {
   }
 
   app.addHook("onClose", async () => {
+    await ctx.realtime.stop();
     await ctx.videoTranscode.stopAll();
     await ctx.jobs.stop();
     await pool.end();

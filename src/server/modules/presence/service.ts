@@ -28,6 +28,7 @@ import type {
   PresenceRealtimeHub,
   PresenceSnapshotResolver,
 } from "./realtime.js";
+import type { RealtimeHub } from "../realtime/hub.js";
 import {
   readUserPreferenceJsonKey,
   setUserPreferenceJsonKey,
@@ -54,6 +55,7 @@ export function isPausedMetadata(metadata: unknown): boolean {
 
 export class PresenceService implements PresenceSnapshotResolver {
   private hub: PresenceRealtimeHub | null = null;
+  private unifiedHub: RealtimeHub | null = null;
 
   constructor(
     private readonly db: Database,
@@ -67,6 +69,10 @@ export class PresenceService implements PresenceSnapshotResolver {
     hub.setResolver(this);
   }
 
+  setUnifiedRealtimeHub(hub: RealtimeHub): void {
+    this.unifiedHub = hub;
+  }
+
   private async notifyUserChanged(
     userId: string,
     reason:
@@ -77,13 +83,22 @@ export class PresenceService implements PresenceSnapshotResolver {
       | "module_disabled"
       | "invisible" = "ended",
   ): Promise<void> {
-    if (!this.hub) return;
+    if (!this.hub && !this.unifiedHub) return;
     const user = await this.db.query.users.findFirst({
       where: eq(schema.users.id, userId),
       columns: { username: true },
     });
     if (user?.username) {
-      await this.hub.publishForUsername(user.username, reason);
+      if (this.unifiedHub) {
+        await this.unifiedHub.publishSignal({
+          topic: "presence",
+          eventType: "presence.changed",
+          entityId: userId,
+          meta: { username: user.username, reason },
+        });
+      } else if (this.hub) {
+        await this.hub.publishForUsername(user.username, reason);
+      }
     }
   }
 

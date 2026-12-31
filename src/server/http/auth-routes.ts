@@ -159,6 +159,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext) {
       }
     }
     if (request.user) {
+      ctx.realtime.invalidateSession(request.user.sessionId);
       ctx.presenceRealtime.invalidateSession(request.user.sessionId);
       ctx.playbackPartyRealtime.invalidateSession(request.user.sessionId);
       ctx.channelRealtime.invalidateSession(request.user.sessionId);
@@ -216,6 +217,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext) {
       body.newPassword,
       user.sessionId,
     );
+    ctx.realtime.invalidateViewerExceptSession(user.id, user.sessionId);
     ctx.presenceRealtime.invalidateViewerExceptSession(user.id, user.sessionId);
     ctx.playbackPartyRealtime.invalidateViewer(user.id);
     ctx.channelRealtime.invalidateViewerExceptSession(user.id, user.sessionId);
@@ -232,6 +234,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     await ctx.auth.revokeSession(user.id, id);
+    ctx.realtime.invalidateSession(id);
     ctx.presenceRealtime.invalidateSession(id);
     ctx.playbackPartyRealtime.invalidateSession(id);
     ctx.channelRealtime.invalidateSession(id);
@@ -248,6 +251,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext) {
       .parse(request.query ?? {});
     if (query.others === "true") {
       await ctx.auth.revokeOtherSessions(user.id, user.sessionId);
+      ctx.realtime.invalidateViewerExceptSession(user.id, user.sessionId);
       ctx.presenceRealtime.invalidateViewerExceptSession(
         user.id,
         user.sessionId,

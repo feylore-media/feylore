@@ -24,6 +24,7 @@ import type {
   NotificationSourceRegistry,
   RecipientRule,
 } from "./sources.js";
+import type { RealtimeHub } from "../realtime/hub.js";
 
 export interface ListNotificationsOptions {
   cursor?: string;
@@ -41,11 +42,17 @@ export interface ListNotificationsOptions {
  * deliver a fully-specified draft without going through an event.
  */
 export class NotificationService {
+  private realtimeHub?: RealtimeHub;
+
   constructor(
     private readonly db: Database,
     private readonly sources?: NotificationSourceRegistry,
     private readonly channels?: NotificationChannelService,
   ) {}
+
+  setRealtimeHub(hub: RealtimeHub): void {
+    this.realtimeHub = hub;
+  }
 
   /** Route an emitted domain event through its registered source. */
   async notifyFromEvent(event: DomainEvent): Promise<number> {
@@ -79,6 +86,16 @@ export class NotificationService {
       );
       if (notificationId) {
         delivered += 1;
+        if (this.realtimeHub) {
+          const unreadCount = await this.unreadCountForUser(recipientUserId);
+          void this.realtimeHub.publishSignal({
+            topic: "notifications",
+            eventType: "notification.created",
+            targetUserIds: [recipientUserId],
+            entityId: notificationId,
+            meta: { unreadCount },
+          });
+        }
         if (this.channels) {
           await this.channels.dispatch({
             userId: recipientUserId,
@@ -167,6 +184,15 @@ export class NotificationService {
       )
       .returning({ id: schema.notifications.id });
     if (rows.length === 0) throw new NotFoundError("Notification not found");
+    if (this.realtimeHub) {
+      const unreadCount = await this.unreadCountForUser(userId);
+      void this.realtimeHub.publishSignal({
+        topic: "notifications",
+        eventType: "notification.unread_count",
+        targetUserIds: [userId],
+        meta: { unreadCount },
+      });
+    }
   }
 
   async markAllRead(userId: string): Promise<number> {
@@ -186,6 +212,14 @@ export class NotificationService {
         ),
       )
       .returning({ id: schema.notifications.id });
+    if (rows.length > 0 && this.realtimeHub) {
+      void this.realtimeHub.publishSignal({
+        topic: "notifications",
+        eventType: "notification.unread_count",
+        targetUserIds: [userId],
+        meta: { unreadCount: 0 },
+      });
+    }
     return rows.length;
   }
 
