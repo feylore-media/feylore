@@ -21,6 +21,7 @@ import {
 } from "../../../shared/profile-platform.js";
 import { sanitizeProfileCss } from "./css-sanitize.js";
 import { generateId } from "../../security/crypto.js";
+import type { SocialRelationshipService } from "../social/relationships.js";
 
 const DEFAULT_ARTIFACTS: Array<{
   artifactType: ProfileArtifactType;
@@ -36,7 +37,13 @@ const DEFAULT_ARTIFACTS: Array<{
 ];
 
 export class ProfilePlatformService {
+  private relationships?: SocialRelationshipService;
+
   constructor(private readonly db: Database) {}
+
+  setRelationships(service: SocialRelationshipService) {
+    this.relationships = service;
+  }
 
   async ensureUserProfile(userId: string) {
     const existing = await this.db.query.userProfiles.findFirst({
@@ -220,13 +227,26 @@ export class ProfilePlatformService {
   // ---- Follows ----
 
   async follow(followerUserId: string, followedUserId: string) {
+    if (this.relationships) {
+      const status = await this.relationships.follow(
+        followerUserId,
+        followedUserId,
+      );
+      return {
+        isFollowing: status.isFollowing,
+        followers: status.followersCount,
+        following: status.followingCount,
+      };
+    }
     if (followerUserId === followedUserId) {
       throw new ValidationError("You cannot follow yourself");
     }
     const followed = await this.db.query.users.findFirst({
       where: eq(schema.users.id, followedUserId),
     });
-    if (!followed) throw new NotFoundError("User not found");
+    if (!followed || followed.disabledAt) {
+      throw new NotFoundError("User not found");
+    }
     await this.db
       .insert(schema.userFollows)
       .values({ followerUserId, followedUserId })
@@ -235,6 +255,17 @@ export class ProfilePlatformService {
   }
 
   async unfollow(followerUserId: string, followedUserId: string) {
+    if (this.relationships) {
+      const status = await this.relationships.unfollow(
+        followerUserId,
+        followedUserId,
+      );
+      return {
+        isFollowing: status.isFollowing,
+        followers: status.followersCount,
+        following: status.followingCount,
+      };
+    }
     await this.db
       .delete(schema.userFollows)
       .where(
@@ -247,6 +278,17 @@ export class ProfilePlatformService {
   }
 
   async getFollowState(viewerUserId: string | null, profileUserId: string) {
+    if (this.relationships) {
+      const status = await this.relationships.getRelationship(
+        viewerUserId,
+        profileUserId,
+      );
+      return {
+        isFollowing: status.isFollowing,
+        followers: status.followersCount,
+        following: status.followingCount,
+      };
+    }
     if (!viewerUserId || viewerUserId === profileUserId) {
       const counts = await this.getFollowCounts(profileUserId);
       return { isFollowing: false, ...counts };

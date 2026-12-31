@@ -249,6 +249,7 @@ import { registerRatingConfigRoutes } from "./rating-config-routes.js";
 import { registerPresenceRoutes } from "./presence-routes.js";
 import { registerMentionsRoutes } from "./mentions-routes.js";
 import { registerUserBlocksRoutes } from "./user-blocks-routes.js";
+import { registerSocialRoutes } from "./social-routes.js";
 import { registerPlaybackPartyRoutes } from "./playback-party-routes.js";
 import { registerNotificationsRoutes } from "./notifications-routes.js";
 import { registerAchievementsRoutes } from "./achievements-routes.js";
@@ -5767,6 +5768,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   registerPresenceRoutes(app, ctx);
   registerMentionsRoutes(app, ctx);
   registerUserBlocksRoutes(app, ctx);
+  registerSocialRoutes(app, ctx);
   registerPlaybackPartyRoutes(app, ctx);
   await registerNotificationsRoutes(app, ctx);
   await registerAchievementsRoutes(app, ctx);

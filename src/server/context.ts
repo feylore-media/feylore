@@ -99,6 +99,7 @@ import { GoalService } from "./modules/goals/service.js";
 import { ChallengeService } from "./modules/challenges/service.js";
 import { ProfileService } from "./modules/users/profile-service.js";
 import { ProfilePlatformService } from "./modules/profiles/service.js";
+import { SocialRelationshipService } from "./modules/social/relationships.js";
 import { UserAdminService } from "./modules/users/admin-service.js";
 import { RoleAdminService } from "./modules/authorization/role-admin-service.js";
 import { MailService } from "./modules/mail/service.js";
@@ -203,6 +204,7 @@ export interface AppContext {
   clubQuotes: ClubQuotesService;
   clubOverview: ClubOverviewService;
   userBlocks: UserBlockService;
+  socialRelationships: SocialRelationshipService;
   mentions: MentionService;
   playbackPartyRealtime: PlaybackPartyRealtimeHub;
   playbackParties: PlaybackPartyService;
@@ -457,6 +459,8 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     new SystemAnnouncementSource(),
   );
   const userBlocks = new UserBlockService(db);
+  const socialRelationships = new SocialRelationshipService(db, userBlocks);
+  profilePlatform.setRelationships(socialRelationships);
   const federationPolicy = new FederationPolicyService(db, systemSettings);
   const audience = new ContentAudiencePolicyService(db, federationPolicy);
   const realtime = new RealtimeHub(db, config.DATABASE_URL);
@@ -742,6 +746,16 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   presence.setRealtimeHub(presenceRealtime);
   presence.setUnifiedRealtimeHub(realtime);
   playbackParties.setUnifiedRealtimeHub(realtime);
+  userBlocks.setOnBlockChanged(async (blockerId, blockedId) => {
+    await presenceRealtime.publishForUser(blockerId, "privacy");
+    await presenceRealtime.publishForUser(blockedId, "privacy");
+    await realtime.publishSignal({
+      topic: "social",
+      eventType: "relationship.blocked",
+      targetUserIds: [blockerId, blockedId],
+      entityId: blockedId,
+    });
+  });
   realtime.onSignal(async (signal) => {
     if (
       signal.topic === "presence" &&
@@ -874,6 +888,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     clubQuotes,
     clubOverview,
     userBlocks,
+    socialRelationships,
     mentions,
     playbackPartyRealtime,
     playbackParties,

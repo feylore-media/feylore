@@ -13,7 +13,18 @@ export interface BlockedUserSummary {
 }
 
 export class UserBlockService {
+  private onBlockChanged?: (
+    blockerUserId: string,
+    blockedUserId: string,
+  ) => Promise<void> | void;
+
   constructor(private readonly db: Database) {}
+
+  setOnBlockChanged(
+    cb: (blockerUserId: string, blockedUserId: string) => Promise<void> | void,
+  ): void {
+    this.onBlockChanged = cb;
+  }
 
   async listBlocked(userId: string): Promise<BlockedUserSummary[]> {
     const rows = await this.db
@@ -82,7 +93,8 @@ export class UserBlockService {
         })
         .onConflictDoNothing();
 
-      // Transactionally sever directional follows in both directions
+      // Transactionally sever directional follows, mutes, and activity
+      // subscriptions in both directions.
       await tx
         .delete(schema.userFollows)
         .where(
@@ -97,7 +109,53 @@ export class UserBlockService {
             ),
           ),
         );
+
+      await tx
+        .delete(schema.userMutes)
+        .where(
+          or(
+            and(
+              eq(schema.userMutes.muterUserId, blockerUserId),
+              eq(schema.userMutes.mutedUserId, targetUser.id),
+            ),
+            and(
+              eq(schema.userMutes.muterUserId, targetUser.id),
+              eq(schema.userMutes.mutedUserId, blockerUserId),
+            ),
+          ),
+        );
+
+      await tx
+        .delete(schema.socialActivitySubscriptions)
+        .where(
+          or(
+            and(
+              eq(
+                schema.socialActivitySubscriptions.subscriberUserId,
+                blockerUserId,
+              ),
+              eq(
+                schema.socialActivitySubscriptions.targetUserId,
+                targetUser.id,
+              ),
+            ),
+            and(
+              eq(
+                schema.socialActivitySubscriptions.subscriberUserId,
+                targetUser.id,
+              ),
+              eq(
+                schema.socialActivitySubscriptions.targetUserId,
+                blockerUserId,
+              ),
+            ),
+          ),
+        );
     });
+
+    if (this.onBlockChanged) {
+      await this.onBlockChanged(blockerUserId, targetUser.id);
+    }
 
     const row = await this.db.query.userBlocks.findFirst({
       where: and(

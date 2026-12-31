@@ -58,8 +58,8 @@ export const RESERVED_PROFILE_SLUGS = new Set([
 export function normalizeDisplayName(raw: string): string {
   const cleaned = raw
     .normalize("NFC")
-    // eslint-disable-next-line no-control-regex
     .replace(
+      // eslint-disable-next-line no-control-regex
       /[\u0000-\u001F\u007F-\u009F\u200E\u200F\u202A-\u202E\u2066-\u2069]/g,
       "",
     )

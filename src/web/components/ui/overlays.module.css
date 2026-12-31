@@ -72,3 +72,47 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+.hoverCardAnchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.hoverCardPanel {
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-1));
+  inset-inline-start: 0;
+  z-index: 60;
+  min-width: 17rem;
+  max-width: 22rem;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-lg);
+}
+
+.emojiGrid {
+  display: grid;
+  grid-template-columns: repeat(5, 2rem);
+  gap: var(--space-1);
+}
+
+.emojiButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: 1.125rem;
+  cursor: pointer;
+}
+
+.emojiButton:hover,
+.emojiButton:focus-visible {
+  background: var(--color-surface-sunken);
+}

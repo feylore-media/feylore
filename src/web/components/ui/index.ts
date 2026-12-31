@@ -28,6 +28,11 @@ export {
 export { Tabs, TabList, Tab, TabPanel } from "./Tabs";
 export { Tooltip } from "./Tooltip";
 export { Popover } from "./Popover";
+export { HoverCard, type HoverCardProps } from "./HoverCard";
+export {
+  EmojiPickerPopover,
+  type EmojiPickerPopoverProps,
+} from "./EmojiPickerPopover";
 export { Menu } from "./Menu";
 export {
   Dialog,

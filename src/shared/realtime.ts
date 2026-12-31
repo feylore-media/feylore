@@ -26,6 +26,7 @@ export type RealtimeTopic =
   | "notifications"
   | "messaging"
   | "invitations"
+  | "social"
   | "party"
   | "channel"
   | "system";

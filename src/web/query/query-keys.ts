@@ -103,4 +103,28 @@ export const queryKeys = {
     episodes: (scope: AccountQueryScope, slug: string, limit: number) =>
       [...scope, "podcasts", "episodes", slug, { limit }] as const,
   },
+  identity: {
+    self: (scope: AccountQueryScope) => [...scope, "identity", "self"] as const,
+    card: (scope: AccountQueryScope, userId: string) =>
+      [...scope, "identity", "card", userId] as const,
+  },
+  social: {
+    root: (scope: AccountQueryScope) => [...scope, "social"] as const,
+    relationship: (scope: AccountQueryScope, userId: string) =>
+      [...scope, "social", "relationship", userId] as const,
+    friends: (scope: AccountQueryScope, q?: string) =>
+      [...scope, "social", "friends", { q: q ?? "" }] as const,
+    followers: (scope: AccountQueryScope, q?: string) =>
+      [...scope, "social", "followers", { q: q ?? "" }] as const,
+    following: (scope: AccountQueryScope, q?: string) =>
+      [...scope, "social", "following", { q: q ?? "" }] as const,
+    mutes: (scope: AccountQueryScope) => [...scope, "social", "mutes"] as const,
+    subscriptions: (scope: AccountQueryScope, targetUserId: string) =>
+      [...scope, "social", "subscriptions", targetUserId] as const,
+  },
+  notifications: {
+    root: (scope: AccountQueryScope) => [...scope, "notifications"] as const,
+    list: (scope: AccountQueryScope, unreadOnly = false) =>
+      [...scope, "notifications", "list", { unreadOnly }] as const,
+  },
 };
