@@ -16,11 +16,15 @@ export async function registerReadingActivityRoutes(
     "/api/v1/representations/:id/reading-activity",
     async (request, reply) => {
       const user = requireAuth(request);
-      ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+      ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
       await ensureProgressSyncEnabled(ctx.db, user.id);
       const { id } = request.params as { id: string };
       const body = readingActivityCreateSchema.parse(request.body);
-      const result = await ctx.readingActivity.recordActivity(user.id, id, body);
+      const result = await ctx.readingActivity.recordActivity(
+        user.id,
+        id,
+        body,
+      );
       reply.status(201);
       return { data: result };
     },

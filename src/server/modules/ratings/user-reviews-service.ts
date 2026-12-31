@@ -197,6 +197,58 @@ export class UserReviewService {
     const limit = Math.min(100, Math.max(1, options?.limit ?? 25));
     return filtered.slice(start, start + limit);
   }
+
+  async listCommunityQuotesForWork(
+    viewerUserId: string,
+    workType: string,
+    workId: string,
+    options?: { limit?: number; offset?: number; prioritizeFollowed?: boolean },
+  ) {
+    const rows = await this.db
+      .select({
+        id: schema.journalEntries.id,
+        userId: schema.journalEntries.userId,
+        kind: schema.journalEntries.kind,
+        content: schema.journalEntries.content,
+        note: schema.journalEntries.note,
+        visibility: schema.journalEntries.visibility,
+        spoilerProtected: schema.journalEntries.spoilerProtected,
+        createdAt: schema.journalEntries.createdAt,
+        username: schema.users.username,
+        displayName: schema.users.displayName,
+      })
+      .from(schema.journalEntries)
+      .innerJoin(
+        schema.users,
+        eq(schema.journalEntries.userId, schema.users.id),
+      )
+      .where(
+        and(
+          eq(schema.journalEntries.subjectType, workType),
+          eq(schema.journalEntries.subjectId, workId),
+          eq(schema.journalEntries.kind, "quote"),
+          or(
+            eq(schema.journalEntries.visibility, "app"),
+            eq(schema.journalEntries.visibility, "followers"),
+          ),
+        ),
+      )
+      .orderBy(desc(schema.journalEntries.createdAt))
+      .limit(Math.min(200, (options?.limit ?? 50) * 2));
+
+    const filtered = await this.audience.filterAndPrioritize(
+      viewerUserId,
+      rows.map((r) => ({
+        ...r,
+        visibility: r.visibility as ContentVisibility,
+      })),
+      { prioritizeFollowed: options?.prioritizeFollowed ?? true },
+    );
+
+    const start = Math.max(0, options?.offset ?? 0);
+    const limit = Math.min(100, Math.max(1, options?.limit ?? 25));
+    return filtered.slice(start, start + limit);
+  }
 }
 
 /**

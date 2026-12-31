@@ -22,7 +22,33 @@ import type { ActivityService } from "../activity/service.js";
 import { ACTIVITY_TYPES } from "../../../shared/activity.js";
 import { titleFromPath } from "../../../shared/subject.js";
 import type { StatsFactRecorder } from "../stats/facts.js";
+import { ConsumptionSessionService } from "../consumption-sessions/service.js";
 import { randomUUID } from "node:crypto";
+
+function canonicalMediaTypeForSubject(subjectType: string) {
+  switch (subjectType) {
+    case "audiobook":
+      return "audiobooks" as const;
+    case "movie":
+      return "movies" as const;
+    case "episode":
+    case "tv_episode":
+    case "tv":
+      return "tv" as const;
+    case "podcast_episode":
+    case "podcast":
+      return "podcasts" as const;
+    case "track":
+    case "music_track":
+    case "music":
+      return "music" as const;
+    case "live_tv":
+    case "channel":
+      return "live_tv" as const;
+    default:
+      return "audiobooks" as const;
+  }
+}
 
 export interface ResolvedWork {
   workType: string;
@@ -452,6 +478,34 @@ export class PlaybackService {
       PLAYBACK_HISTORY_EVENT_TYPES.LISTENING_PROGRESS_UPDATED,
       { locator: storedLocator, representationId },
     );
+
+    const prevPos = previous?.locator.positionSeconds ?? 0;
+    const nextPos = storedLocator.positionSeconds ?? 0;
+    const rawDelta = Math.round(nextPos - prevPos);
+    const isSeek = rawDelta < 0 || rawDelta > 120;
+    const activeSeconds =
+      rawDelta > 0 && rawDelta <= 120
+        ? rawDelta
+        : rawDelta === 0 && !previous
+          ? 1
+          : 0;
+    const now = new Date();
+    const sessionStart = new Date(
+      now.getTime() - Math.max(1, activeSeconds) * 1000,
+    );
+    const sessionService = new ConsumptionSessionService(this.db);
+    await sessionService.recordHeartbeat(userId, {
+      mediaType: canonicalMediaTypeForSubject(subjectType),
+      workType: subjectType,
+      workId: subjectId,
+      representationId: representationId ?? null,
+      startedAt: sessionStart.toISOString(),
+      endedAt: now.toISOString(),
+      activeSeconds,
+      playbackSpeed: 1,
+      isSeekOrBuffer: isSeek,
+      sourceApp: "feylore-web",
+    });
 
     const activityPayload = { subjectType, subjectId, representationId };
     if (!previous) {

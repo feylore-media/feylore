@@ -33,7 +33,7 @@ export async function registerReadingSessionRoutes(
 
   app.patch("/api/v1/reading-sessions/:id", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     await ensureProgressSyncEnabled(ctx.db, user.id);
     const { id } = request.params as { id: string };
     const body = readingSessionPatchSchema.parse(request.body);

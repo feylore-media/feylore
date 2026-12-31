@@ -375,17 +375,33 @@ export function registerCanonicalJournalRoutes(
       request.params.workType,
       request.params.workId,
     );
-    const reviews = await reviewService.listCommunityReviewsForWork(
-      user.id,
-      request.params.workType,
-      request.params.workId,
-      {
-        limit: request.query.limit ? Number(request.query.limit) : undefined,
-        offset: request.query.offset ? Number(request.query.offset) : undefined,
-        prioritizeFollowed: true,
-      },
-    );
-    return { data: { reviews, quotes: [] } };
+    const [reviews, quotes] = await Promise.all([
+      reviewService.listCommunityReviewsForWork(
+        user.id,
+        request.params.workType,
+        request.params.workId,
+        {
+          limit: request.query.limit ? Number(request.query.limit) : undefined,
+          offset: request.query.offset
+            ? Number(request.query.offset)
+            : undefined,
+          prioritizeFollowed: true,
+        },
+      ),
+      reviewService.listCommunityQuotesForWork(
+        user.id,
+        request.params.workType,
+        request.params.workId,
+        {
+          limit: request.query.limit ? Number(request.query.limit) : undefined,
+          offset: request.query.offset
+            ? Number(request.query.offset)
+            : undefined,
+          prioritizeFollowed: true,
+        },
+      ),
+    ]);
+    return { data: { reviews, quotes } };
   });
 
   // --- Cross-media reviews ---

@@ -432,6 +432,326 @@ describe("Module 14 Wave 7 Final Acceptance", () => {
     expect(patchExisting.statusCode).toBe(200);
   });
 
+  it("enforces canonical audience policy on community quotes (private, followers, app, blocks, visibility changes)", async () => {
+    const author = await createUserAndCookie(
+      app,
+      ctx,
+      `q-author-${randomUUID().slice(0, 6)}@test.local`,
+      `qa${randomUUID().slice(0, 6)}`,
+    );
+    const follower = await createUserAndCookie(
+      app,
+      ctx,
+      `q-follower-${randomUUID().slice(0, 6)}@test.local`,
+      `qf${randomUUID().slice(0, 6)}`,
+    );
+    const blocked = await createUserAndCookie(
+      app,
+      ctx,
+      `q-blocked-${randomUUID().slice(0, 6)}@test.local`,
+      `qb${randomUUID().slice(0, 6)}`,
+    );
+    const other = await createUserAndCookie(
+      app,
+      ctx,
+      `q-other-${randomUUID().slice(0, 6)}@test.local`,
+      `qo${randomUUID().slice(0, 6)}`,
+    );
+
+    const bookId = shortId();
+    await ctx.db.insert(schema.books).values({
+      id: bookId,
+      slug: `quotes-book-${bookId}`,
+      slugStatus: "canonical",
+      title: "Community Quotes Book",
+    });
+    await ctx.db.insert(schema.libraryMemberships).values([
+      { userId: author.userId, targetType: "book", targetId: bookId },
+      { userId: follower.userId, targetType: "book", targetId: bookId },
+      { userId: blocked.userId, targetType: "book", targetId: bookId },
+      { userId: other.userId, targetType: "book", targetId: bookId },
+    ]);
+
+    await ctx.db.insert(schema.userFollows).values([
+      { followerUserId: follower.userId, followedUserId: author.userId },
+      { followerUserId: blocked.userId, followedUserId: author.userId },
+    ]);
+    await ctx.db.insert(schema.userBlocks).values({
+      blockerUserId: author.userId,
+      blockedUserId: blocked.userId,
+    });
+
+    const authorHeaders = {
+      cookie: author.cookie,
+      origin: "http://localhost:5173",
+      "content-type": "application/json",
+    };
+
+    const createQuote = async (content: string, visibility: string) => {
+      const r = await app.inject({
+        method: "POST",
+        url: "/api/v1/journal/entries",
+        headers: authorHeaders,
+        payload: {
+          workType: "book",
+          workId: bookId,
+          kind: "quote",
+          content,
+          visibility,
+        },
+      });
+      expect(r.statusCode).toBe(201);
+      return (JSON.parse(r.body) as { data: { id: string } }).data.id;
+    };
+
+    await createQuote("Secret personal quote", "private");
+    await createQuote("Followers-only quote", "followers");
+    const appQuoteId = await createQuote("App-wide shared quote", "app");
+
+    const fetchCommunity = async (cookie: string) => {
+      const r = await app.inject({
+        method: "GET",
+        url: `/api/v1/works/book/${bookId}/community`,
+        headers: { cookie },
+      });
+      expect(r.statusCode).toBe(200);
+      return (
+        JSON.parse(r.body) as {
+          data: { quotes: Array<{ id: string; content: string }> };
+        }
+      ).data.quotes;
+    };
+
+    // Follower sees followers + app (2), never private
+    const followerQuotes = await fetchCommunity(follower.cookie);
+    expect(followerQuotes.map((q) => q.content)).toEqual(
+      expect.arrayContaining(["Followers-only quote", "App-wide shared quote"]),
+    );
+    expect(followerQuotes).toHaveLength(2);
+
+    // Non-follower sees only app (1)
+    const otherQuotes = await fetchCommunity(other.cookie);
+    expect(otherQuotes.map((q) => q.content)).toEqual([
+      "App-wide shared quote",
+    ]);
+
+    // Blocked follower sees 0 quotes
+    const blockedQuotes = await fetchCommunity(blocked.cookie);
+    expect(blockedQuotes).toHaveLength(0);
+
+    // Changing app quote to private immediately removes it from other & follower
+    const patchVis = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/journal/entries/${appQuoteId}`,
+      headers: authorHeaders,
+      payload: { visibility: "private" },
+    });
+    expect(patchVis.statusCode).toBe(200);
+
+    expect(await fetchCommunity(other.cookie)).toHaveLength(0);
+    const followerAfter = await fetchCommunity(follower.cookie);
+    expect(followerAfter.map((q) => q.content)).toEqual([
+      "Followers-only quote",
+    ]);
+  });
+
+  it("records canonical sessions and stats for EPUB reading, audiobook listening, video playback, and positive individual watch-party playback", async () => {
+    const { userId, cookie } = await createUserAndCookie(
+      app,
+      ctx,
+      `media-sess-${randomUUID().slice(0, 6)}@test.local`,
+      `ms${randomUUID().slice(0, 6)}`,
+    );
+    const headers = {
+      cookie,
+      origin: "http://localhost:5173",
+      "content-type": "application/json",
+    };
+
+    const bookId = shortId();
+    const abId = shortId();
+    const movieId = shortId();
+    const expId = randomUUID();
+    const manId = randomUUID();
+    const repEpub = randomUUID();
+    const expAb = randomUUID();
+    const manAb = randomUUID();
+    const repAb = randomUUID();
+    const expMov = randomUUID();
+    const manMov = randomUUID();
+    const repMov = randomUUID();
+
+    await ctx.db.insert(schema.books).values({
+      id: bookId,
+      slug: `read-book-${bookId}`,
+      slugStatus: "canonical",
+      title: "Readable EPUB",
+    });
+    await ctx.db.insert(schema.audiobooks).values({
+      id: abId,
+      slug: `listen-ab-${abId}`,
+      slugStatus: "canonical",
+      title: "Listenable Audiobook",
+    });
+    await ctx.db.insert(schema.movies).values({
+      id: movieId,
+      slug: `watch-mov-${movieId}`,
+      slugStatus: "canonical",
+      title: "Watchable Movie",
+    });
+    await ctx.db.insert(schema.creativeWorkExpressions).values([
+      { id: expId, workType: "book", workId: bookId, label: "EN" },
+      { id: expAb, workType: "audiobook", workId: abId, label: "Audio" },
+      { id: expMov, workType: "movie", workId: movieId, label: "Video" },
+    ]);
+    await ctx.db.insert(schema.creativeWorkManifestations).values([
+      { id: manId, expressionId: expId, label: "EPUB" },
+      { id: manAb, expressionId: expAb, label: "M4B" },
+      { id: manMov, expressionId: expMov, label: "MP4" },
+    ]);
+    await ctx.db.insert(schema.representations).values([
+      {
+        id: repEpub,
+        manifestationId: manId,
+        format: "epub",
+        domainModule: "books",
+        status: "active",
+      },
+      {
+        id: repAb,
+        manifestationId: manAb,
+        format: "m4b",
+        domainModule: "audiobooks",
+        status: "active",
+      },
+      {
+        id: repMov,
+        manifestationId: manMov,
+        format: "mp4",
+        domainModule: "movies",
+        status: "active",
+      },
+    ]);
+    await ctx.db.insert(schema.libraryMemberships).values([
+      { userId, targetType: "book", targetId: bookId },
+      { userId, targetType: "audiobook", targetId: abId },
+      { userId, targetType: "movie", targetId: movieId },
+    ]);
+
+    // 1. EPUB reading activity (by read-only member without BOOKS_WRITE)
+    const epubAct = await app.inject({
+      method: "POST",
+      url: `/api/v1/representations/${repEpub}/reading-activity`,
+      headers,
+      payload: {
+        locator: {
+          href: "ch1.xhtml",
+          progression: 0.2,
+          totalProgression: 0.2,
+        },
+        duration: 45,
+        visibility: "active",
+        clientId: "web-reader",
+        idempotencyKey: `epub-${randomUUID()}`,
+      },
+    });
+    expect(epubAct.statusCode).toBe(201);
+    const { sessionId } = (
+      JSON.parse(epubAct.body) as { data: { sessionId: string } }
+    ).data;
+    const epubEnd = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/reading-sessions/${sessionId}`,
+      headers,
+      payload: {
+        ended: true,
+        endingLocator: {
+          href: "ch1.xhtml",
+          progression: 0.3,
+          totalProgression: 0.3,
+        },
+      },
+    });
+    expect(epubEnd.statusCode).toBe(200);
+
+    // 2. Audiobook listening via PUT /api/v1/playback/progress
+    const abPlay = await app.inject({
+      method: "PUT",
+      url: "/api/v1/playback/progress",
+      headers,
+      payload: {
+        subjectType: "audiobook",
+        subjectId: abId,
+        representationId: repAb,
+        locator: {
+          kind: "playback",
+          positionSeconds: 45,
+          durationSeconds: 600,
+        },
+      },
+    });
+    expect(abPlay.statusCode).toBe(200);
+
+    // 3. Positive individual Watch-Party / Video playback via PUT /api/v1/playback/progress
+    const movStart = await app.inject({
+      method: "PUT",
+      url: "/api/v1/playback/progress",
+      headers,
+      payload: {
+        subjectType: "movie",
+        subjectId: movieId,
+        representationId: repMov,
+        locator: {
+          kind: "playback",
+          positionSeconds: 10,
+          durationSeconds: 3600,
+        },
+      },
+    });
+    expect(movStart.statusCode).toBe(200);
+    const movAdvance = await app.inject({
+      method: "PUT",
+      url: "/api/v1/playback/progress",
+      headers,
+      payload: {
+        subjectType: "movie",
+        subjectId: movieId,
+        representationId: repMov,
+        locator: {
+          kind: "playback",
+          positionSeconds: 70,
+          durationSeconds: 3600,
+        },
+      },
+    });
+    expect(movAdvance.statusCode).toBe(200);
+
+    const sessions = await ctx.db
+      .select()
+      .from(schema.consumptionSessions)
+      .where(eq(schema.consumptionSessions.userId, userId));
+    expect(sessions.some((s) => s.mediaType === "books")).toBe(true);
+    expect(
+      sessions.some(
+        (s) =>
+          s.mediaType === "audiobooks" && (s.activeDurationSeconds ?? 0) >= 45,
+      ),
+    ).toBe(true);
+    expect(
+      sessions.some(
+        (s) => s.mediaType === "movies" && (s.activeDurationSeconds ?? 0) >= 60,
+      ),
+    ).toBe(true);
+
+    const facts = await ctx.db
+      .select()
+      .from(schema.userStatFacts)
+      .where(eq(schema.userStatFacts.userId, userId));
+    expect(facts.some((f) => f.subjectId === bookId)).toBe(true);
+    expect(facts.some((f) => f.subjectId === abId)).toBe(true);
+    expect(facts.some((f) => f.subjectId === movieId)).toBe(true);
+  });
+
   it("meets < 200ms p95 interactive target on 10,000-session & 5,000-entry 5-year workload", async () => {
     const { userId, cookie } = await createUserAndCookie(
       app,
