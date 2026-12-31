@@ -122,8 +122,6 @@ export async function batchViewerProgress(
   for (const row of rpRows) {
     const key = `${row.workType}:${row.workId}`;
     if (!unique.has(key)) continue;
-    const existing = result.get(key);
-    if (existing?.locator?.kind === "reading") continue;
     const locator = {
       kind: "reading" as const,
       ...(row.locator as Record<string, unknown>),

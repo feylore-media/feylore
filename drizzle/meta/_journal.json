@@ -176,6 +176,27 @@
       "when": 1799145600000,
       "tag": "0024_clubs_maturity_foundations",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1799232000000,
+      "tag": "0025_consumption_progress_and_occurrences",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1799318400000,
+      "tag": "0026_consumption_sessions_and_intervals",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1799404800000,
+      "tag": "0027_journal_reviews_visibility_and_sync",
+      "breakpoints": true
     }
   ]
 }

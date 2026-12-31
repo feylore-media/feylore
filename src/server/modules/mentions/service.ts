@@ -397,8 +397,49 @@ export class MentionService {
           );
         eligibleUserIds = new Set(participants.map((p) => p.userId));
       }
+    } else if (input.contextType === "journal") {
+      // Strictly fail-closed for private or missing journal entries.
+      const entryRows = await executor
+        .select({
+          userId: schema.journalEntries.userId,
+          visibility: sql<string>`COALESCE((SELECT visibility FROM journal_entries WHERE id = ${input.sourceId}), 'private')`,
+        })
+        .from(schema.users)
+        .where(eq(schema.users.id, input.authorUserId))
+        .limit(1);
+      const visibility = entryRows[0]?.visibility ?? "private";
+      if (visibility === "private") {
+        eligibleUserIds = new Set();
+      } else if (visibility === "followers") {
+        const followers = await executor
+          .select({ followerUserId: schema.userFollows.followerUserId })
+          .from(schema.userFollows)
+          .where(
+            and(
+              eq(schema.userFollows.followedUserId, input.authorUserId),
+              inArray(
+                schema.userFollows.followerUserId,
+                userRows.map((u) => u.userId),
+              ),
+            ),
+          );
+        eligibleUserIds = new Set(followers.map((f) => f.followerUserId));
+      } else if (visibility === "app") {
+        eligibleUserIds = new Set(
+          userRows
+            .filter(
+              (u) =>
+                u.userId === input.authorUserId ||
+                u.profileVisibility !== "private",
+            )
+            .map((u) => u.userId),
+        );
+      } else {
+        eligibleUserIds = new Set();
+      }
     } else {
-      eligibleUserIds = new Set(userRows.map((u) => u.userId));
+      // Fail closed for unknown mention contexts instead of exposing all users.
+      eligibleUserIds = new Set();
     }
 
     const byUsername = new Map(

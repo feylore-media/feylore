@@ -184,7 +184,7 @@ export class ClientAppCredentialsService {
    * never accepted here.
    */
   async verifyClientPassword(
-    clientType: "opensubsonic" | "gpodder" | "iptv" | "opds",
+    clientType: "opensubsonic" | "gpodder" | "iptv" | "opds" | "kosync",
     username: string,
     password: string,
   ): Promise<{ userId: string; credentialId: string } | null> {

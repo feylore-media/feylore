@@ -256,7 +256,7 @@ export class PeopleService {
         conditions.push(
           sql`EXISTS (
             SELECT 1 FROM person_credits pc
-            JOIN reading_progress rp ON rp.user_id = ${viewerId} AND rp.work_type = pc.target_type AND rp.work_id = pc.target_id AND rp.status = 'finished'
+            JOIN work_consumption_records wcr ON wcr.user_id = ${viewerId} AND wcr.work_type = pc.target_type AND wcr.work_id = pc.target_id AND wcr.status = 'completed'
             WHERE pc.people_id = ${schema.people.id}
           )`,
         );
@@ -345,7 +345,7 @@ export class PeopleService {
         case "most_consumed":
           return viewerId
             ? [
-                sql`(SELECT count(DISTINCT (rp.work_type, rp.work_id)) FROM person_credits pc JOIN reading_progress rp ON rp.user_id = ${viewerId} AND rp.work_type = pc.target_type AND rp.work_id = pc.target_id AND rp.status = 'finished' WHERE pc.people_id = ${schema.people.id}) DESC`,
+                sql`(SELECT count(DISTINCT (wcr.work_type, wcr.work_id)) FROM person_credits pc JOIN work_consumption_records wcr ON wcr.user_id = ${viewerId} AND wcr.work_type = pc.target_type AND wcr.work_id = pc.target_id AND wcr.status = 'completed' WHERE pc.people_id = ${schema.people.id}) DESC`,
                 asc(schema.people.sortName),
               ]
             : [asc(schema.people.sortName), asc(schema.people.id)];

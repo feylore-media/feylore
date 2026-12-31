@@ -40,7 +40,7 @@ function toPublic(
     occurrenceId: row.occurrenceId,
     manifestationId: row.manifestationId,
     representationId: row.representationId,
-    location: row.locationJson,
+    location: row.locationJson as ReadingJournalEntryPublic["location"],
     mappingQuality:
       row.mappingQuality as ReadingJournalEntryPublic["mappingQuality"],
     sourceType: row.sourceType,

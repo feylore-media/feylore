@@ -1,12 +1,29 @@
 import { createHash } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
 
-const KOSYNC_SAMPLE_OFFSETS = [
-  512, 2048, 8192, 32768, 131072, 524288, 2097152, 8388608,
-];
+/**
+ * Matches upstream KOReader `util.partialMD5`:
+ * reads 1024-byte chunks at offset 0 and `1024 << (2 * i)` for i = 0..10.
+ */
+export const KOSYNC_SAMPLE_OFFSETS = [
+  0,
+  1024,
+  4096,
+  16384,
+  65536,
+  262144,
+  1048576,
+  4194304,
+  16777216,
+  67108864,
+  268435456,
+  1073741824,
+] as const;
+
+export const KOSYNC_CHUNK_SIZE = 1024;
 
 export async function computeKosyncPartialMd5(
   filePath: string,
@@ -19,9 +36,11 @@ export async function computeKosyncPartialMd5(
   try {
     for (const offset of KOSYNC_SAMPLE_OFFSETS) {
       if (offset >= fileSize) break;
-      const buffer = Buffer.alloc(1024);
-      const { bytesRead } = await fd.read(buffer, 0, 1024, offset);
-      hash.update(buffer.subarray(0, bytesRead));
+      const buffer = Buffer.alloc(KOSYNC_CHUNK_SIZE);
+      const { bytesRead } = await fd.read(buffer, 0, KOSYNC_CHUNK_SIZE, offset);
+      if (bytesRead > 0) {
+        hash.update(buffer.subarray(0, bytesRead));
+      }
     }
   } finally {
     await fd.close();
@@ -36,7 +55,10 @@ export async function ensureRepresentationSyncIdentifier(
   identifier: string,
 ) {
   const existing = await db.query.representationSyncIdentifiers.findFirst({
-    where: eq(schema.representationSyncIdentifiers.identifier, identifier),
+    where: and(
+      eq(schema.representationSyncIdentifiers.scheme, scheme),
+      eq(schema.representationSyncIdentifiers.identifier, identifier),
+    ),
   });
   if (existing && existing.representationId !== representationId) return;
 

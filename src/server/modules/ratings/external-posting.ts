@@ -5,6 +5,7 @@ import * as schema from "../../db/schema.js";
 import { ValidationError } from "../../../shared/errors.js";
 import { decryptConfig, encryptConfig } from "../../security/secrets.js";
 import { outboundFetch } from "../metadata/outbound-fetch.js";
+import { normalizeApiKey } from "../../../providers/hardcover/auth.js";
 import type {
   BookReview,
   ExternalPostState,
@@ -287,7 +288,7 @@ export const hardcoverExternalPostingAdapter: ExternalPostingAdapter = {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: token,
+        Authorization: normalizeApiKey(token),
         "User-Agent": USER_AGENT,
       },
       body: JSON.stringify({

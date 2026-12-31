@@ -454,6 +454,22 @@ export const userPreferences = pgTable("user_preferences", {
   settingsJson: jsonb("settings_json")
     .$type<Record<string, unknown>>()
     .default({}),
+  timezone: text("timezone").notNull().default("UTC"),
+  sessionRecordingEnabled: boolean("session_recording_enabled")
+    .notNull()
+    .default(true),
+  defaultVisibilityJson: jsonb("default_visibility_json")
+    .$type<Record<string, string>>()
+    .default({
+      note: "private",
+      bookmark: "private",
+      highlight: "private",
+      annotation: "private",
+      quote: "private",
+      rating: "app",
+      review: "app",
+      history: "private",
+    }),
 });
 
 export const devices = pgTable("devices", {
@@ -981,6 +997,12 @@ export const userRatings = pgTable(
     sourceScale: text("source_scale").notNull().default("5_star_half"),
     sourceValue: doublePrecision("source_value"),
     externalProvenanceJson: jsonb("external_provenance_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    visibility: text("visibility").notNull().default("app"),
+    federateEnabled: boolean("federate_enabled").notNull().default(false),
+    workSnapshotJson: jsonb("work_snapshot_json").$type<Record<
       string,
       unknown
     > | null>(),
@@ -3564,6 +3586,7 @@ export const comicSeriesRelationships = pgTable(
       .notNull()
       .references(() => comicSeries.id, { onDelete: "cascade" }),
     relationshipType: text("relationship_type").notNull(),
+    contentEquivalence: text("content_equivalence"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -5655,6 +5678,7 @@ export const creativeWorkRelationships = pgTable(
     targetType: text("target_type").notNull(),
     targetId: text("target_id").notNull(),
     relationshipType: text("relationship_type").notNull(),
+    contentEquivalence: text("content_equivalence"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -5827,6 +5851,17 @@ export const userBookmarks = pgTable(
     locatorJson: jsonb("locator_json")
       .$type<Record<string, unknown>>()
       .notNull(),
+    occurrenceId: uuid("occurrence_id").references(
+      () => consumptionOccurrences.id,
+      { onDelete: "set null" },
+    ),
+    visibility: text("visibility").notNull().default("private"),
+    federateEnabled: boolean("federate_enabled").notNull().default(false),
+    spoilerProtected: boolean("spoiler_protected").notNull().default(false),
+    workSnapshotJson: jsonb("work_snapshot_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -5855,6 +5890,17 @@ export const userAnnotations = pgTable(
     highlightText: text("highlight_text"),
     note: text("note"),
     color: text("color"),
+    occurrenceId: uuid("occurrence_id").references(
+      () => consumptionOccurrences.id,
+      { onDelete: "set null" },
+    ),
+    visibility: text("visibility").notNull().default("private"),
+    federateEnabled: boolean("federate_enabled").notNull().default(false),
+    spoilerProtected: boolean("spoiler_protected").notNull().default(false),
+    workSnapshotJson: jsonb("work_snapshot_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -6188,11 +6234,13 @@ export const journalEntries = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    subjectType: text("subject_type").notNull(),
-    subjectId: text("subject_id").notNull(),
+    subjectType: text("subject_type"),
+    subjectId: text("subject_id"),
     kind: text("kind").notNull(),
+    title: text("title"),
     content: text("content").notNull(),
     note: text("note"),
+    editionLabel: text("edition_label"),
     occurrenceId: uuid("occurrence_id").references(
       () => readingOccurrences.id,
       { onDelete: "set null" },
@@ -6205,10 +6253,38 @@ export const journalEntries = pgTable(
       () => representations.id,
       { onDelete: "set null" },
     ),
-    locationJson: jsonb("location_json").$type<ReadingPositionAnchor>(),
+    locationJson: jsonb("location_json").$type<Record<string, unknown> | null>(),
+    nativeProvenanceJson: jsonb("native_provenance_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
     mappingQuality: text("mapping_quality").notNull().default("independent"),
     sourceType: text("source_type").notNull().default("feylore"),
+    sourceApp: text("source_app"),
     sourceRecordId: text("source_record_id"),
+    deviceId: uuid("device_id").references(() => devices.id, {
+      onDelete: "set null",
+    }),
+    clientId: text("client_id"),
+    language: text("language"),
+    visibility: text("visibility").notNull().default("private"),
+    federateEnabled: boolean("federate_enabled").notNull().default(false),
+    spoilerProtected: boolean("spoiler_protected").notNull().default(false),
+    spoilerBoundaryJson: jsonb("spoiler_boundary_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    tags: text("tags")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    provenance: text("provenance").notNull().default("manual"),
+    workSnapshotJson: jsonb("work_snapshot_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -8128,3 +8204,614 @@ export const campaignResources = pgTable(
     check("campaign_section_length", sql`char_length(${t.section}) <= 100`),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// Module 14 — Canonical Progress, Occurrences & Consumption Sessions
+// ---------------------------------------------------------------------------
+
+export const consumptionOccurrences = pgTable(
+  "consumption_occurrences",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    workType: text("work_type").notNull(),
+    workId: text("work_id").notNull(),
+    occurrenceNumber: integer("occurrence_number").notNull().default(1),
+    isRepeat: boolean("is_repeat").notNull().default(false),
+    status: text("status").notNull().default("in_progress"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    manifestationId: uuid("manifestation_id").references(
+      () => creativeWorkManifestations.id,
+      { onDelete: "set null" },
+    ),
+    representationId: uuid("representation_id").references(
+      () => representations.id,
+      { onDelete: "set null" },
+    ),
+    editionId: uuid("edition_id").references(() => videoEditions.id, {
+      onDelete: "set null",
+    }),
+    editionLabel: text("edition_label"),
+    provenance: text("provenance").notNull().default("observed"),
+    sourceType: text("source_type").notNull().default("feylore"),
+    connectionId: uuid("connection_id"),
+    sourceRecordId: text("source_record_id"),
+    notes: text("notes"),
+    originalValuesJson: jsonb("original_values_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    workSnapshotJson: jsonb("work_snapshot_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    dismissedAt: timestamp("dismissed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("consumption_occurrences_user_work_idx").on(
+      t.userId,
+      t.workType,
+      t.workId,
+      t.createdAt,
+    ),
+    check(
+      "consumption_occurrences_status_check",
+      sql`${t.status} IN ('in_progress', 'paused', 'completed', 'abandoned')`,
+    ),
+    check(
+      "consumption_occurrences_provenance_check",
+      sql`${t.provenance} IN ('observed', 'imported', 'manual', 'corrected')`,
+    ),
+  ],
+);
+
+export const occurrenceWorkLinks = pgTable(
+  "occurrence_work_links",
+  {
+    occurrenceId: uuid("occurrence_id")
+      .notNull()
+      .references(() => consumptionOccurrences.id, { onDelete: "cascade" }),
+    workType: text("work_type").notNull(),
+    workId: text("work_id").notNull(),
+    role: text("role").notNull().default("primary"),
+    linkedAt: timestamp("linked_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.occurrenceId, t.workType, t.workId] }),
+    index("occurrence_work_links_work_idx").on(t.workType, t.workId),
+    check(
+      "occurrence_work_links_role_check",
+      sql`${t.role} IN ('primary', 'equivalent')`,
+    ),
+  ],
+);
+
+export const workConsumptionRecords = pgTable(
+  "work_consumption_records",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    workType: text("work_type").notNull(),
+    workId: text("work_id").notNull(),
+    status: text("status").notNull().default("planned"),
+    currentOccurrenceId: uuid("current_occurrence_id").references(
+      () => consumptionOccurrences.id,
+      { onDelete: "set null" },
+    ),
+    continueDismissedAt: timestamp("continue_dismissed_at", {
+      withTimezone: true,
+    }),
+    lastActivityAt: timestamp("last_activity_at", { withTimezone: true }),
+    workSnapshotJson: jsonb("work_snapshot_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("work_consumption_records_user_work_unique").on(
+      t.userId,
+      t.workType,
+      t.workId,
+    ),
+    index("work_consumption_records_user_status_idx").on(
+      t.userId,
+      t.status,
+      t.lastActivityAt,
+    ),
+    check(
+      "work_consumption_records_status_check",
+      sql`${t.status} IN ('planned', 'in_progress', 'paused', 'completed', 'abandoned')`,
+    ),
+  ],
+);
+
+export const representationProgress = pgTable(
+  "representation_progress",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    workType: text("work_type").notNull(),
+    workId: text("work_id").notNull(),
+    representationId: uuid("representation_id").references(
+      () => representations.id,
+      { onDelete: "set null" },
+    ),
+    occurrenceId: uuid("occurrence_id").references(
+      () => consumptionOccurrences.id,
+      { onDelete: "set null" },
+    ),
+    locatorJson: jsonb("locator_json").$type<Record<string, unknown>>().notNull(),
+    nativeProvenanceJson: jsonb("native_provenance_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    mappingQuality: text("mapping_quality").notNull().default("exact"),
+    contentRevision: text("content_revision"),
+    version: integer("version").notNull().default(1),
+    clientUpdatedAt: timestamp("client_updated_at", { withTimezone: true }),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    sourceType: text("source_type").notNull().default("feylore"),
+    sourceApp: text("source_app"),
+    connectionId: uuid("connection_id"),
+    deviceId: uuid("device_id").references(() => devices.id, {
+      onDelete: "set null",
+    }),
+    clientId: text("client_id"),
+    lastIdempotencyKey: text("last_idempotency_key"),
+    workSnapshotJson: jsonb("work_snapshot_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("representation_progress_user_work_idx").on(
+      t.userId,
+      t.workType,
+      t.workId,
+    ),
+    index("representation_progress_user_updated_idx").on(
+      t.userId,
+      t.updatedAt,
+    ),
+  ],
+);
+
+export const occurrencePositions = pgTable(
+  "occurrence_positions",
+  {
+    id: uuid("id").primaryKey(),
+    occurrenceId: uuid("occurrence_id")
+      .notNull()
+      .references(() => consumptionOccurrences.id, { onDelete: "cascade" }),
+    workType: text("work_type").notNull(),
+    workId: text("work_id").notNull(),
+    sourceType: text("source_type").notNull(),
+    connectionId: uuid("connection_id"),
+    sourceKey: text("source_key").notNull(),
+    locatorJson: jsonb("locator_json").$type<Record<string, unknown>>().notNull(),
+    nativeProvenanceJson: jsonb("native_provenance_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    mappingQuality: text("mapping_quality").notNull().default("exact"),
+    manifestationId: uuid("manifestation_id").references(
+      () => creativeWorkManifestations.id,
+      { onDelete: "set null" },
+    ),
+    representationId: uuid("representation_id").references(
+      () => representations.id,
+      { onDelete: "set null" },
+    ),
+    observedAt: timestamp("observed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("occurrence_positions_occurrence_observed_idx").on(
+      t.occurrenceId,
+      t.observedAt,
+    ),
+  ],
+);
+
+export const progressObservations = pgTable(
+  "progress_observations",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    workType: text("work_type").notNull(),
+    workId: text("work_id").notNull(),
+    representationId: uuid("representation_id").references(
+      () => representations.id,
+      { onDelete: "set null" },
+    ),
+    occurrenceId: uuid("occurrence_id").references(
+      () => consumptionOccurrences.id,
+      { onDelete: "set null" },
+    ),
+    sourceType: text("source_type").notNull(),
+    sourceApp: text("source_app"),
+    connectionId: uuid("connection_id"),
+    deviceId: uuid("device_id").references(() => devices.id, {
+      onDelete: "set null",
+    }),
+    clientId: text("client_id"),
+    externalEventId: text("external_event_id"),
+    idempotencyKey: text("idempotency_key"),
+    locatorJson: jsonb("locator_json").$type<Record<string, unknown>>().notNull(),
+    nativeProvenanceJson: jsonb("native_provenance_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    mappingQuality: text("mapping_quality").notNull().default("exact"),
+    clientObservedAt: timestamp("client_observed_at", { withTimezone: true }),
+    receivedAt: timestamp("received_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    outcome: text("outcome").notNull(),
+    conflictId: uuid("conflict_id"),
+  },
+  (t) => [
+    index("progress_observations_user_work_idx").on(
+      t.userId,
+      t.workType,
+      t.workId,
+      t.receivedAt,
+    ),
+  ],
+);
+
+export const consumptionSessions = pgTable(
+  "consumption_sessions",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    mediaType: text("media_type").notNull(),
+    workType: text("work_type").notNull(),
+    workId: text("work_id").notNull(),
+    occurrenceId: uuid("occurrence_id").references(
+      () => consumptionOccurrences.id,
+      { onDelete: "set null" },
+    ),
+    manifestationId: uuid("manifestation_id").references(
+      () => creativeWorkManifestations.id,
+      { onDelete: "set null" },
+    ),
+    representationId: uuid("representation_id").references(
+      () => representations.id,
+      { onDelete: "set null" },
+    ),
+    editionId: uuid("edition_id").references(() => videoEditions.id, {
+      onDelete: "set null",
+    }),
+    status: text("status").notNull().default("ended"),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    elapsedSeconds: integer("elapsed_seconds"),
+    activeDurationSeconds: integer("active_duration_seconds"),
+    contentDurationConsumedSeconds: integer(
+      "content_duration_consumed_seconds",
+    ),
+    uniqueContentSeconds: integer("unique_content_seconds"),
+    intervalPrecision: text("interval_precision").notNull().default("unknown"),
+    startingLocatorJson: jsonb("starting_locator_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    endingLocatorJson: jsonb("ending_locator_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    startingProgress: doublePrecision("starting_progress"),
+    endingProgress: doublePrecision("ending_progress"),
+    progressDelta: doublePrecision("progress_delta"),
+    completedDuringSession: boolean("completed_during_session")
+      .notNull()
+      .default(false),
+    sourceType: text("source_type").notNull().default("feylore"),
+    sourceApp: text("source_app"),
+    connectionId: uuid("connection_id"),
+    deviceId: uuid("device_id").references(() => devices.id, {
+      onDelete: "set null",
+    }),
+    clientId: text("client_id"),
+    externalRecordId: text("external_record_id"),
+    scrobbleStateJson: jsonb("scrobble_state_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    provenance: text("provenance").notNull().default("observed"),
+    originalValuesJson: jsonb("original_values_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    notes: text("notes"),
+    visibility: text("visibility").notNull().default("private"),
+    federateEnabled: boolean("federate_enabled").notNull().default(false),
+    dismissedAt: timestamp("dismissed_at", { withTimezone: true }),
+    dismissedReason: text("dismissed_reason"),
+    mergedIntoSessionId: uuid("merged_into_session_id").references(
+      (): AnyPgColumn => consumptionSessions.id,
+      { onDelete: "set null" },
+    ),
+    splitFromSessionId: uuid("split_from_session_id").references(
+      (): AnyPgColumn => consumptionSessions.id,
+      { onDelete: "set null" },
+    ),
+    lastHeartbeatAt: timestamp("last_heartbeat_at", { withTimezone: true }),
+    lastHeartbeatIdempotencyKey: text("last_heartbeat_idempotency_key"),
+    workSnapshotJson: jsonb("work_snapshot_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("consumption_sessions_user_work_idx").on(
+      t.userId,
+      t.workType,
+      t.workId,
+      t.startedAt,
+    ),
+  ],
+);
+
+export const consumptionSessionIntervals = pgTable(
+  "consumption_session_intervals",
+  {
+    id: uuid("id").primaryKey(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => consumptionSessions.id, { onDelete: "cascade" }),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    endedAt: timestamp("ended_at", { withTimezone: true }).notNull(),
+    activeSeconds: integer("active_seconds").notNull(),
+    contentSeconds: integer("content_seconds").notNull(),
+    playbackSpeed: doublePrecision("playback_speed").notNull().default(1.0),
+    startProgress: doublePrecision("start_progress"),
+    endProgress: doublePrecision("end_progress"),
+    startContentSeconds: doublePrecision("start_content_seconds"),
+    endContentSeconds: doublePrecision("end_content_seconds"),
+    idempotencyKey: text("idempotency_key"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("consumption_session_intervals_session_idx").on(
+      t.sessionId,
+      t.startedAt,
+    ),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Module 14 Wave 3 — Cross-Media Reviews, Journal Locators & Sync Engine
+// ---------------------------------------------------------------------------
+
+export const journalEntryLocators = pgTable(
+  "journal_entry_locators",
+  {
+    id: uuid("id").primaryKey(),
+    entryId: uuid("entry_id")
+      .notNull()
+      .references(() => journalEntries.id, { onDelete: "cascade" }),
+    workType: text("work_type").notNull(),
+    workId: text("work_id").notNull(),
+    manifestationId: uuid("manifestation_id").references(
+      () => creativeWorkManifestations.id,
+      { onDelete: "set null" },
+    ),
+    representationId: uuid("representation_id").references(
+      () => representations.id,
+      { onDelete: "set null" },
+    ),
+    locatorJson: jsonb("locator_json").$type<Record<string, unknown>>().notNull(),
+    uriFragment: text("uri_fragment"),
+    mappingQuality: text("mapping_quality").notNull(),
+    conversionStrategy: text("conversion_strategy"),
+    sourceType: text("source_type").notNull().default("feylore"),
+    confirmedByUserId: uuid("confirmed_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("journal_entry_locators_entry_idx").on(t.entryId)],
+);
+
+export const userReviews = pgTable(
+  "user_reviews",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    workType: text("work_type").notNull(),
+    workId: text("work_id").notNull(),
+    occurrenceId: uuid("occurrence_id").references(
+      () => consumptionOccurrences.id,
+      { onDelete: "set null" },
+    ),
+    status: text("status").notNull().default("draft"),
+    title: text("title"),
+    summary: text("summary"),
+    body: text("body"),
+    recommendation: text("recommendation"),
+    trajectoryJson: jsonb("trajectory_json").$type<Array<{
+      progress: number;
+      rating: number;
+    }> | null>(),
+    legacyRubricSnapshotJson: jsonb("legacy_rubric_snapshot_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    externalPostsJson: jsonb("external_posts_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    visibility: text("visibility").notNull().default("app"),
+    federateEnabled: boolean("federate_enabled").notNull().default(false),
+    spoilerProtected: boolean("spoiler_protected").notNull().default(false),
+    spoilerBoundaryJson: jsonb("spoiler_boundary_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    workSnapshotJson: jsonb("work_snapshot_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("user_reviews_user_work_unique").on(
+      t.userId,
+      t.workType,
+      t.workId,
+    ),
+    check(
+      "user_reviews_status_check",
+      sql`${t.status} IN ('draft', 'published')`,
+    ),
+    check(
+      "user_reviews_visibility_check",
+      sql`${t.visibility} IN ('private', 'followers', 'app')`,
+    ),
+    check(
+      "user_reviews_private_no_federate",
+      sql`${t.visibility} <> 'private' OR ${t.federateEnabled} = false`,
+    ),
+  ],
+);
+
+export const syncPolicies = pgTable("sync_policies", {
+  id: uuid("id").primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  adapterKey: text("adapter_key").notNull(),
+  connectionId: uuid("connection_id"),
+  appCredentialId: uuid("app_credential_id"),
+  category: text("category").notNull(),
+  direction: text("direction").notNull().default("disabled"),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const syncCursors = pgTable("sync_cursors", {
+  id: uuid("id").primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  adapterKey: text("adapter_key").notNull(),
+  connectionId: uuid("connection_id"),
+  appCredentialId: uuid("app_credential_id"),
+  cursorKey: text("cursor_key").notNull().default("default"),
+  cursorValue: text("cursor_value"),
+  lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+  lastError: text("last_error"),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const syncConflicts = pgTable(
+  "sync_conflicts",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    adapterKey: text("adapter_key").notNull(),
+    connectionId: uuid("connection_id"),
+    workType: text("work_type").notNull(),
+    workId: text("work_id").notNull(),
+    representationId: uuid("representation_id").references(
+      () => representations.id,
+      { onDelete: "set null" },
+    ),
+    occurrenceId: uuid("occurrence_id").references(
+      () => consumptionOccurrences.id,
+      { onDelete: "set null" },
+    ),
+    serverSnapshotJson: jsonb("server_snapshot_json")
+      .$type<Record<string, unknown>>()
+      .notNull(),
+    externalSnapshotJson: jsonb("external_snapshot_json")
+      .$type<Record<string, unknown>>()
+      .notNull(),
+    reason: text("reason").notNull(),
+    status: text("status").notNull().default("open"),
+    detectedAt: timestamp("detected_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("sync_conflicts_user_status_idx").on(
+      t.userId,
+      t.status,
+      t.detectedAt,
+    ),
+  ],
+);
+
+export const externalSyncTombstones = pgTable("external_sync_tombstones", {
+  id: uuid("id").primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  recordKind: text("record_kind").notNull(),
+  sourceType: text("source_type").notNull(),
+  connectionId: uuid("connection_id"),
+  externalRecordId: text("external_record_id").notNull(),
+  dismissedAt: timestamp("dismissed_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});

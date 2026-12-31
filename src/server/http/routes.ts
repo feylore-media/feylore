@@ -265,6 +265,8 @@ import { registerOpdsRoutes } from "./opds-routes.js";
 import { registerGpodderRoutes } from "./gpodder-routes.js";
 import { registerConnectedAccountsRoutes } from "./connected-accounts-routes.js";
 import { registerUserRatingRoutes } from "./user-rating-routes.js";
+import { registerCanonicalJournalRoutes } from "./journal-canonical-routes.js";
+import { registerKosyncRoutes } from "./kosync-routes.js";
 import { ensureProgressSyncEnabled } from "../modules/reading-progress/sync-preference.js";
 
 export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
@@ -284,6 +286,8 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   await registerOpdsRoutes(app, ctx);
   registerConnectedAccountsRoutes(app, ctx);
   registerUserRatingRoutes(app, ctx);
+  registerCanonicalJournalRoutes(app, ctx.db, ctx.federationPolicy);
+  registerKosyncRoutes(app, ctx.db, ctx.clientCredentials);
   await registerMetadataDatasetRoutes(app, ctx);
   await registerMetadataEnrichmentRoutes(app, ctx);
   app.get("/api/v1/ttrpg/publications", async (request) => {
