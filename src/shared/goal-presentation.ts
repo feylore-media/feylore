@@ -27,9 +27,15 @@ export function formatGoalPresentation(
               ? "hours"
               : goal.metric === "minutes"
                 ? "minutes"
-                : domain.length > 1
-                  ? "things across any media"
-                  : "books";
+                : goal.metric === "active_days"
+                  ? "active days"
+                  : goal.metric === "streak_days"
+                    ? "day streak"
+                    : domain.length > 1
+                      ? "things across any media"
+                      : domain.includes("live_tv")
+                        ? "live TV sessions"
+                        : "books";
   return `${verb} ${goal.target} ${noun}`;
 }
 

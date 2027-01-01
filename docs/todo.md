@@ -1074,7 +1074,7 @@ See [playback and import notes](PLAYBACK.md) for supported formats, import steps
 
 - [ ] Fix Stats date picker and verify range filters, timezone boundaries and authoritative aggregation.
 
-- [ ] Complete Goals with domain metrics, finish/consume/progress, periods, shared rules and distinct counts; unknown sensitive metadata remains unknown.
+- [x] Complete Goals with domain metrics, finish/consume/progress, periods, shared rules and distinct counts; unknown sensitive metadata remains unknown. (**verified**: Module 17 `ConsumptionCandidateService`, `resolveGoalPeriodWindow`, `tests/goals-api.test.ts` 4/4, and authenticated browser acceptance — see [GOALS.md](./GOALS.md).)
 
 - [ ] Complete Achievement definitions/grants, idempotency, provenance, source privacy, recent profile display and achievement.earned event.
 
@@ -1202,7 +1202,7 @@ Reconcile against the repository before implementation. Some requirements may al
 
 - [ ] Verify profile viewing and privacy boundaries; existing profile routes are not proof of complete authorization.
 
-- [ ] Complete remaining Goals consumption/progress candidate providers and meaningful metrics where supported.
+- [x] Complete remaining Goals consumption/progress candidate providers and meaningful metrics where supported. (**verified**: Unified `ConsumptionCandidateService` across Goals and Challenges covering Books, Comics, Audiobooks, Movies, TV, Live TV, Podcasts, and Music, including `active_days` and `streak_days`.)
 
 - [ ] Ensure unknown sensitive creator metadata remains unknown; never infer it silently.
 

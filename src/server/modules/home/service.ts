@@ -8,6 +8,8 @@ import type { AudiobooksService } from "../audiobooks/service.js";
 import type { MusicService } from "../music/service.js";
 import type { MoviesService } from "../movies/service.js";
 import type { TvService } from "../tv/service.js";
+import type { GoalService } from "../goals/service.js";
+import { formatGoalPresentation } from "../../../shared/goal-presentation.js";
 import type { ActivityService } from "../activity/service.js";
 import type { ShelfService } from "../shelves/service.js";
 import type { LibraryMembershipService } from "../library-membership/service.js";
@@ -79,6 +81,7 @@ export class HomeService {
     private readonly shelves: ShelfService,
     private readonly libraryMembership: LibraryMembershipService,
     private readonly tv?: TvService,
+    private readonly goals?: GoalService,
   ) {}
 
   async getHome(
@@ -101,6 +104,7 @@ export class HomeService {
       recentActivity,
       shelves,
       shortcuts,
+      goalItems,
     ] = await Promise.all([
       isEnabled("books")
         ? this.loadContinueReading(user.id)
@@ -123,6 +127,24 @@ export class HomeService {
       this.loadRecentActivity(user.id),
       this.loadShelfPreviews(user),
       this.loadShortcuts(user.id),
+      this.goals && user.permissions.has(PERMISSIONS.GOALS_READ)
+        ? this.goals.listAccessibleWithProgress(user).then((rows) =>
+            rows
+              .filter((g) => g.userId === user.id)
+              .slice(0, 6)
+              .map((g) => ({
+                id: g.id,
+                title: g.title,
+                current: g.progress.current,
+                target: g.progress.target,
+                percentage: g.progress.percentage,
+                completed: g.progress.completed,
+                unit: g.progress.unit,
+                endsAt: g.endsAt,
+                presentation: formatGoalPresentation(g),
+              })),
+          )
+        : Promise.resolve([]),
     ]);
 
     const itemAllowed = (entry: HomeLibraryItem) => {
@@ -180,6 +202,7 @@ export class HomeService {
       shelves,
       shortcuts: filteredShortcuts,
       recommendations: [],
+      goals: goalItems,
     };
 
     const isEmpty =

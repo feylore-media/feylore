@@ -54,14 +54,8 @@ import {
   type GoalProgress,
 } from "../../../shared/goal-evaluation.js";
 import { getGoalMetric, type GoalRecord } from "../../../shared/goals.js";
-import {
-  getGoalMetricDefinition,
-  type GoalCandidateProvider,
-} from "../../../shared/goal-registry.js";
-import {
-  createCompletedReadingProvider,
-  createCompletedPlaybackProvider,
-} from "../goals/providers.js";
+import { getGoalMetricDefinition } from "../../../shared/goal-registry.js";
+import { ConsumptionCandidateService } from "../consumption/candidate-service.js";
 import type { ActivityService } from "../activity/service.js";
 import type { AchievementService } from "../achievements/service.js";
 import type { DomainEventBus } from "../notifications/events.js";
@@ -112,7 +106,7 @@ function toObjective(row: ObjectiveRow): ChallengeObjective {
  * lives in `requireSimple` / create/update validation only.
  */
 export class ChallengeService {
-  private readonly providers: readonly GoalCandidateProvider[];
+  private readonly candidates: ConsumptionCandidateService;
   private activity?: ActivityService;
   private achievements?: AchievementService;
   private events?: DomainEventBus;
@@ -122,33 +116,7 @@ export class ChallengeService {
     private readonly db: Database,
     private readonly systemSettings: SystemSettingsService,
   ) {
-    this.providers = [
-      createCompletedReadingProvider(db),
-      createCompletedPlaybackProvider(db, {
-        id: "movies",
-        domains: ["movies"],
-        subjectType: "movie",
-        title: "Movies",
-      }),
-      createCompletedPlaybackProvider(db, {
-        id: "tv-episodes",
-        domains: ["tv"],
-        subjectType: "tv_episode",
-        title: "TV episodes",
-      }),
-      createCompletedPlaybackProvider(db, {
-        id: "podcast-episodes",
-        domains: ["podcasts"],
-        subjectType: "podcast_episode",
-        title: "Podcast episodes",
-      }),
-      createCompletedPlaybackProvider(db, {
-        id: "albums",
-        domains: ["music"],
-        subjectType: "album",
-        title: "Albums",
-      }),
-    ];
+    this.candidates = new ConsumptionCandidateService(db);
   }
 
   setActivityService(activity: ActivityService) {
@@ -1616,19 +1584,12 @@ export class ChallengeService {
     if (!metric || !metric.supportedActivities.includes(objective.basis)) {
       return [];
     }
-    const providers = this.providers.filter(
-      (provider) =>
-        provider.activities.includes(objective.basis) &&
-        (objective.domains.length === 0 ||
-          objective.domains.includes("global") ||
-          provider.domains.some((domain) =>
-            objective.domains.includes(domain),
-          )),
-    );
-    const batches = await Promise.all(
-      providers.map((provider) => provider.getCandidates({ userId, period })),
-    );
-    return batches.flat();
+    return this.candidates.getCandidates({
+      userId,
+      domains: objective.domains,
+      activity: objective.basis,
+      period,
+    });
   }
 
   /**

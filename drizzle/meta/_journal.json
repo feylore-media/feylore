@@ -239,6 +239,13 @@
       "when": 1799923200000,
       "tag": "0033_profiles_structured_themes_and_retire_custom_css",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1800009600000,
+      "tag": "0034_goals_recurrence_collaborative_and_federation",
+      "breakpoints": true
     }
   ]
 }

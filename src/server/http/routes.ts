@@ -4678,6 +4678,31 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     return { data: await ctx.goals.listEvaluatedCandidates(user, id) };
   });
 
+  app.get("/api/v1/goals/:id/history", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.GOALS_READ);
+    const { id } = request.params as { id: string };
+    const { limit } = z
+      .object({ limit: z.coerce.number().int().min(1).max(24).optional() })
+      .parse(request.query);
+    return { data: await ctx.goals.getGoalHistory(user, id, limit ?? 6) };
+  });
+
+  app.post("/api/v1/goals/:id/join", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.GOALS_READ);
+    const { id } = request.params as { id: string };
+    return { data: await ctx.goals.joinGoal(user, id) };
+  });
+
+  app.post("/api/v1/goals/:id/leave", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.GOALS_READ);
+    const { id } = request.params as { id: string };
+    await ctx.goals.leaveGoal(user, id);
+    return { data: { ok: true } };
+  });
+
   app.patch("/api/v1/goals/:id", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.GOALS_WRITE);

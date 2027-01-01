@@ -1393,6 +1393,13 @@ export const goals = pgTable("goals", {
   basis: text("basis").notNull().default("completed"),
   startsAt: timestamp("starts_at", { withTimezone: true }),
   endsAt: timestamp("ends_at", { withTimezone: true }),
+  recurrenceKind: text("recurrence_kind").notNull().default("none"),
+  recurrenceInterval: integer("recurrence_interval"),
+  timezone: text("timezone").notNull().default("UTC"),
+  countMode: text("count_mode").notNull().default("distinct_works"),
+  goalMode: text("goal_mode").notNull().default("personal"),
+  federateEnabled: boolean("federate_enabled").notNull().default(false),
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
   domains: jsonb("domains").$type<string[]>().notNull().default([]),
   rule: jsonb("rule").$type<Record<string, unknown>>(),
   createdAt: timestamp("created_at", { withTimezone: true })
@@ -1402,6 +1409,50 @@ export const goals = pgTable("goals", {
     .notNull()
     .defaultNow(),
 });
+
+export const goalParticipants = pgTable(
+  "goal_participants",
+  {
+    id: uuid("id").primaryKey(),
+    goalId: uuid("goal_id")
+      .notNull()
+      .references(() => goals.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: text("role").notNull().default("participant"),
+    joinedAt: timestamp("joined_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [uniqueIndex("goal_participants_goal_user_idx").on(t.goalId, t.userId)],
+);
+
+export const goalMilestoneEvents = pgTable(
+  "goal_milestone_events",
+  {
+    id: uuid("id").primaryKey(),
+    goalId: uuid("goal_id")
+      .notNull()
+      .references(() => goals.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    periodKey: text("period_key").notNull(),
+    milestone: integer("milestone").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("goal_milestone_events_unique_idx").on(
+      t.goalId,
+      t.userId,
+      t.periodKey,
+      t.milestone,
+    ),
+  ],
+);
 
 export const achievementDefinitions = pgTable(
   "achievement_definitions",

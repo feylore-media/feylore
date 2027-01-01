@@ -1925,7 +1925,7 @@ export async function buildViewerProfileView(
   artifacts.sort((a, b) => a.sortOrder - b.sortOrder);
   const [profileGoals, recentAchievements, sharedInterests, mediaPreferences] =
     await Promise.all([
-      goals.listForProfile(user.id, isOwner),
+      goals.listForProfile(user.id, isOwner ? user.id : (viewer?.id ?? null)),
       (await achievements.isEnabled())
         ? achievements.recentUserGrants({
             viewer,

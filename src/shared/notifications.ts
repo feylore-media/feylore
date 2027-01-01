@@ -15,6 +15,8 @@ export const NOTIFICATION_TYPES = {
   CHALLENGE_MILESTONE: "challenge.milestone",
   CHALLENGE_COMPLETED: "challenge.completed",
   CHALLENGE_ENDING_SOON: "challenge.ending_soon",
+  GOAL_MILESTONE: "goal.milestone",
+  GOAL_COMPLETED: "goal.completed",
 } as const;
 
 export type NotificationType =
@@ -180,6 +182,22 @@ export const NOTIFICATION_TYPE_CATALOG: Record<
     nameKey: "typeChallengeEndingSoonName",
     category: "social",
     description: "A challenge you joined ends soon.",
+    defaultEnabled: true,
+  },
+  [NOTIFICATION_TYPES.GOAL_MILESTONE]: {
+    key: NOTIFICATION_TYPES.GOAL_MILESTONE,
+    labelKey: "typeGoalMilestone",
+    nameKey: "typeGoalMilestoneName",
+    category: "social",
+    description: "Milestones in your goals.",
+    defaultEnabled: true,
+  },
+  [NOTIFICATION_TYPES.GOAL_COMPLETED]: {
+    key: NOTIFICATION_TYPES.GOAL_COMPLETED,
+    labelKey: "typeGoalCompleted",
+    nameKey: "typeGoalCompletedName",
+    category: "social",
+    description: "You completed a goal.",
     defaultEnabled: true,
   },
 };

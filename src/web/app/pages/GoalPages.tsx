@@ -45,7 +45,15 @@ type CapabilitiesResponse = {
 type Condition = { field: string; operator: string; value: string };
 
 type GoalMode =
-  "read" | "listen" | "watch" | "tv" | "podcast" | "music" | "any";
+  | "read"
+  | "comics"
+  | "listen"
+  | "watch"
+  | "tv"
+  | "live_tv"
+  | "podcast"
+  | "music"
+  | "any";
 
 function flattenConditions(rule: GoalRuleExpression | null): Condition[] {
   if (!rule) return [];
@@ -63,12 +71,23 @@ function flattenConditions(rule: GoalRuleExpression | null): Condition[] {
 
 const MODE_DOMAINS: Record<GoalMode, string[]> = {
   read: ["books"],
+  comics: ["comics"],
   listen: ["audiobooks"],
   watch: ["movies"],
   tv: ["tv"],
+  live_tv: ["live_tv"],
   podcast: ["podcasts"],
   music: ["music"],
-  any: ["books", "audiobooks", "movies", "tv", "podcasts", "music"],
+  any: [
+    "books",
+    "comics",
+    "audiobooks",
+    "movies",
+    "tv",
+    "live_tv",
+    "podcasts",
+    "music",
+  ],
 };
 
 function endOfDate(value: string): string | undefined {
@@ -227,6 +246,17 @@ export function GoalBuilderPage() {
   const [target, setTarget] = useState(25);
   const [startsAt, setStartsAt] = useState("2027-01-01");
   const [endsAt, setEndsAt] = useState("2027-12-31");
+  const [recurrenceKind, setRecurrenceKind] =
+    useState<GoalRecord["recurrenceKind"]>("none");
+  const [timezone, setTimezone] = useState(
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+  );
+  const [countMode, setCountMode] =
+    useState<GoalRecord["countMode"]>("distinct_works");
+  const [goalMode, setGoalMode] = useState<GoalRecord["goalMode"]>("personal");
+  const [visibility, setVisibility] =
+    useState<GoalRecord["visibility"]>("private");
+  const [federateEnabled, setFederateEnabled] = useState(false);
   const [groupOperator, setGroupOperator] = useState<"and" | "or">("and");
   const [conditions, setConditions] = useState<Condition[]>([]);
   const [preview, setPreview] = useState<GoalProgress | null>(null);
@@ -262,7 +292,15 @@ export function GoalBuilderPage() {
         : "",
     );
     setConditions(flattenConditions(existingGoal.rule));
-    if (existingGoal.domains.includes("movies")) setMode("watch");
+    setRecurrenceKind(existingGoal.recurrenceKind ?? "none");
+    setTimezone(existingGoal.timezone ?? "UTC");
+    setCountMode(existingGoal.countMode ?? "distinct_works");
+    setGoalMode(existingGoal.goalMode ?? "personal");
+    setVisibility(existingGoal.visibility ?? "private");
+    setFederateEnabled(Boolean(existingGoal.federateEnabled));
+    if (existingGoal.domains.includes("live_tv")) setMode("live_tv");
+    else if (existingGoal.domains.includes("comics")) setMode("comics");
+    else if (existingGoal.domains.includes("movies")) setMode("watch");
     else if (existingGoal.domains.includes("tv")) setMode("tv");
     else if (existingGoal.domains.includes("podcasts")) setMode("podcast");
     else if (existingGoal.domains.includes("music")) setMode("music");
@@ -293,11 +331,26 @@ export function GoalBuilderPage() {
       ),
   );
   const selectedMetric =
-    mode === "tv" || mode === "podcast"
-      ? "episodes"
-      : mode === "music"
-        ? "albums"
-        : (worksMetric?.id ?? "works");
+    mode === "live_tv"
+      ? "minutes"
+      : mode === "tv" || mode === "podcast"
+        ? "episodes"
+        : mode === "music"
+          ? "albums"
+          : (worksMetric?.id ?? "works");
+  const selectedAggregation = useMemo(
+    () =>
+      selectedMetric === "minutes"
+        ? ({ kind: "sum", field: "minutes" } as const)
+        : ({ kind: "count" } as const),
+    [selectedMetric],
+  );
+  const selectedActivity =
+    selectedMetric === "minutes" ? ("consume" as const) : ("finish" as const);
+  const selectedBasis =
+    selectedMetric === "minutes"
+      ? ("consumed" as const)
+      : ("completed" as const);
 
   useEffect(() => {
     if (!capabilities) return;
@@ -322,14 +375,20 @@ export function GoalBuilderPage() {
         body: JSON.stringify({
           title: title.trim() || t("title"),
           metric: selectedMetric,
-          aggregation: { kind: "count" },
+          aggregation: selectedAggregation,
           target: Math.max(1, target),
-          activity: "finish",
-          basis: "completed",
+          activity: selectedActivity,
+          basis: selectedBasis,
           startsAt: startsAt
             ? new Date(`${startsAt}T00:00:00.000Z`).toISOString()
             : undefined,
           endsAt: endOfDate(endsAt),
+          recurrenceKind,
+          timezone: timezone.trim() || "UTC",
+          countMode,
+          goalMode,
+          visibility,
+          federateEnabled: visibility === "private" ? false : federateEnabled,
           domains,
           rule,
         }),
@@ -351,14 +410,23 @@ export function GoalBuilderPage() {
   }, [
     capabilities,
     conditions,
+    countMode,
     domains,
     endsAt,
+    federateEnabled,
+    goalMode,
     groupOperator,
+    recurrenceKind,
+    selectedActivity,
+    selectedAggregation,
+    selectedBasis,
     selectedMetric,
     startsAt,
     t,
     target,
+    timezone,
     title,
+    visibility,
   ]);
 
   function addCondition() {
@@ -408,14 +476,20 @@ export function GoalBuilderPage() {
           body: JSON.stringify({
             title: title.trim() || `${t("title")} ${new Date().getFullYear()}`,
             metric: selectedMetric,
-            aggregation: { kind: "count" },
+            aggregation: selectedAggregation,
             target,
-            activity: "finish",
-            basis: "completed",
+            activity: selectedActivity,
+            basis: selectedBasis,
             startsAt: startsAt
               ? new Date(`${startsAt}T00:00:00.000Z`).toISOString()
               : undefined,
             endsAt: endOfDate(endsAt),
+            recurrenceKind,
+            timezone: timezone.trim() || "UTC",
+            countMode,
+            goalMode,
+            visibility,
+            federateEnabled: visibility === "private" ? false : federateEnabled,
             domains,
             rule,
           }),
@@ -456,9 +530,11 @@ export function GoalBuilderPage() {
             {(
               [
                 "read",
+                "comics",
                 "listen",
                 "watch",
                 "tv",
+                "live_tv",
                 "podcast",
                 "music",
                 "any",
@@ -472,7 +548,11 @@ export function GoalBuilderPage() {
                 type="button"
                 onClick={() => setMode(item)}
               >
-                {t(item === "any" ? "anyMedia" : item)}
+                {item === "comics"
+                  ? "Comics"
+                  : item === "live_tv"
+                    ? "Live TV"
+                    : t(item === "any" ? "anyMedia" : item)}
               </button>
             ))}
           </div>
@@ -502,15 +582,19 @@ export function GoalBuilderPage() {
             <span>
               {mode === "watch"
                 ? "movies"
-                : mode === "listen"
-                  ? "audiobooks"
-                  : mode === "tv" || mode === "podcast"
-                    ? "episodes"
-                    : mode === "music"
-                      ? "albums"
-                      : mode === "any"
-                        ? "items"
-                        : "books"}
+                : mode === "comics"
+                  ? "comics"
+                  : mode === "live_tv"
+                    ? "minutes"
+                    : mode === "listen"
+                      ? "audiobooks"
+                      : mode === "tv" || mode === "podcast"
+                        ? "episodes"
+                        : mode === "music"
+                          ? "albums"
+                          : mode === "any"
+                            ? "items"
+                            : "books"}
             </span>
           </div>
           <p className={styles.helper}>
@@ -540,6 +624,86 @@ export function GoalBuilderPage() {
               value={endsAt}
               onChange={(e) => setEndsAt(e.target.value)}
             />
+          </div>
+          <div className={styles.fieldRow}>
+            <label htmlFor="goal-recurrence">Recurrence</label>
+            <select
+              className={styles.select}
+              id="goal-recurrence"
+              value={recurrenceKind}
+              onChange={(e) =>
+                setRecurrenceKind(
+                  e.target.value as GoalRecord["recurrenceKind"],
+                )
+              }
+            >
+              <option value="none">One-time / Custom dates</option>
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+              <option value="yearly">Yearly</option>
+              <option value="rolling_days">Rolling window</option>
+            </select>
+            <label htmlFor="goal-timezone">Timezone</label>
+            <input
+              className={styles.input}
+              id="goal-timezone"
+              value={timezone}
+              onChange={(e) => setTimezone(e.target.value)}
+              placeholder="UTC"
+            />
+          </div>
+          <div className={styles.fieldRow}>
+            <label htmlFor="goal-count-mode">Counting</label>
+            <select
+              className={styles.select}
+              id="goal-count-mode"
+              value={countMode}
+              onChange={(e) =>
+                setCountMode(e.target.value as GoalRecord["countMode"])
+              }
+            >
+              <option value="distinct_works">Distinct works</option>
+              <option value="occurrences">Include repeats / occurrences</option>
+            </select>
+            <label htmlFor="goal-mode">Participation</label>
+            <select
+              className={styles.select}
+              id="goal-mode"
+              value={goalMode}
+              onChange={(e) =>
+                setGoalMode(e.target.value as GoalRecord["goalMode"])
+              }
+            >
+              <option value="personal">Personal</option>
+              <option value="shared_individual">Shared (individual)</option>
+              <option value="collaborative">Collaborative (combined)</option>
+            </select>
+          </div>
+          <div className={styles.fieldRow}>
+            <label htmlFor="goal-visibility">Visibility</label>
+            <select
+              className={styles.select}
+              id="goal-visibility"
+              value={visibility}
+              onChange={(e) =>
+                setVisibility(e.target.value as GoalRecord["visibility"])
+              }
+            >
+              <option value="private">Private</option>
+              <option value="followers">Followers</option>
+              <option value="app">App</option>
+            </select>
+            {visibility !== "private" && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={federateEnabled}
+                  onChange={(e) => setFederateEnabled(e.target.checked)}
+                />{" "}
+                Allow federation
+              </label>
+            )}
           </div>
         </section>
 
@@ -698,6 +862,14 @@ export function GoalDetailPage() {
   const [goal, setGoal] = useState<GoalRecord | null>(null);
   const [progress, setProgress] = useState<GoalProgress | null>(null);
   const [candidates, setCandidates] = useState<EvaluatedCandidate[]>([]);
+  const [history, setHistory] = useState<
+    Array<{
+      periodKey: string;
+      startsAt: string | null;
+      endsAt: string | null;
+      progress: GoalProgress;
+    }>
+  >([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -706,12 +878,28 @@ export function GoalDetailPage() {
       api<{ data: GoalRecord }>(`/goals/${id}`),
       api<{ data: GoalProgress }>(`/goals/${id}/progress`),
       api<{ data: EvaluatedCandidate[] }>(`/goals/${id}/candidates`),
+      api<{
+        data: Array<{
+          periodKey: string;
+          startsAt: string | null;
+          endsAt: string | null;
+          progress: GoalProgress;
+        }>;
+      }>(`/goals/${id}/history`),
     ])
-      .then(([goalResponse, progressResponse, candidatesResponse]) => {
-        setGoal(goalResponse.data);
-        setProgress(progressResponse.data);
-        setCandidates(candidatesResponse.data);
-      })
+      .then(
+        ([
+          goalResponse,
+          progressResponse,
+          candidatesResponse,
+          historyResponse,
+        ]) => {
+          setGoal(goalResponse.data);
+          setProgress(progressResponse.data);
+          setCandidates(candidatesResponse.data);
+          setHistory(historyResponse.data);
+        },
+      )
       .catch((reason: Error) => setError(reason.message));
   }, [id]);
 
@@ -735,6 +923,19 @@ export function GoalDetailPage() {
         <Link to={`/goals/${goal.id}/edit`}>
           <Button>{t("editGoal")}</Button>
         </Link>
+        {goal.goalMode !== "personal" && (
+          <Button
+            onClick={() => {
+              void api(`/goals/${goal.id}/join`, { method: "POST" }).then(() =>
+                api<{ data: GoalProgress }>(`/goals/${goal.id}/progress`).then(
+                  (r) => setProgress(r.data),
+                ),
+              );
+            }}
+          >
+            Join goal
+          </Button>
+        )}
       </header>
       <section className={styles.detailProgress}>
         <div>
@@ -844,6 +1045,23 @@ export function GoalDetailPage() {
                   ))}
                 </li>
               ))}
+          </ul>
+        </section>
+      )}
+      {history.length > 0 && (
+        <section className={styles.section}>
+          <h2 className={styles.sectionTitle}>Historical periods</h2>
+          <ul className={styles.ruleList}>
+            {history.map((period) => (
+              <li className={styles.ruleItem} key={period.periodKey}>
+                <strong>{period.periodKey}</strong>
+                <span className={styles.detailMeta}>
+                  {" "}
+                  · {period.progress.current} / {period.progress.target} (
+                  {period.progress.percentage}%)
+                </span>
+              </li>
+            ))}
           </ul>
         </section>
       )}

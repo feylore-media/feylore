@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  GOAL_RECURRENCE_KINDS,
+  type GoalRecurrenceKind,
+} from "./goal-periods.js";
+export * from "./goal-periods.js";
 
 export const GOAL_METRICS = [
   {
@@ -13,6 +18,7 @@ export const GOAL_METRICS = [
       "tv",
       "podcasts",
       "music",
+      "live_tv",
       "global",
     ],
   },
@@ -23,7 +29,7 @@ export const GOAL_METRICS = [
     applicableDomains: ["comics"],
   },
   { id: "items", label: "Items", unit: "items", applicableDomains: ["global"] },
-  { id: "pages", label: "Pages", unit: "pages", applicableDomains: ["books"] },
+  { id: "pages", label: "Pages", unit: "pages", applicableDomains: ["books", "comics"] },
   {
     id: "listening_time",
     label: "Listening time",
@@ -34,7 +40,7 @@ export const GOAL_METRICS = [
     id: "minutes",
     label: "Minutes",
     unit: "minutes",
-    applicableDomains: ["audiobooks", "podcasts", "global"],
+    applicableDomains: ["audiobooks", "podcasts", "music", "movies", "tv", "live_tv", "global"],
   },
   {
     id: "hours",
@@ -46,6 +52,7 @@ export const GOAL_METRICS = [
       "tv",
       "podcasts",
       "music",
+      "live_tv",
       "global",
     ],
   },
@@ -72,6 +79,38 @@ export const GOAL_METRICS = [
     label: "Movies",
     unit: "movies",
     applicableDomains: ["movies"],
+  },
+  {
+    id: "active_days",
+    label: "Active days",
+    unit: "days",
+    applicableDomains: [
+      "books",
+      "comics",
+      "audiobooks",
+      "movies",
+      "tv",
+      "podcasts",
+      "music",
+      "live_tv",
+      "global",
+    ],
+  },
+  {
+    id: "streak_days",
+    label: "Streak days",
+    unit: "days",
+    applicableDomains: [
+      "books",
+      "comics",
+      "audiobooks",
+      "movies",
+      "tv",
+      "podcasts",
+      "music",
+      "live_tv",
+      "global",
+    ],
   },
 ] as const;
 
@@ -383,6 +422,20 @@ export const goalAggregationSchema: z.ZodType<GoalAggregation> = z.union([
   }),
 ]);
 
+export const GOAL_COUNT_MODES = ["distinct_works", "occurrences"] as const;
+export type GoalCountMode = (typeof GOAL_COUNT_MODES)[number];
+
+export const GOAL_MODES = [
+  "personal",
+  "shared_individual",
+  "collaborative",
+] as const;
+export type GoalParticipationMode = (typeof GOAL_MODES)[number];
+
+export const goalRecurrenceSchema = z.enum(GOAL_RECURRENCE_KINDS);
+export const goalCountModeSchema = z.enum(GOAL_COUNT_MODES);
+export const goalModeSchema = z.enum(GOAL_MODES);
+
 const goalFieldsSchema = z.object({
   title: z.string().min(1).max(200),
   description: z.string().max(2000).nullable().optional(),
@@ -395,6 +448,12 @@ const goalFieldsSchema = z.object({
   basis: goalActivityBasisSchema,
   startsAt: z.string().datetime().optional(),
   endsAt: z.string().datetime().optional(),
+  recurrenceKind: goalRecurrenceSchema.optional(),
+  recurrenceInterval: z.number().int().min(1).max(3650).nullable().optional(),
+  timezone: z.string().min(1).max(80).optional(),
+  countMode: goalCountModeSchema.optional(),
+  goalMode: goalModeSchema.optional(),
+  federateEnabled: z.boolean().optional(),
   domains: z.array(z.string()),
   rule: goalRuleExpressionSchema.optional(),
 });
@@ -404,6 +463,11 @@ export const goalCreateSchema = goalFieldsSchema.extend({
   aggregation: goalAggregationSchema.default({ kind: "count" }),
   activity: goalActivitySchema.default("finish"),
   basis: goalActivityBasisSchema.default("completed"),
+  recurrenceKind: goalRecurrenceSchema.default("none"),
+  timezone: z.string().min(1).max(80).default("UTC"),
+  countMode: goalCountModeSchema.default("distinct_works"),
+  goalMode: goalModeSchema.default("personal"),
+  federateEnabled: z.boolean().default(false),
   domains: z.array(z.string()).default([]),
 });
 
@@ -423,6 +487,13 @@ export type GoalRecord = {
   basis: GoalActivityBasis;
   startsAt: string | null;
   endsAt: string | null;
+  recurrenceKind?: GoalRecurrenceKind;
+  recurrenceInterval?: number | null;
+  timezone?: string;
+  countMode?: GoalCountMode;
+  goalMode?: GoalParticipationMode;
+  federateEnabled?: boolean;
+  archivedAt?: string | null;
   domains: string[];
   rule: GoalRuleExpression | null;
   createdAt: string;

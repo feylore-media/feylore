@@ -143,6 +143,10 @@ import {
   ChallengeMilestoneSource,
   ChallengeStartedSource,
 } from "./modules/notifications/sources/challenge-lifecycle.js";
+import {
+  GoalCompletedSource,
+  GoalMilestoneSource,
+} from "./modules/notifications/sources/goal-lifecycle.js";
 import { AchievementService } from "./modules/achievements/service.js";
 import {
   createChallengeAchievementGuard,
@@ -540,6 +544,18 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     notifications,
     new ChallengeCompletedSource(),
   );
+  registerNotificationSource(
+    domainEvents,
+    notificationSourceRegistry,
+    notifications,
+    new GoalMilestoneSource(db),
+  );
+  registerNotificationSource(
+    domainEvents,
+    notificationSourceRegistry,
+    notifications,
+    new GoalCompletedSource(),
+  );
   const orders = new OrderService(
     db,
     shelves,
@@ -645,6 +661,8 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const libraries = new LibraryService(db, files);
   const activity = new ActivityService(db);
   goals.setActivityService(activity);
+  goals.setAudiencePolicy(audience);
+  goals.setDomainEvents(domainEvents);
 
   const achievements = new AchievementService(db, systemSettings);
   achievements.registerSourceGuard("system", createSystemAchievementGuard());
@@ -717,6 +735,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     shelves,
     libraryMembership,
     tv,
+    goals,
   );
 
   metadata.enrichment = new MetadataEnrichmentService(
@@ -751,7 +770,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const ratingsConfig = new RatingConfigService(db);
   const userRatings = new UserRatingService(db, statsRecorder);
   const clubUpcoming = new ClubUpcomingService(db, clubs);
-  const calendar = new CalendarService(db, clubUpcoming);
+  const calendar = new CalendarService(db, clubUpcoming, goals);
   const clubExperience = new ClubExperienceService(
     db,
     clubs,

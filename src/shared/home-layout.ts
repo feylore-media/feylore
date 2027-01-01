@@ -27,6 +27,7 @@ export const HOME_WIDGET_DEFINITION_IDS = [
   "feylore.shortcuts",
   "feylore.activity",
   "feylore.upcoming",
+  "feylore.goals",
   "feylore.stats.summary",
 ] as const;
 

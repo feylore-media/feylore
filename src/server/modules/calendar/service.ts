@@ -3,6 +3,7 @@ import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import type { AuthUser } from "../authorization/service.js";
 import { ClubUpcomingService } from "../clubs/upcoming.js";
+import type { GoalService } from "../goals/service.js";
 import { PERMISSIONS } from "../../../shared/permissions.js";
 import {
   CALENDAR_DOMAINS,
@@ -187,6 +188,7 @@ export class CalendarService {
   constructor(
     private readonly db: Database,
     private readonly clubUpcoming: ClubUpcomingService,
+    private readonly goals?: GoalService,
   ) {}
 
   async list(
@@ -240,6 +242,13 @@ export class CalendarService {
       }
       if (media.includes("podcast")) jobs.push(this.podcasts(user, from, to));
       if (media.includes("comic")) jobs.push(this.comics(user, from, to));
+      if (
+        this.goals &&
+        (domains === null || domains.includes("goal")) &&
+        user.permissions.has(PERMISSIONS.GOALS_READ)
+      ) {
+        jobs.push(this.goalDeadlines(user, from, to));
+      }
       const results = await Promise.all(jobs);
       for (const group of results) events.push(...group);
     }
@@ -250,6 +259,51 @@ export class CalendarService {
         a.id.localeCompare(b.id),
     );
     if (limit && events.length > limit) return events.slice(0, limit);
+    return events;
+  }
+
+  private async goalDeadlines(
+    user: AuthUser,
+    from: string,
+    to: string,
+  ): Promise<UpcomingEvent[]> {
+    if (!this.goals) return [];
+    const accessible = await this.goals.listAccessible(user);
+    const events: UpcomingEvent[] = [];
+    for (const goal of accessible) {
+      if (!goal.endsAt) continue;
+      const day = goal.endsAt.slice(0, 10);
+      if (day < from || day > to) continue;
+      events.push({
+        id: `goal:deadline:${goal.id}:${day}`,
+        domain: "goal",
+        kind: "goal.deadline",
+        startsAt: goal.endsAt,
+        endsAt: goal.endsAt,
+        datePrecision: "day",
+        releaseDate: day,
+        releaseEndDate: null,
+        releaseBucket: day,
+        releaseWindowLabel: null,
+        timezone: goal.timezone ?? null,
+        label: `Goal deadline: ${goal.title}`,
+        title: goal.title,
+        href: `/goals/${goal.id}`,
+        description: goal.description,
+        artworkFileId: null,
+        workId: null,
+        expressionId: null,
+        manifestationId: null,
+        people: [],
+        series: [],
+        reasons: ["Active goal deadline"],
+        userIntent: null,
+        status: "confirmed",
+        source: "library",
+        discoveredAt: goal.createdAt,
+        updatedAt: goal.updatedAt,
+      });
+    }
     return events;
   }
 

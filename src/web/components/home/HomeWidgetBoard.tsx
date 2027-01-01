@@ -34,6 +34,7 @@ import { HomeActivityPreview } from "./HomeActivityPreview";
 import { HomeShortcuts } from "./HomeShortcuts";
 import { HomeShelfPreviews } from "./HomeShelfPreviews";
 import { HomeUpcoming } from "./HomeUpcoming";
+import { HomeGoalsPreview } from "./HomeGoalsPreview";
 import styles from "./home.module.css";
 
 function hasContent(
@@ -305,6 +306,8 @@ export function HomeWidgetBoard({
         return <HomeActivityPreview events={sections.recentActivity} />;
       case "feylore.upcoming":
         return <HomeUpcoming events={upcoming} />;
+      case "feylore.goals":
+        return <HomeGoalsPreview goals={sections.goals ?? []} />;
       default:
         return null;
     }

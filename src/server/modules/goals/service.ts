@@ -1,5 +1,4 @@
-import { comicGoalProvider } from "../comics/goal-provider.js";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
@@ -25,16 +24,15 @@ import {
   type GoalProgress,
 } from "../../../shared/goal-evaluation.js";
 import { formatGoalPresentation } from "../../../shared/goal-presentation.js";
+import { getGoalMetricDefinition } from "../../../shared/goal-registry.js";
 import {
-  getGoalMetricDefinition,
-  type GoalCandidateProvider,
-} from "../../../shared/goal-registry.js";
-import {
-  createCompletedPlaybackProvider,
-  createCompletedReadingProvider,
-  createMusicListeningProvider,
-  createPodcastListeningProvider,
-} from "./providers.js";
+  isValidIanaTimezone,
+  listHistoricalGoalPeriods,
+  resolveGoalPeriodWindow,
+} from "../../../shared/goal-periods.js";
+import { ConsumptionCandidateService } from "../consumption/candidate-service.js";
+import type { ContentAudiencePolicyService } from "../audience/policy.js";
+import type { DomainEventBus } from "../notifications/events.js";
 import type { ActivityService } from "../activity/service.js";
 import type { AchievementService } from "../achievements/service.js";
 
@@ -43,35 +41,22 @@ type GoalRow = typeof schema.goals.$inferSelect;
 type GoalPublicWithProgress = GoalRecord & { progress: GoalProgress };
 
 export class GoalService {
-  private readonly providers: readonly GoalCandidateProvider[];
+  private readonly candidates: ConsumptionCandidateService;
   private activity?: ActivityService;
   private achievements?: AchievementService;
+  private audiencePolicy?: ContentAudiencePolicyService;
+  private events?: DomainEventBus;
 
   constructor(private readonly db: Database) {
-    this.providers = [
-      createCompletedReadingProvider(db),
-      comicGoalProvider(db),
-      createCompletedPlaybackProvider(db, {
-        id: "movies",
-        domains: ["movies"],
-        subjectType: "movie",
-        title: "Movies",
-      }),
-      createCompletedPlaybackProvider(db, {
-        id: "tv-episodes",
-        domains: ["tv"],
-        subjectType: "tv_episode",
-        title: "TV episodes",
-      }),
-      createCompletedPlaybackProvider(db, {
-        id: "podcast-episodes",
-        domains: ["podcasts"],
-        subjectType: "podcast_episode",
-        title: "Podcast episodes",
-      }),
-      createMusicListeningProvider(db),
-      createPodcastListeningProvider(db),
-    ];
+    this.candidates = new ConsumptionCandidateService(db);
+  }
+
+  setAudiencePolicy(audiencePolicy: ContentAudiencePolicyService) {
+    this.audiencePolicy = audiencePolicy;
+  }
+
+  setDomainEvents(events: DomainEventBus) {
+    this.events = events;
   }
 
   setActivityService(activity: ActivityService) {
@@ -139,6 +124,14 @@ export class GoalService {
       basis: row.basis as GoalRecord["basis"],
       startsAt: row.startsAt ? row.startsAt.toISOString() : null,
       endsAt: row.endsAt ? row.endsAt.toISOString() : null,
+      recurrenceKind:
+        (row.recurrenceKind as GoalRecord["recurrenceKind"]) ?? "none",
+      recurrenceInterval: row.recurrenceInterval ?? 1,
+      timezone: row.timezone ?? "UTC",
+      countMode: (row.countMode as GoalRecord["countMode"]) ?? "distinct_works",
+      goalMode: (row.goalMode as GoalRecord["goalMode"]) ?? "personal",
+      federateEnabled: Boolean(row.federateEnabled),
+      archivedAt: row.archivedAt ? row.archivedAt.toISOString() : null,
       domains: row.domains ?? [],
       rule: (row.rule as GoalRuleExpression | null) ?? null,
       createdAt: row.createdAt.toISOString(),
@@ -147,38 +140,101 @@ export class GoalService {
   }
 
   async listAccessible(user: AuthUser): Promise<GoalRecord[]> {
-    const owned = await this.db
-      .select()
-      .from(schema.goals)
-      .where(eq(schema.goals.userId, user.id));
+    const [owned, participantRows] = await Promise.all([
+      this.db
+        .select()
+        .from(schema.goals)
+        .where(
+          and(
+            eq(schema.goals.userId, user.id),
+            isNull(schema.goals.archivedAt),
+          ),
+        ),
+      this.db
+        .select({ goalId: schema.goalParticipants.goalId })
+        .from(schema.goalParticipants)
+        .where(eq(schema.goalParticipants.userId, user.id)),
+    ]);
 
-    const publicGoals = user.permissions.has(PERMISSIONS.GOALS_READ)
+    const participantGoalIds = participantRows.map((r) => r.goalId);
+    const joinedGoals =
+      participantGoalIds.length > 0
+        ? await this.db
+            .select()
+            .from(schema.goals)
+            .where(
+              and(
+                inArray(schema.goals.id, participantGoalIds),
+                isNull(schema.goals.archivedAt),
+              ),
+            )
+        : [];
+
+    const sharedGoals = user.permissions.has(PERMISSIONS.GOALS_READ)
       ? await this.db
           .select()
           .from(schema.goals)
-          .where(eq(schema.goals.visibility, "app"))
+          .where(
+            and(
+              inArray(schema.goals.visibility, ["app", "followers"]),
+              isNull(schema.goals.archivedAt),
+            ),
+          )
       : [];
 
+    const blocked = this.audiencePolicy
+      ? await this.audiencePolicy.loadBlockedUserIds(user.id)
+      : new Set<string>();
+    const followed = this.audiencePolicy
+      ? await this.audiencePolicy.loadFollowedUserIds(user.id)
+      : new Set<string>();
+
     const map = new Map<string, GoalRow>();
-    for (const row of [...owned, ...publicGoals]) {
+    for (const row of [...owned, ...joinedGoals]) {
+      map.set(row.id, row);
+    }
+    for (const row of sharedGoals) {
+      if (row.userId === user.id) {
+        map.set(row.id, row);
+        continue;
+      }
+      if (blocked.has(row.userId)) continue;
+      if (row.visibility === "followers" && !followed.has(row.userId)) continue;
       map.set(row.id, row);
     }
 
     return [...map.values()].map((row) => this.toPublic(row));
   }
 
-  async listForProfile(userId: string, isOwner: boolean) {
-    const visible = await this.db
+  async listForProfile(
+    userId: string,
+    viewerOrIsOwner: boolean | string | null,
+  ) {
+    const rows = await this.db
       .select()
       .from(schema.goals)
       .where(
-        isOwner
-          ? eq(schema.goals.userId, userId)
-          : and(
-              eq(schema.goals.userId, userId),
-              eq(schema.goals.visibility, "app"),
-            ),
+        and(eq(schema.goals.userId, userId), isNull(schema.goals.archivedAt)),
       );
+
+    const visible: GoalRow[] = [];
+    for (const row of rows) {
+      if (viewerOrIsOwner === true || viewerOrIsOwner === userId) {
+        visible.push(row);
+      } else if (viewerOrIsOwner === false || viewerOrIsOwner === null) {
+        if (row.visibility === "app") visible.push(row);
+      } else if (this.audiencePolicy) {
+        const ok = await this.audiencePolicy.canViewRecord({
+          viewerUserId: viewerOrIsOwner,
+          ownerUserId: userId,
+          visibility: row.visibility as GoalRecord["visibility"],
+        });
+        if (ok) visible.push(row);
+      } else if (row.visibility === "app") {
+        visible.push(row);
+      }
+    }
+
     return Promise.all(
       visible.map(async (row) => {
         const goal = this.toPublic(row);
@@ -222,9 +278,23 @@ export class GoalService {
 
   async canView(user: AuthUser, goal: GoalRow): Promise<boolean> {
     if (goal.userId === user.id) return true;
-    return (
-      goal.visibility === "app" && user.permissions.has(PERMISSIONS.GOALS_READ)
-    );
+    const participant = await this.db.query.goalParticipants.findFirst({
+      where: and(
+        eq(schema.goalParticipants.goalId, goal.id),
+        eq(schema.goalParticipants.userId, user.id),
+      ),
+      columns: { id: true },
+    });
+    if (participant) return true;
+    if (!user.permissions.has(PERMISSIONS.GOALS_READ)) return false;
+    if (this.audiencePolicy) {
+      return this.audiencePolicy.canViewRecord({
+        viewerUserId: user.id,
+        ownerUserId: goal.userId,
+        visibility: goal.visibility as GoalRecord["visibility"],
+      });
+    }
+    return goal.visibility === "app";
   }
 
   async canEdit(user: AuthUser, goal: GoalRow): Promise<boolean> {
@@ -259,17 +329,44 @@ export class GoalService {
     }));
   }
 
-  async evaluateProgress(goal: GoalRecord): Promise<GoalProgress> {
-    const candidates = await this.listCandidates(goal);
+  async evaluateProgress(
+    goal: GoalRecord,
+    options?: {
+      referenceDate?: Date;
+      skipSideEffects?: boolean;
+      periodOverride?: {
+        startsAt: string | null;
+        endsAt: string | null;
+        periodKey: string;
+      };
+    },
+  ): Promise<GoalProgress> {
+    const window =
+      options?.periodOverride ??
+      resolveGoalPeriodWindow(
+        {
+          startsAt: goal.startsAt,
+          endsAt: goal.endsAt,
+          recurrenceKind: goal.recurrenceKind,
+          recurrenceInterval: goal.recurrenceInterval,
+          timezone: goal.timezone,
+        },
+        options?.referenceDate ?? new Date(),
+      );
+
+    const candidates = await this.listCandidates(goal, {
+      startsAt: window.startsAt,
+      endsAt: window.endsAt,
+    });
     const eligible = candidates.filter(
       (candidate) => evaluateCandidate(goal, candidate).eligible,
     );
     const progress = aggregateGoalCandidates(goal, eligible);
     const now = Date.now();
     const periodState =
-      goal.startsAt && new Date(goal.startsAt).getTime() > now
+      window.startsAt && new Date(window.startsAt).getTime() > now
         ? "upcoming"
-        : goal.endsAt && new Date(goal.endsAt).getTime() <= now
+        : window.endsAt && new Date(window.endsAt).getTime() <= now
           ? "ended"
           : "active";
     const result: GoalProgress = {
@@ -278,12 +375,13 @@ export class GoalService {
       achievementState: progress.completed ? "completed" : "in_progress",
       milestones: [25, 50, 75, 100],
     };
-    await this.recordCrossedMilestones(goal, result);
-    // Grant the owning achievement exactly once when the goal completes.
-    // Idempotent: re-evaluation never duplicates the grant. Draft previews
-    // have no definitions, so nothing is granted there.
-    if (progress.completed && goal.id !== "draft") {
-      await this.grantCompletionAchievement(goal);
+    if (!options?.skipSideEffects && goal.id !== "draft") {
+      await this.recordCrossedMilestones(goal, result, window.periodKey);
+      // Grant the owning achievement exactly once when the goal completes.
+      // Idempotent: re-evaluation never duplicates the grant.
+      if (progress.completed) {
+        await this.grantCompletionAchievement(goal);
+      }
     }
     return result;
   }
@@ -291,38 +389,64 @@ export class GoalService {
   private async recordCrossedMilestones(
     goal: GoalRecord,
     progress: GoalProgress,
+    periodKey: string,
   ) {
-    if (!this.activity || progress.current <= 0) return;
-    const rows = await this.db
-      .select({ payload: schema.activityEvents.payload })
-      .from(schema.activityEvents)
-      .where(
-        and(
-          eq(schema.activityEvents.actorUserId, goal.userId),
-          eq(schema.activityEvents.type, "goal_milestone"),
-        ),
-      );
-    const reached = new Set(
-      rows
-        .map((row) => row.payload)
-        .filter((payload): payload is Record<string, unknown> =>
-          Boolean(payload),
-        )
-        .filter((payload) => payload.goalId === goal.id)
-        .map((payload) => Number(payload.milestone)),
-    );
+    if (progress.current <= 0) return;
     for (const milestone of [25, 50, 75, 100]) {
-      if (progress.percentage < milestone || reached.has(milestone)) continue;
-      await this.activity.record(goal.userId, "goal_milestone", {
-        subjectType: "goal",
-        subjectId: goal.id,
-        payload: { goalId: goal.id, milestone, title: goal.title },
-      });
+      if (progress.percentage < milestone) continue;
+      const inserted = await this.db
+        .insert(schema.goalMilestoneEvents)
+        .values({
+          id: generateId(),
+          goalId: goal.id,
+          userId: goal.userId,
+          periodKey,
+          milestone,
+        })
+        .onConflictDoNothing()
+        .returning({ id: schema.goalMilestoneEvents.id });
+      if (inserted.length === 0) continue;
+
+      if (this.activity) {
+        await this.activity.record(goal.userId, "goal_milestone", {
+          subjectType: "goal",
+          subjectId: goal.id,
+          payload: { goalId: goal.id, milestone, periodKey, title: goal.title },
+        });
+      }
+      if (this.events) {
+        await this.events.publish(
+          "goal.milestone",
+          {
+            goalId: goal.id,
+            userId: goal.userId,
+            milestone,
+            periodKey,
+            title: goal.title,
+          },
+          { actorUserId: goal.userId },
+        );
+        if (milestone === 100) {
+          await this.events.publish(
+            "goal.completed",
+            {
+              goalId: goal.id,
+              userId: goal.userId,
+              periodKey,
+              title: goal.title,
+            },
+            { actorUserId: goal.userId },
+          );
+        }
+      }
     }
   }
 
   async preview(user: AuthUser, input: unknown): Promise<GoalProgress> {
     const parsed = goalCreateSchema.parse(input);
+    if (!isValidIanaTimezone(parsed.timezone)) {
+      throw new ValidationError("Invalid IANA timezone");
+    }
     this.validateConfiguration({
       metric: parsed.metric as GoalRecord["metric"],
       aggregation: parsed.aggregation,
@@ -345,6 +469,13 @@ export class GoalService {
       basis: parsed.basis,
       startsAt: parsed.startsAt ?? null,
       endsAt: parsed.endsAt ?? null,
+      recurrenceKind: parsed.recurrenceKind ?? "none",
+      recurrenceInterval: parsed.recurrenceInterval ?? 1,
+      timezone: parsed.timezone ?? "UTC",
+      countMode: parsed.countMode ?? "distinct_works",
+      goalMode: parsed.goalMode ?? "personal",
+      federateEnabled: false,
+      archivedAt: null,
       domains: parsed.domains,
       rule: parsed.rule ?? null,
       createdAt: now,
@@ -352,25 +483,105 @@ export class GoalService {
     });
   }
 
-  private async listCandidates(goal: GoalRecord): Promise<GoalCandidate[]> {
+  private async listCandidates(
+    goal: GoalRecord,
+    periodOverride?: { startsAt: string | null; endsAt: string | null },
+  ): Promise<GoalCandidate[]> {
     const activity = goal.basis;
-    const period = { startsAt: goal.startsAt, endsAt: goal.endsAt };
+    const period = periodOverride ?? {
+      startsAt: goal.startsAt,
+      endsAt: goal.endsAt,
+    };
     const metric = getGoalMetricDefinition(goal.metric);
     if (!metric || !metric.supportedActivities.includes(activity)) return [];
 
-    const providers = this.providers.filter(
-      (provider) =>
-        provider.activities.includes(activity) &&
-        (goal.domains.length === 0 ||
-          goal.domains.includes("global") ||
-          provider.domains.some((domain) => goal.domains.includes(domain))),
+    if (goal.goalMode === "collaborative" && goal.id !== "draft") {
+      const participants = await this.db
+        .select({ userId: schema.goalParticipants.userId })
+        .from(schema.goalParticipants)
+        .where(eq(schema.goalParticipants.goalId, goal.id));
+      const userIds = [
+        ...new Set([goal.userId, ...participants.map((p) => p.userId)]),
+      ];
+      const batches = await Promise.all(
+        userIds.map((userId) =>
+          this.candidates.getCandidates({
+            userId,
+            domains: goal.domains,
+            activity,
+            period,
+          }),
+        ),
+      );
+      return batches.flat();
+    }
+
+    return this.candidates.getCandidates({
+      userId: goal.userId,
+      domains: goal.domains,
+      activity,
+      period,
+    });
+  }
+
+  async getGoalHistory(user: AuthUser, goalId: string, limit = 6) {
+    const row = await this.requireView(user, goalId);
+    const goal = this.toPublic(row);
+    const periods = listHistoricalGoalPeriods(
+      {
+        startsAt: goal.startsAt,
+        endsAt: goal.endsAt,
+        recurrenceKind: goal.recurrenceKind ?? "none",
+        recurrenceInterval: goal.recurrenceInterval,
+        timezone: goal.timezone,
+      },
+      limit,
+      new Date(),
     );
-    const batches = await Promise.all(
-      providers.map((provider) =>
-        provider.getCandidates({ userId: goal.userId, period }),
-      ),
+    return Promise.all(
+      periods.map(async (p) => ({
+        periodKey: p.periodKey,
+        startsAt: p.startsAt,
+        endsAt: p.endsAt,
+        progress: await this.evaluateProgress(goal, {
+          skipSideEffects: true,
+          periodOverride: p,
+        }),
+      })),
     );
-    return batches.flat();
+  }
+
+  async joinGoal(user: AuthUser, goalId: string) {
+    const row = await this.requireView(user, goalId);
+    if (row.goalMode === "personal") {
+      throw new ValidationError("Personal goals cannot be joined");
+    }
+    await this.db
+      .insert(schema.goalParticipants)
+      .values({
+        id: generateId(),
+        goalId,
+        userId: user.id,
+        role: row.userId === user.id ? "owner" : "participant",
+      })
+      .onConflictDoNothing();
+    return this.toPublic(row);
+  }
+
+  async leaveGoal(user: AuthUser, goalId: string) {
+    const row = await this.getGoal(goalId);
+    if (row.userId === user.id) {
+      throw new ValidationError("Goal owner cannot leave their own goal");
+    }
+    await this.db
+      .delete(schema.goalParticipants)
+      .where(
+        and(
+          eq(schema.goalParticipants.goalId, goalId),
+          eq(schema.goalParticipants.userId, user.id),
+        ),
+      );
+    return true;
   }
 
   private validateConfiguration(input: {
@@ -401,6 +612,21 @@ export class GoalService {
 
   async create(user: AuthUser, input: unknown) {
     const parsed = goalCreateSchema.parse(input);
+    if (!isValidIanaTimezone(parsed.timezone)) {
+      throw new ValidationError("Invalid IANA timezone");
+    }
+    const normalized = this.audiencePolicy
+      ? this.audiencePolicy.normalizeVisibility(
+          parsed.visibility,
+          parsed.federateEnabled,
+        )
+      : {
+          visibility: parsed.visibility,
+          federateEnabled:
+            parsed.visibility === "private"
+              ? false
+              : Boolean(parsed.federateEnabled),
+        };
     const metric = getGoalMetric(parsed.metric);
     if (!metric) throw new ValidationError("Unknown goal metric");
     this.validateConfiguration({
@@ -430,16 +656,35 @@ export class GoalService {
       title: parsed.title,
       description: parsed.description ?? null,
       icon: parsed.icon ?? null,
-      visibility: parsed.visibility,
+      visibility: normalized.visibility,
       metric: parsed.metric,
       aggregation: parsed.aggregation,
       target: parsed.target,
       activity: parsed.activity,
+      basis: parsed.basis,
       startsAt: parsed.startsAt ? new Date(parsed.startsAt) : null,
       endsAt: parsed.endsAt ? new Date(parsed.endsAt) : null,
+      recurrenceKind: parsed.recurrenceKind ?? "none",
+      recurrenceInterval: parsed.recurrenceInterval ?? 1,
+      timezone: parsed.timezone ?? "UTC",
+      countMode: parsed.countMode ?? "distinct_works",
+      goalMode: parsed.goalMode ?? "personal",
+      federateEnabled: normalized.federateEnabled,
       domains: parsed.domains,
       rule: parsed.rule ?? null,
     });
+
+    if (parsed.goalMode && parsed.goalMode !== "personal") {
+      await this.db
+        .insert(schema.goalParticipants)
+        .values({
+          id: generateId(),
+          goalId: id,
+          userId: user.id,
+          role: "owner",
+        })
+        .onConflictDoNothing();
+    }
 
     const created = this.toPublic((await this.getGoal(id)) as GoalRow);
     await this.defineCompletionAchievement(user, created);
@@ -451,13 +696,56 @@ export class GoalService {
     if (!(await this.canEdit(user, goal))) throw new ForbiddenError();
 
     const parsed = goalUpdateSchema.parse(input);
+    if (
+      parsed.timezone !== undefined &&
+      !isValidIanaTimezone(parsed.timezone)
+    ) {
+      throw new ValidationError("Invalid IANA timezone");
+    }
+    const normalized = this.audiencePolicy
+      ? this.audiencePolicy.normalizeVisibility(
+          (parsed.visibility ?? goal.visibility) as GoalRecord["visibility"],
+          parsed.federateEnabled ?? goal.federateEnabled,
+        )
+      : {
+          visibility: (parsed.visibility ??
+            goal.visibility) as GoalRecord["visibility"],
+          federateEnabled:
+            (parsed.visibility ?? goal.visibility) === "private"
+              ? false
+              : Boolean(parsed.federateEnabled ?? goal.federateEnabled),
+        };
     const next = {
       ...goal,
       ...parsed,
+      visibility: normalized.visibility,
+      federateEnabled: normalized.federateEnabled,
       description: parsed.description ?? goal.description ?? null,
       icon: parsed.icon ?? goal.icon ?? null,
-      startsAt: parsed.startsAt ? new Date(parsed.startsAt) : goal.startsAt,
-      endsAt: parsed.endsAt ? new Date(parsed.endsAt) : goal.endsAt,
+      startsAt:
+        parsed.startsAt !== undefined
+          ? parsed.startsAt
+            ? new Date(parsed.startsAt)
+            : null
+          : goal.startsAt,
+      endsAt:
+        parsed.endsAt !== undefined
+          ? parsed.endsAt
+            ? new Date(parsed.endsAt)
+            : null
+          : goal.endsAt,
+      recurrenceKind: (parsed.recurrenceKind ??
+        goal.recurrenceKind ??
+        "none") as NonNullable<GoalRecord["recurrenceKind"]>,
+      recurrenceInterval:
+        parsed.recurrenceInterval ?? goal.recurrenceInterval ?? 1,
+      timezone: parsed.timezone ?? goal.timezone ?? "UTC",
+      countMode: (parsed.countMode ??
+        goal.countMode ??
+        "distinct_works") as NonNullable<GoalRecord["countMode"]>,
+      goalMode: (parsed.goalMode ??
+        goal.goalMode ??
+        "personal") as NonNullable<GoalRecord["goalMode"]>,
       domains: parsed.domains ?? goal.domains ?? [],
       rule: parsed.rule ?? goal.rule ?? null,
       updatedAt: new Date(),
@@ -500,6 +788,12 @@ export class GoalService {
         basis: next.basis,
         startsAt: next.startsAt,
         endsAt: next.endsAt,
+        recurrenceKind: next.recurrenceKind,
+        recurrenceInterval: next.recurrenceInterval,
+        timezone: next.timezone,
+        countMode: next.countMode,
+        goalMode: next.goalMode,
+        federateEnabled: next.federateEnabled,
         domains: next.domains,
         rule: next.rule,
         updatedAt: new Date(),

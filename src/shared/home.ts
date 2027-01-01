@@ -60,6 +60,17 @@ export interface HomeRecommendation {
   id: string;
 }
 
+export interface HomeGoalItem {
+  id: string;
+  title: string;
+  current: number;
+  target: number;
+  percentage: number;
+  unit: string;
+  completed: boolean;
+  presentation: string;
+}
+
 export interface HomeSections {
   continueReading: HomeContinueReadingItem[];
   continueListening: AudiobookListItem[];
@@ -73,6 +84,7 @@ export interface HomeSections {
   shelves: HomeShelfPreview[];
   shortcuts: HomeShortcut[];
   recommendations: HomeRecommendation[];
+  goals?: HomeGoalItem[];
 }
 
 export interface HomeResponse {

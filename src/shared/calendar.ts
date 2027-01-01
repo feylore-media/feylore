@@ -13,6 +13,7 @@ export const CALENDAR_DOMAINS: readonly CalendarDomain[] = [
   "comic",
   "club",
   "ttrpg",
+  "goal",
 ];
 
 export const CALENDAR_SOURCES: readonly CalendarSourceId[] = [

@@ -145,6 +145,17 @@ export const widgetRegistry: readonly WidgetDefinition[] = [
     movable: true,
     allowMultiple: true,
   },
+  {
+    id: "feylore.goals",
+    version: 1,
+    name: "Goals",
+    supportedSurfaces: ["home"],
+    defaultSize: { w: 6, h: 4 },
+    minSize: { w: 4, h: 3 },
+    resizable: true,
+    movable: true,
+    allowMultiple: false,
+  },
 ] as const;
 
 export function getWidgetDefinition(id: string): WidgetDefinition | undefined {

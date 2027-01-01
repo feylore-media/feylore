@@ -7,7 +7,8 @@ export type CalendarDomain =
   | "tv"
   | "podcast"
   | "comic"
-  | "ttrpg";
+  | "ttrpg"
+  | "goal";
 
 export type DatePrecision =
   "timestamp" | "day" | "month" | "season" | "year" | "unknown";

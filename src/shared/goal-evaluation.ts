@@ -1,9 +1,11 @@
 import {
   evaluateGoalRule,
+  type GoalCountMode,
   type GoalAggregation,
   type GoalRecord,
   type GoalRuleExpression,
 } from "./goals.js";
+import { computeActiveDayStreaks } from "./goal-periods.js";
 import {
   getGoalDimensionDefinition,
   getGoalMetricDefinition,
@@ -58,6 +60,8 @@ function candidateDomains(workType: string): string[] {
     album: "music",
     podcast: "podcasts",
     podcast_episode: "podcasts",
+    live_tv_channel: "live_tv",
+    live_tv: "live_tv",
   };
   return [workType, aliases[workType] ?? workType];
 }
@@ -140,8 +144,12 @@ function aggregationFor(
 }
 
 export function aggregateGoalCandidates(
-  goal: Pick<GoalRecord, "target" | "metric" | "aggregation">,
+  goal: Pick<
+    GoalRecord,
+    "target" | "metric" | "aggregation" | "countMode" | "timezone"
+  >,
   candidates: GoalCandidate[],
+  referenceDate: Date = new Date(),
 ): GoalProgress {
   const aggregation = aggregationFor(goal);
   const definition = getGoalMetricDefinition(goal.metric);
@@ -149,14 +157,42 @@ export function aggregateGoalCandidates(
     aggregation.kind === "count" && definition
       ? candidates.filter((c) => definition.candidateValue(c) != null)
       : candidates;
-  const distinct = new Map<string, GoalCandidate>();
 
-  for (const candidate of qualifying) {
+  if (goal.metric === "active_days" || goal.metric === "streak_days") {
+    const tz = goal.timezone ?? "UTC";
+    const streaks = computeActiveDayStreaks(
+      qualifying.map((c) => c.occurredAt),
+      tz,
+      referenceDate,
+    );
+    const current =
+      goal.metric === "streak_days" ? streaks.currentStreak : streaks.activeDays;
+    const percentage =
+      goal.target > 0 ? Math.min(100, Math.round((current / goal.target) * 100)) : 0;
+    return {
+      current,
+      target: goal.target,
+      unit: definition?.label.toLowerCase() ?? "days",
+      percentage,
+      completed: current >= goal.target,
+      qualifyingItems: qualifying.length,
+      contributingItems: current,
+      missingContributionData: 0,
+      evaluatedAt: new Date().toISOString(),
+    };
+  }
+
+  const distinct = new Map<string, GoalCandidate>();
+  const countMode: GoalCountMode = goal.countMode ?? "distinct_works";
+
+  for (let i = 0; i < qualifying.length; i++) {
+    const candidate = qualifying[i]!;
     const key =
-      goal.metric === "works"
-        ? `${candidate.workType}:${candidate.workId}`
-        : (candidate.distinctKey ??
-          `${candidate.workType}:${candidate.workId}`);
+      countMode === "occurrences"
+        ? (candidate.distinctKey ?? `${candidate.workType}:${candidate.workId}:${i}`)
+        : goal.metric === "works"
+          ? `${candidate.workType}:${candidate.workId}`
+          : (candidate.distinctKey ?? `${candidate.workType}:${candidate.workId}`);
     if (!distinct.has(key)) distinct.set(key, candidate);
   }
 

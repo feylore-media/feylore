@@ -2,7 +2,14 @@ import type { GoalCandidate } from "./goal-evaluation.js";
 import type { GoalAggregation } from "./goals.js";
 
 export type MediaDomain =
-  "comics" | "books" | "audiobooks" | "movies" | "tv" | "podcasts" | "music";
+  | "comics"
+  | "books"
+  | "audiobooks"
+  | "movies"
+  | "tv"
+  | "podcasts"
+  | "music"
+  | "live_tv";
 export type GoalActivityBasis = "completed" | "consumed";
 export type GoalValueType = "number" | "duration";
 export type GoalDimensionValueType =
@@ -58,6 +65,7 @@ const allDomains: readonly MediaDomain[] = [
   "tv",
   "podcasts",
   "music",
+  "live_tv",
 ];
 
 export const GOAL_METRIC_DEFINITIONS: readonly GoalMetricDefinition[] = [
@@ -85,7 +93,7 @@ export const GOAL_METRIC_DEFINITIONS: readonly GoalMetricDefinition[] = [
     label: "Pages",
     aggregation: "sum",
     valueType: "number",
-    supportedDomains: ["books"],
+    supportedDomains: ["books", "comics"],
     supportedActivities: ["completed", "consumed"],
     candidateValue: (candidate) =>
       typeof candidate.attributes.consumedPages === "number"
@@ -109,7 +117,7 @@ export const GOAL_METRIC_DEFINITIONS: readonly GoalMetricDefinition[] = [
     label: "Hours",
     aggregation: "sum",
     valueType: "duration",
-    supportedDomains: ["audiobooks", "podcasts", "music", "movies", "tv"],
+    supportedDomains: ["audiobooks", "podcasts", "music", "movies", "tv", "live_tv"],
     supportedActivities: ["completed", "consumed"],
     candidateValue: (candidate) =>
       typeof candidate.attributes.consumedDurationMinutes === "number"
@@ -139,12 +147,30 @@ export const GOAL_METRIC_DEFINITIONS: readonly GoalMetricDefinition[] = [
     label: "Minutes",
     aggregation: "sum",
     valueType: "duration",
-    supportedDomains: ["audiobooks", "podcasts", "music", "movies", "tv"],
+    supportedDomains: ["audiobooks", "podcasts", "music", "movies", "tv", "live_tv"],
     supportedActivities: ["completed", "consumed"],
     candidateValue: (candidate) =>
       typeof candidate.attributes.consumedDurationMinutes === "number"
         ? candidate.attributes.consumedDurationMinutes
         : null,
+  },
+  {
+    id: "active_days",
+    label: "Active days",
+    aggregation: "count",
+    valueType: "number",
+    supportedDomains: allDomains,
+    supportedActivities: ["completed", "consumed"],
+    candidateValue: () => 1,
+  },
+  {
+    id: "streak_days",
+    label: "Streak days",
+    aggregation: "count",
+    valueType: "number",
+    supportedDomains: allDomains,
+    supportedActivities: ["completed", "consumed"],
+    candidateValue: () => 1,
   },
   {
     id: "movies",

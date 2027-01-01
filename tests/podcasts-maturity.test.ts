@@ -26,7 +26,7 @@ import {
   listDueSubscribedFeeds,
   redactFeedError,
 } from "../src/server/modules/podcasts/feed-sync.js";
-import { createPodcastListeningProvider } from "../src/server/modules/goals/providers.js";
+import { ConsumptionCandidateService } from "../src/server/modules/consumption/candidate-service.js";
 
 vi.mock("node:dns/promises", async (importOriginal) => ({
   ...(await importOriginal<typeof import("node:dns/promises")>()),
@@ -769,17 +769,17 @@ describe("Podcasts Maturity — Parser, Security, Domain State, gPodder & Cross-
   });
 
   it("integrates Podcasts with Goals (actualListenedSeconds), Clubs and Smart Shelves", async () => {
-    // 1. Goals provider tracks actualListenedSeconds (900s = 15m, NOT 1800s media position) & completed episodes
-    const provider = createPodcastListeningProvider(db);
-    const evs = await provider.getCandidates({
+    // 1. Goals candidate service tracks actualListenedSeconds (900s = 15m, NOT 1800s media position) & completed episodes
+    const candidateService = new ConsumptionCandidateService(db);
+    const evs = await candidateService.getCandidates({
       userId: userAId,
+      domains: ["podcasts"],
+      activity: "completed",
       period: {
-        start: new Date("2020-01-01T00:00:00Z"),
-        end: new Date("2030-01-01T00:00:00Z"),
+        startsAt: "2020-01-01T00:00:00Z",
+        endsAt: "2030-01-01T00:00:00Z",
       },
-      goalId: "test-goal",
-      metric: { unit: "minutes", activity: "consumed" },
-    } as never);
+    });
     const ep1Completed = evs.find((e) => e.attributes.finished === true);
     expect(ep1Completed).toBeDefined();
     expect(ep1Completed?.attributes.consumedDurationMinutes).toBe(15);
