@@ -1,5 +1,7 @@
 # UI Foundation Audits & Production Rollout Roadmap
 
+**Status:** Foundational visual design phase **accepted and closed at `4675c23f`** (2026-12-31). Production UI rollout remains **queued** while functional module completion proceeds.
+
 This engineering document records external interaction-reference audits, foundational validation boundaries, and the sequenced production rollout roadmap supporting [DESIGN.md](../DESIGN.md).
 
 ---
@@ -16,41 +18,62 @@ This engineering document records external interaction-reference audits, foundat
 
 ---
 
-## 2. Foundational Validation vs. Outstanding Performance Benchmarking
+## 2. Foundational Validation vs. Outstanding Production Verification
 
-### Completed Foundational Validation
+### Accepted Foundational Validation (`4675c23f`)
 - **Theme independence & contrast:** Categorized theme registry (`feylore:blossom`, `feylore:dark`, `feylore:light`, backward-compatible `feylore:default`) verified across automated unit tests and headless Edge WCAG 2.2 AA computed contrast checks (`>= 4.5:1` across primary text, muted text, primary/danger buttons, and operational/consumption status roles in all three built-in themes).
 - **Motion lifecycle & policies:** Three-tier `MotionProfile` (`full` | `reduced` | `off`), OS `prefers-reduced-motion` resolution, sliding selection indicators (`SlidingBubbleGroup`), `ContinuousShelf` pause rules (hover, focus, viewport `IntersectionObserver`, tab `visibilitychange`, explicit pause toggle, and `inert` loop clones), and `AnimatedNumber` verified in unit tests and `/dev/ui`.
 - **Shared primitives:** `GridScaleControl` (Solar icon-triggered React Aria `Popover` + `Slider`, hidden in list view), `AvatarGroup`, sliding `SegmentedControl` and `Tabs` (`underline` & `segmented`), smooth auto-height `Disclosure`, tactile `Button` (`primary` | `tonal` | `default` | `subtle` | `dangerSubtle` | `danger` + `isBusy`), animated `Checkbox` / `Switch`, icon-only ellipsis `Menu`, and `ConfirmDialog` (`tone="danger"`).
 - **Responsive compositions:** Reference surfaces verified at Wide (`1320px`), Intermediate (`860px`), and Narrow (`390px`) with zero horizontal overflow, keyboard operability, and heterogeneous artwork + missing-cover fallbacks.
 
-### Outstanding Production Performance Benchmarking
-Foundational visual/functional validation does **not** establish production large-library runtime performance. The following measurements remain required during Phase 6:
-- Frame times, memory footprint, and interaction latency on representative low-powered devices with large libraries (including virtualized grids with active Grid Scale changes and discovery shelves).
-- Real-browser scroll/filter smoothness and animation-observer overhead audits across production routes.
-- Database-backed large-collection pagination benchmarks (tracked in `docs/UI-1.0-RECONCILIATION.md` and `docs/todo.md`).
+### Outstanding Production Verification Items
+Foundational acceptance covers the design contract, reference studio, and shared foundations only. The following remain required during production rollout:
+- **Production accessibility verification:** Screen-reader, keyboard, focus-restore, and touch-target verification on live authenticated routes across all three themes.
+- **Preference persistence verification:** Server-backed, account-isolated persistence and recovery for categorized dark/light themes, `MotionProfile`, and per-module `GridScale` preferences.
+- **Licensing compatibility check:** Explicit license review before any future direct copying or adoption of third-party source primitives (e.g., MIT + Commons Clause).
+- **Incremental & cross-application runtime performance benchmarking:** Validate performance **incrementally during each phase** (for example, benchmarking `GridScaleControl` against a large virtualized library during Phase 3 integration rather than deferring discovery until Phase 6), followed by comprehensive low-powered-device frame-time, memory, and regression validation in Phase 6. Database-backed large-collection pagination benchmarks remain tracked in `docs/UI-1.0-RECONCILIATION.md` and `docs/todo.md`.
 
 ---
 
-## 3. Production Rollout Roadmap (6 Phases)
+## 3. Production Rollout Roadmap (Queued)
 
-1. **Appearance and motion preference infrastructure**
+| Phase | Scope | Status |
+| --- | --- | --- |
+| **Foundation** | Design contract (`DESIGN.md`), `/dev/ui` visual reference studio, categorized themes, living Solar iconography, shared interaction & motion foundations (`4675c23f`) | **Accepted** |
+| **Phase 1** | Appearance and motion preference infrastructure | **Ready** *(queued)* |
+| **Phase 2** | Global typography and application shell | **Planned** |
+| **Phase 3** | Shared production components & media presentation primitives | **Planned** |
+| **Phase 4** | Home and widget refinement | **Planned** |
+| **Phase 5** | Incremental module-by-module UI refinement | **Planned** |
+| **Phase 6** | Cross-application acceptance & comprehensive regression validation | **Planned** |
+
+> [!NOTE]
+> **Execution grouping:** When production UI rollout begins, combine **Phases 1 and 2** into a single controlled implementation pass so theme preferences, motion policies, typography, and the application shell establish a unified baseline before downstream modules adopt it. Include targeted performance checks in every phase rather than deferring all performance testing to Phase 6.
+
+### Phase Details
+
+1. **Appearance and motion preference infrastructure** *(combine with Phase 2)*
    - Persist per-category theme selections (`darkThemeId`, `lightThemeId`) and `MotionProfile` (`full` | `reduced` | `off`) with instance defaults, personal overrides, account isolation, and backward compatibility for `feylore:default`.
    - Expose categorized theme pickers and motion profile settings in `/settings/appearance` and instance administration.
-2. **Global typography and application shell**
+2. **Global typography and application shell** *(combine with Phase 1)*
    - Switch default `--font-ui` to `Inter` (preserving font manager, `Source Sans 3`, accessibility fonts, and independent reader typography) and retire global `h1, h2, h3 { font-weight: 700 }` in favor of intentional editorial vs. operational heading classes.
    - Apply recessed sidebar tonal separation, `SlidingBubbleGroup` navigation highlight, seamless header search, and responsive mobile header/sheet ergonomics to `src/web/app/shell.tsx` and `shell.module.css`.
+   - Verify shell navigation transition latency and zero layout thrashing across `Full` / `Reduced` / `Off`.
 3. **Shared production components and media presentation primitives**
    - Adopt `GridScaleControl` (with per-user, per-module persistence) across media browse toolbars, retiring `Comfortable / Compact` toggles for media grids while retaining operational table density in `DataTable`.
-   - Expand shared Animate UI-inspired interaction polish across remaining shared overlays (selects, comboboxes, mobile sheets, toasts) and standardize Solar icon usage across action toolbars and ellipsis overflow menus.
+   - **Incremental performance check:** Benchmark `GridScaleControl` and artwork grid reflow against a large virtualized library during integration—before rolling out to every media module.
+   - Complete Animate UI-inspired interaction adoption across remaining shared primitives (selects, comboboxes, mobile sheets, toasts) and standardize Solar icon usage across action toolbars and ellipsis overflow menus.
 4. **Home and widget refinement**
    - Remove bordered aside cards and passive `WidgetContainer` hover lift; keep framing strictly in edit mode.
-   - Apply baseline-aligned mixed-media `Continue` cards with distinct resume cues, opt-in `ContinuousShelf` for discovery widgets, and real saved-highlight quote provenance.
-5. **Incremental module-by-module UI refinement**
-   - Refine Books, Comics, and Audiobooks (editorial detail, underline tabs, icon action bar, Grid Scale).
-   - Refine Music and Podcasts (artwork-led album headers, track/episode row density, queue actions).
-   - Refine Movies and TV (cinematic detail identity, season tabs, episode progress rows).
-   - Refine Shelves, Universes, TTRPG, Social & Clubs (unboxed hairline feeds, `AvatarGroup`, actionable invitations/recommendations), Calendar, Stats, Settings, and Administration (right-aligned tabular numerics, quiet icon/ellipsis row actions).
-6. **Cross-application acceptance and performance validation**
-   - Validate all production routes across Feylore Blossom, Feylore Dark, and Feylore Light; Wide, Intermediate, and Narrow viewports; keyboard/screen-reader/touch accessibility; and `Full` / `Reduced` / `Off` motion profiles.
-   - Execute representative low-powered-device frame-time, memory, and large-library virtualization benchmarks.
+   - Apply baseline-aligned mixed-media `Continue` cards with distinct resume cues, opt-in `ContinuousShelf` for discovery widgets (with verified viewport/tab pause behavior), and real saved-highlight quote provenance.
+5. **Incremental module-by-module UI refinement** *(full product coverage—not every surface requires a redesign; many need only shared component adoption, typography corrections, and interaction polish)*
+   - **Media:** Books, Audiobooks, Comics, Music, Podcasts, Movies, TV, Live TV & Channels, TTRPG.
+   - **Organization:** Shelves, Universes, People.
+   - **Personal:** Reading Journal, Quotes, Bookmarks, Ratings, Goals, Challenges & Achievements, Stats.
+   - **Community:** Social, Profiles, Clubs.
+   - **Discovery:** Search, Discovery, Calendar, Upcoming, Wishlist.
+   - **Platform:** Home, Administration, User Settings.
+   - **Focused experiences:** Readers, audio/video players, comic viewer, and live television playback.
+6. **Cross-application acceptance and regression validation**
+   - End-to-end authenticated route acceptance across Feylore Blossom, Feylore Dark, and Feylore Light; Wide, Intermediate, and Narrow viewports; keyboard/screen-reader/touch accessibility; and `Full` / `Reduced` / `Off` motion profiles.
+   - Comprehensive cross-application performance regression benchmarking (frame times, memory, interaction latency) on representative low-powered devices and large libraries.
