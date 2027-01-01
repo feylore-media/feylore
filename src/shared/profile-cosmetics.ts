@@ -112,6 +112,7 @@ export interface ProfileCosmetics {
   avatarFrame: ProfileAvatarFrame;
   backgroundPattern: ProfileBackgroundPattern;
   backgroundTone: ProfileBackgroundTone;
+  commentsEnabled: boolean;
 }
 
 export const DEFAULT_PROFILE_COSMETICS: ProfileCosmetics = {
@@ -122,6 +123,7 @@ export const DEFAULT_PROFILE_COSMETICS: ProfileCosmetics = {
   avatarFrame: "none",
   backgroundPattern: "none",
   backgroundTone: "default",
+  commentsEnabled: true,
 };
 
 /** Parse `#rgb` / `#rrggbb` to RGB channels. Returns null for anything else. */
@@ -239,6 +241,7 @@ export const cosmeticsUpdateSchema = z.object({
   avatarFrame: z.enum(PROFILE_AVATAR_FRAMES).optional(),
   backgroundPattern: z.enum(PROFILE_BACKGROUND_PATTERNS).optional(),
   backgroundTone: z.enum(PROFILE_BACKGROUND_TONES).optional(),
+  commentsEnabled: z.boolean().optional(),
 });
 
 export type ProfileCosmeticsUpdate = z.infer<typeof cosmeticsUpdateSchema>;
@@ -251,6 +254,7 @@ export const cosmeticsSchema = z.object({
   avatarFrame: z.enum(PROFILE_AVATAR_FRAMES).default("none"),
   backgroundPattern: z.enum(PROFILE_BACKGROUND_PATTERNS).default("none"),
   backgroundTone: z.enum(PROFILE_BACKGROUND_TONES).default("default"),
+  commentsEnabled: z.boolean().default(true),
 });
 
 /**
@@ -293,6 +297,8 @@ export function normalizeProfileCosmetics(raw: unknown): ProfileCosmetics {
   )
     ? (record.backgroundTone as ProfileBackgroundTone)
     : "default";
+  const commentsEnabled =
+    typeof record.commentsEnabled === "boolean" ? record.commentsEnabled : true;
   return {
     usernameStyle: style,
     usernameColor: color,
@@ -301,6 +307,7 @@ export function normalizeProfileCosmetics(raw: unknown): ProfileCosmetics {
     avatarFrame,
     backgroundPattern,
     backgroundTone,
+    commentsEnabled,
   };
 }
 

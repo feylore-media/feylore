@@ -8,6 +8,7 @@ import {
   ButtonLink,
   Input,
   Select,
+  Switch,
 } from "../../components/primitives";
 import {
   ChoiceCardGroup,
@@ -969,6 +970,9 @@ function defaultConfigFor(type: ProfileArtifactType): Record<string, unknown> {
       return {};
     case "club":
       return {};
+    case "currently-listening":
+    case "currently-watching":
+      return { limit: 4 };
     case "favorite-person":
       return {};
     case "featured-friends":
@@ -1004,6 +1008,7 @@ function AppearanceSection({
     avatarFrame: extended.cosmetics.avatarFrame ?? "none",
     backgroundPattern: extended.cosmetics.backgroundPattern ?? "none",
     backgroundTone: extended.cosmetics.backgroundTone ?? "default",
+    commentsEnabled: extended.cosmetics.commentsEnabled !== false,
   }));
   const [accent, setAccent] = useState(extended.accent ?? "");
   const [cardStyle, setCardStyle] = useState(extended.cardStyle ?? "flat");
@@ -1024,6 +1029,7 @@ function AppearanceSection({
       avatarFrame: extended.cosmetics.avatarFrame ?? "none",
       backgroundPattern: extended.cosmetics.backgroundPattern ?? "none",
       backgroundTone: extended.cosmetics.backgroundTone ?? "default",
+      commentsEnabled: extended.cosmetics.commentsEnabled !== false,
     });
     setAccent(extended.accent ?? "");
     setCardStyle(extended.cardStyle ?? "flat");
@@ -1206,6 +1212,18 @@ function AppearanceSection({
           <option value="contrast">Contrast</option>
         </Select>
       </FormField>
+      <div className={styles.settingsField}>
+        <Switch
+          isSelected={cosmetics.commentsEnabled}
+          onChange={(checked) =>
+            setCosmetics({ ...cosmetics, commentsEnabled: checked })
+          }
+        >
+          {t("profileCommentsEnabled", {
+            defaultValue: "Enable profile comments",
+          })}
+        </Switch>
+      </div>
       <div className={styles.settingsActionsRow}>
         <Button
           type="button"

@@ -170,7 +170,9 @@ export function ProfileView({ handle }: { handle: string }) {
   const showStatsTab = normalizedArtifacts.some(
     ({ artifact }) => artifact.artifactType === "stats",
   );
-  const showCommentsTab = Boolean(profile);
+  const showCommentsTab = Boolean(
+    profile && profile.appearance.cosmetics.commentsEnabled !== false,
+  );
   const showGoalsTab = profile ? profile.goals.length > 0 : false;
   const statsArtifact = normalizedArtifacts.find(
     ({ artifact }) => artifact.artifactType === "stats",

@@ -771,6 +771,20 @@ export const ARTIFACT_REGISTRY: Record<
     render: (props) => CurrentlyReadingRenderer(props),
     configHint: "Derived from reading progress.",
   },
+  "currently-listening": {
+    type: "currently-listening",
+    label: "Currently listening",
+    allowedSizes: ["medium", "wide"],
+    render: (props) => CurrentlyReadingRenderer(props),
+    configHint: "Derived from audiobook, podcast, and music progress.",
+  },
+  "currently-watching": {
+    type: "currently-watching",
+    label: "Currently watching",
+    allowedSizes: ["medium", "wide"],
+    render: (props) => CurrentlyReadingRenderer(props),
+    configHint: "Derived from movie and TV progress.",
+  },
   "recent-five-star": {
     type: "recent-five-star",
     label: "Five-star",

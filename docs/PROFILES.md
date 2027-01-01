@@ -43,16 +43,16 @@
 | 12 | `featured-friends` ("Featured friends" / Top 8) | **Implemented** | Up to 8 chosen or mutual friends; enforces `isBlockedBetween` & `canViewProfileAsync` |
 | 13 | `soundtrack` ("Profile soundtrack") | **Implemented** | Visitor-initiated Music track preview (`preload="none"`, **never autoplay**); gated by `LibraryMembershipService` |
 | 14 | `custom-note` ("Editorial note") | **Implemented** | Bounded plain-text reading note/manifesto; supports multiple instances |
-| 15 | `profile-comments` (Comments tab) | **Implemented** | Shared `SocialCommentService` (`CommentThread`, `targetType="profile"`) |
+| 15 | `profile-comments` (Comments tab) | **Implemented** | Shared `SocialCommentService` (`CommentThread`, `targetType="profile"`), optional & configurable (`commentsEnabled`) |
 | 16 | `goals-showcase` (Goals tab) | **Implemented** | `GoalService.listForProfile()` |
 | 17 | `achievements-showcase` | **Implemented** | `AchievementService.recentUserGrants()` (source-visibility filtered) |
 | 18 | `shared-interests` & `mediaPreferences` | **Implemented** | Privacy-filtered "In common" favorites/clubs + top media domains |
-| 19 | `currently-listening` | **Dependency-Deferred** | Depends on Personal History & Music/Podcasts scrobble timeline pass |
-| 20 | `currently-watching` | **Dependency-Deferred** | Depends on Personal History & Movies/TV watch-history pass |
-| 21 | `reading-challenge-bingo` | **Dependency-Deferred** | Depends on Challenges 2.0 / Bingo board pass |
-| 22 | `upcoming-calendar` | **Dependency-Deferred** | Depends on Calendar & Upcoming profile-widget pass |
-| 23 | `wishlist-picks` | **Dependency-Deferred** | Depends on Wishlist & Acquisition profile-widget pass |
-| 24 | `yearly-wrapped-summary` | **Dependency-Deferred** | Depends on Personal Stats annual wrapped pass |
+| 19 | `currently-listening` | **Implemented** | Authorized projection over `representationProgress` (`audiobook`, `podcast_episode`, `podcast`, `album`, `track`), gated by `historyVisibility` & `isSubjectDisclosedToViewer` |
+| 20 | `currently-watching` | **Implemented** | Authorized projection over `representationProgress` (`movie`, `tv_episode`, `show`), gated by `historyVisibility` & `isSubjectDisclosedToViewer` |
+| 21 | `reading-challenge-bingo` | **Deferred → Module 18** | Assigned to **Module 18 — Challenges & Achievements** acceptance gate |
+| 22 | `yearly-wrapped-summary` | **Deferred → Module 19** | Assigned to **Module 19 — Personal Stats** acceptance gate |
+| 23 | `upcoming-calendar` | **Deferred → Module 20** | Assigned to **Module 20 — Calendar & Upcoming** acceptance gate |
+| 24 | `wishlist-picks` | **Deferred → Module 20** | Assigned to **Module 20 — Wishlist & Acquisition** acceptance gate |
 
 ---
 
@@ -63,9 +63,9 @@
 | **Canonical Profile Routes** | `/u/:handle` (canonical handle resolution via `profile_handle_claims`) and `/users/:userId/profile/full` |
 | **Avatar & Banner Upload** | `POST/DELETE/GET /auth/me/avatar`, `GET /users/:userId/avatar`, `POST/DELETE/GET /profiles/me/banner`, `GET /users/:userId/banner`, `validateImageUpload`, `stripRasterImageMetadata`, `AvatarCropDialog`, `BannerCropDialog` |
 | **Profile Customization** | `user_profiles` (`pronouns`, `bannerFileId`, `accent`, `cardStyle`, `heroTreatment`, `surfaceTreatment`, `cosmetics` with `profileTheme`, `avatarFrame`, `backgroundPattern`, `backgroundTone`) edited via structured controls + live responsive `ProfilePreview` (`SegmentedControl` Desktop/Mobile toggle) + `POST /profiles/me/reset` |
-| **Profile Showcases** | 14 showcase widget types in `artifactRegistry.tsx` + 4 integrated profile sections, frameless by default, multiple instances supported, multi-domain resolution (including Comics & Podcasts) |
+| **Profile Showcases** | 16 showcase widget types in `artifactRegistry.tsx` + 4 integrated profile sections, frameless by default, multiple instances supported, multi-domain resolution (including Comics & Podcasts) |
 | **Own vs. Visitor UX** | Distinct owner action bar (`Edit profile`, `Customize`, `Privacy`, visibility & federation opt-in badges) vs. visitor actions (`Follow`/`Following`, `Friends`/`Follows you` badges, ellipsis `Menu` for copy link, Mute/Unmute, Block with `ConfirmDialog`), plus privacy-filtered `Shared Interests` ("In common") and `Media Preferences` |
-| **Comments** | Shared `SocialCommentService` (`CommentThread`, `targetType="profile"`) replacing legacy Guestbook |
+| **Comments** | Optional, owner-configurable (`commentsEnabled`) shared `SocialCommentService` (`CommentThread`, `targetType="profile"`) replacing legacy Guestbook |
 | **Privacy & Federation Boundaries** | Server-enforced `profileVisibility`, `statsVisibility`, `ratingsVisibility`, `historyVisibility`, `activityVisibility`, bidirectional `user_blocks`, per-viewer `LibraryMembershipService` + module enablement filtering, and default-off `FederationPolicyService` opt-in boundary |
 
 ---

@@ -660,6 +660,69 @@ async function resolveCurrentlyReading(
   return items;
 }
 
+async function resolveCurrentlyConsumingByTypes(
+  db: Database,
+  deps: { profiles: ProfileService } & DisclosureDeps,
+  viewerId: string,
+  ownerId: string,
+  limit: number,
+  disclosure: OwnerDisclosureSettings,
+  sharedClubCache: Map<string, boolean>,
+  workTypes: readonly string[],
+) {
+  const canSee = await canAccessAudience(
+    deps.profiles,
+    ownerId,
+    viewerId,
+    disclosure.historyVisibility,
+    sharedClubCache,
+    db,
+  );
+  if (!canSee) return [];
+  const rows = await db
+    .select()
+    .from(schema.representationProgress)
+    .where(
+      and(
+        eq(schema.representationProgress.userId, ownerId),
+        inArray(schema.representationProgress.workType, [...workTypes]),
+      ),
+    )
+    .orderBy(desc(schema.representationProgress.updatedAt))
+    .limit(Math.min(Math.max(limit, 1), 10));
+  const items: Array<{
+    workType: string;
+    workId: string;
+    title: string;
+    href: string | null;
+    coverFileId: string | null;
+    progressPercent: number | null;
+  }> = [];
+  for (const row of rows) {
+    const allowed = await isSubjectDisclosedToViewer(
+      db,
+      viewerId,
+      ownerId,
+      row.workType,
+      row.workId,
+      deps,
+    );
+    if (!allowed) continue;
+    const resolved = await resolveShelfSubject(db, row.workType, row.workId);
+    if (resolved) {
+      items.push({
+        workType: row.workType,
+        workId: row.workId,
+        title: resolved.title,
+        href: resolved.href,
+        coverFileId: resolved.coverFileId,
+        progressPercent: locatorProgressPercent(row.locatorJson),
+      });
+    }
+  }
+  return items;
+}
+
 /** Extract 0-100 progress from a reading locator, if it exposes progression. */
 function locatorProgressPercent(locator: unknown): number | null {
   if (typeof locator !== "object" || locator === null) return null;
@@ -1680,6 +1743,32 @@ export async function resolveArtifactData(
           limit,
           disclosure,
           sharedClubCache,
+        ),
+      };
+    case "currently-listening":
+      return {
+        items: await resolveCurrentlyConsumingByTypes(
+          db,
+          deps,
+          viewerId,
+          ownerId,
+          limit,
+          disclosure,
+          sharedClubCache,
+          ["audiobook", "podcast_episode", "podcast", "album", "track"],
+        ),
+      };
+    case "currently-watching":
+      return {
+        items: await resolveCurrentlyConsumingByTypes(
+          db,
+          deps,
+          viewerId,
+          ownerId,
+          limit,
+          disclosure,
+          sharedClubCache,
+          ["movie", "tv_episode", "show"],
         ),
       };
     case "recent-five-star":

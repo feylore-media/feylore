@@ -44,6 +44,13 @@ export class SocialCommentService {
       }
       const ok = await this.profiles.canViewProfileAsync(targetUser, viewer.id);
       if (!ok) throw new NotFoundError("Profile not found");
+      const profileRow = await this.db.query.userProfiles.findFirst({
+        where: eq(schema.userProfiles.userId, targetId),
+        columns: { cosmetics: true },
+      });
+      if (normalizeProfileCosmetics(profileRow?.cosmetics).commentsEnabled === false) {
+        throw new ForbiddenError("Comments are disabled on this profile");
+      }
       return;
     }
 
