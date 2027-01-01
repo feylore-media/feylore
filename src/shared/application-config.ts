@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { themePreferenceSchema, themeIdentitySchema } from "./settings.js";
+import {
+  motionProfileSchema,
+  themeIdentitySchema,
+  themePreferenceSchema,
+} from "./settings.js";
 
 export const applicationLocaleSchema = z.enum(["en", "en-GB", "fr", "de"]);
 export type ApplicationLocale = z.infer<typeof applicationLocaleSchema>;
@@ -9,11 +13,17 @@ const applicationGeneralFieldsSchema = z.object({
   defaultLocale: applicationLocaleSchema,
   defaultTheme: themePreferenceSchema,
   defaultThemeId: themeIdentitySchema,
+  defaultDarkThemeId: themeIdentitySchema,
+  defaultLightThemeId: themeIdentitySchema,
+  defaultMotionProfile: motionProfileSchema,
   shelfNestingLimit: z.number().int().min(1).max(4),
 });
 
 export const applicationGeneralSchema = applicationGeneralFieldsSchema.extend({
   defaultThemeId: themeIdentitySchema.default("feylore:default"),
+  defaultDarkThemeId: themeIdentitySchema.default("feylore:blossom"),
+  defaultLightThemeId: themeIdentitySchema.default("feylore:light"),
+  defaultMotionProfile: motionProfileSchema.default("full"),
   shelfNestingLimit: z.number().int().min(1).max(4).default(2),
 });
 
@@ -51,6 +61,9 @@ export const DEFAULT_APPLICATION_GENERAL: ApplicationGeneral = {
   defaultLocale: "en",
   defaultTheme: "dark",
   defaultThemeId: "feylore:default",
+  defaultDarkThemeId: "feylore:blossom",
+  defaultLightThemeId: "feylore:light",
+  defaultMotionProfile: "full",
   shelfNestingLimit: 2,
 };
 
@@ -105,6 +118,9 @@ export const publicInstanceSchema = z.object({
   defaultLocale: applicationLocaleSchema,
   defaultTheme: themePreferenceSchema,
   defaultThemeId: themeIdentitySchema,
+  defaultDarkThemeId: themeIdentitySchema.default("feylore:blossom"),
+  defaultLightThemeId: themeIdentitySchema.default("feylore:light"),
+  defaultMotionProfile: motionProfileSchema.default("full"),
   /** Instance default application font family, or null for built-in token stack. */
   defaultApplicationFontFamilyId: z.string().uuid().nullable().default(null),
   animationsEnabled: z.boolean().default(true),
@@ -122,6 +138,9 @@ export const DEFAULT_PUBLIC_INSTANCE: PublicInstance = {
   defaultLocale: DEFAULT_APPLICATION_GENERAL.defaultLocale,
   defaultTheme: DEFAULT_APPLICATION_GENERAL.defaultTheme,
   defaultThemeId: DEFAULT_APPLICATION_GENERAL.defaultThemeId,
+  defaultDarkThemeId: DEFAULT_APPLICATION_GENERAL.defaultDarkThemeId,
+  defaultLightThemeId: DEFAULT_APPLICATION_GENERAL.defaultLightThemeId,
+  defaultMotionProfile: DEFAULT_APPLICATION_GENERAL.defaultMotionProfile,
   defaultApplicationFontFamilyId: null,
   animationsEnabled: DEFAULT_APPLICATION_APPEARANCE.animationsEnabled,
   logoUrl: null,

@@ -1,8 +1,11 @@
-# UI Foundation Audits & Production Rollout Roadmap
+# UI Foundation Audits & Combined Production Implementation Strategy
 
-**Status:** Foundational visual design phase **accepted and closed at `4675c23f`** (2026-12-31). Production UI rollout remains **queued** while functional module completion proceeds.
+**Status:**
+- Foundational visual design phase **accepted and closed at `4675c23f`** (2026-12-31).
+- Shared production infrastructure (**Phases 1–3**: categorized theme & `Full`/`Reduced`/`Off` motion persistence, `Inter` default UI typography, recessed `SlidingBubbleGroup` shell, `GridScaleControl`, `SelectField`, `ToastRegion`, `LibraryToolbar` alignment) **implemented**.
+- Going forward, **functional module completion and production design adoption are combined requirements**—do not complete remaining modules on legacy UI patterns or defer design adoption to a separate wholesale redesign.
 
-This engineering document records external interaction-reference audits, foundational validation boundaries, and the sequenced production rollout roadmap supporting [DESIGN.md](../DESIGN.md).
+This engineering document records external interaction-reference audits, foundational validation boundaries, and the combined production implementation strategy supporting [DESIGN.md](../DESIGN.md).
 
 ---
 
@@ -35,20 +38,18 @@ Foundational acceptance covers the design contract, reference studio, and shared
 
 ---
 
-## 3. Production Rollout Roadmap (Queued)
+## 3. Combined Production Implementation & Acceptance Strategy
 
 | Phase | Scope | Status |
 | --- | --- | --- |
 | **Foundation** | Design contract (`DESIGN.md`), `/dev/ui` visual reference studio, categorized themes, living Solar iconography, shared interaction & motion foundations (`4675c23f`) | **Accepted** |
-| **Phase 1** | Appearance and motion preference infrastructure | **Ready** *(queued)* |
-| **Phase 2** | Global typography and application shell | **Planned** |
-| **Phase 3** | Shared production components & media presentation primitives | **Planned** |
-| **Phase 4** | Home and widget refinement | **Planned** |
-| **Phase 5** | Incremental module-by-module UI refinement | **Planned** |
-| **Phase 6** | Cross-application acceptance & comprehensive regression validation | **Planned** |
+| **Phases 1–3 (Shared Infrastructure)** | Categorized dark/light theme & `Full`/`Reduced`/`Off` motion persistence, `Inter` default UI font, recessed `SlidingBubbleGroup` shell, `GridScaleControl`, `SelectField`, `ToastRegion`, `LibraryToolbar` | **Implemented** |
+| **Combined Module Passes** | Every remaining functional module pass adopts `DESIGN.md` + shared primitives directly (never accepted on legacy UI) | **Active** |
+| **Home & Widgets** | Dedicated Home & configurable widget pass (frameless widgets, aligned `Continue`, opt-in `ContinuousShelf`, real highlight quotes) | **Queued (Dedicated Pass)** |
+| **Final Cross-Application Acceptance** | Cross-app consistency, accessibility, large-library performance, and regression validation (not a wholesale redesign) | **Planned** |
 
 > [!NOTE]
-> **Execution grouping:** When production UI rollout begins, combine **Phases 1 and 2** into a single controlled implementation pass so theme preferences, motion policies, typography, and the application shell establish a unified baseline before downstream modules adopt it. Include targeted performance checks in every phase rather than deferring all performance testing to Phase 6.
+> **Combined module acceptance rule:** Do not mark any remaining functional module accepted while knowingly leaving its production UI migration for a later pass. Previously accepted modules may receive targeted visual reconciliation without reopening their entire functional implementation. Resolve shared component deficiencies centrally rather than introducing module-specific duplicates.
 
 ### Phase Details
 

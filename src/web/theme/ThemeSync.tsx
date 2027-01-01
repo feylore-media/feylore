@@ -9,16 +9,28 @@ import {
 } from "../app/session-account";
 import { resolveThemeIdentity } from "./registry";
 import type { ThemePreference } from "./useTheme";
-import type { AnimationPreference } from "@shared/settings";
+import type {
+  AnimationPreference,
+  MotionProfileSetting,
+} from "@shared/settings";
 import { useAnimationPolicy } from "../animation/useAnimationPolicy";
 import {
   bindAppearanceAccount,
   clearAppearanceSession,
+  clearCachedDarkThemeId,
+  clearCachedLightThemeId,
+  clearCachedMotionProfile,
   clearCachedVisualThemeId,
   getAppearanceAccount,
   getAppearanceGeneration,
+  getCachedDarkThemeId,
+  getCachedLightThemeId,
+  getCachedMotionProfile,
   getCachedThemePreference,
   getCachedVisualThemeId,
+  setCachedDarkThemeId,
+  setCachedLightThemeId,
+  setCachedMotionProfile,
   setCachedThemePreference,
   setCachedVisualThemeId,
 } from "./appearanceCache";
@@ -29,12 +41,30 @@ function isThemePreference(
   return value === "light" || value === "dark" || value === "system";
 }
 
-/** Applies theme: authenticated user preference, else installation default. */
+/** Applies categorized themes and motion profile: authenticated user preference, else instance default. */
 export function ThemeSync() {
   const { user, loading } = useAuth();
-  const { defaultTheme, defaultThemeId } = useInstance();
-  const { syncFromServer, setThemeId } = useThemeContext();
-  const { setUserPreference } = useAnimationPolicy();
+  const {
+    defaultTheme,
+    defaultThemeId,
+    defaultDarkThemeId,
+    defaultLightThemeId,
+  } = useInstance();
+  const {
+    syncFromServer,
+    setThemeId,
+    setDarkThemeId,
+    setLightThemeId,
+    setInstanceThemeDefaults,
+  } = useThemeContext();
+  const { setUserPreference, setUserMotionProfile } = useAnimationPolicy();
+
+  useEffect(() => {
+    setInstanceThemeDefaults({
+      dark: defaultDarkThemeId,
+      light: defaultLightThemeId,
+    });
+  }, [defaultDarkThemeId, defaultLightThemeId, setInstanceThemeDefaults]);
 
   useEffect(() => {
     if (loading) return;
@@ -43,7 +73,10 @@ export function ThemeSync() {
     if (!user) {
       clearAppearanceSession();
       setThemeId(resolveThemeIdentity(null, defaultThemeId).id);
+      setDarkThemeId(null);
+      setLightThemeId(null);
       setUserPreference("follow-instance");
+      setUserMotionProfile(null);
       syncFromServer(defaultTheme);
       return () => {
         active = false;
@@ -57,6 +90,9 @@ export function ThemeSync() {
     // Apply account-scoped cache immediately to reduce flash before the API returns.
     const cachedPref = getCachedThemePreference(userId);
     const cachedVisual = getCachedVisualThemeId(userId);
+    const cachedDark = getCachedDarkThemeId(userId);
+    const cachedLight = getCachedLightThemeId(userId);
+    const cachedMotion = getCachedMotionProfile(userId);
     if (cachedPref) {
       syncFromServer(cachedPref);
     } else if (isThemePreference(user.theme)) {
@@ -64,6 +100,11 @@ export function ThemeSync() {
     }
     if (cachedVisual) {
       setThemeId(resolveThemeIdentity(cachedVisual, defaultThemeId).id);
+    }
+    setDarkThemeId(cachedDark);
+    setLightThemeId(cachedLight);
+    if (cachedMotion) {
+      setUserMotionProfile(cachedMotion);
     }
 
     void (async () => {
@@ -90,7 +131,10 @@ export function ThemeSync() {
           data: {
             theme: ThemePreference;
             themeId: string | null;
+            darkThemeId?: string | null;
+            lightThemeId?: string | null;
             animationPreference: AnimationPreference;
+            motionProfile?: MotionProfileSetting | null;
           };
         }>("/settings/appearance", {
           headers: expectedAccountHeaders(userId),
@@ -120,8 +164,27 @@ export function ThemeSync() {
         } else {
           clearCachedVisualThemeId(userId);
         }
+        if (data.darkThemeId) {
+          setCachedDarkThemeId(userId, data.darkThemeId);
+        } else {
+          clearCachedDarkThemeId(userId);
+        }
+        if (data.lightThemeId) {
+          setCachedLightThemeId(userId, data.lightThemeId);
+        } else {
+          clearCachedLightThemeId(userId);
+        }
+        if (data.motionProfile) {
+          setCachedMotionProfile(userId, data.motionProfile);
+        } else {
+          clearCachedMotionProfile(userId);
+        }
+
         setThemeId(resolveThemeIdentity(data.themeId, defaultThemeId).id);
+        setDarkThemeId(data.darkThemeId ?? null);
+        setLightThemeId(data.lightThemeId ?? null);
         setUserPreference(data.animationPreference);
+        setUserMotionProfile(data.motionProfile ?? null);
         if (isThemePreference(data.theme)) {
           setCachedThemePreference(userId, data.theme);
           syncFromServer(data.theme);
@@ -138,6 +201,7 @@ export function ThemeSync() {
           setThemeId(resolveThemeIdentity(null, defaultThemeId).id);
         }
         setUserPreference("reduced");
+        setUserMotionProfile("reduced");
         console.error(
           "Could not load personal animation preference; decorative motion remains disabled.",
           error,
@@ -154,7 +218,10 @@ export function ThemeSync() {
     defaultTheme,
     defaultThemeId,
     setThemeId,
+    setDarkThemeId,
+    setLightThemeId,
     setUserPreference,
+    setUserMotionProfile,
     syncFromServer,
   ]);
 

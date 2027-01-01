@@ -119,6 +119,9 @@ export class ApplicationConfigService {
       defaultLocale: config.general.defaultLocale,
       defaultTheme: config.general.defaultTheme,
       defaultThemeId: config.general.defaultThemeId,
+      defaultDarkThemeId: config.general.defaultDarkThemeId,
+      defaultLightThemeId: config.general.defaultLightThemeId,
+      defaultMotionProfile: config.general.defaultMotionProfile,
       defaultApplicationFontFamilyId: fontPolicy.defaultApplicationFontFamilyId,
       animationsEnabled: config.appearance.animationsEnabled,
       logoUrl: config.appearance.logoFileId ? "/api/v1/instance/logo" : null,
@@ -195,20 +198,32 @@ export class ApplicationConfigService {
       client.release();
     }
   }
-  async updateGeneral(
-    patch: ApplicationGeneralUpdate,
-    expectedToken?: string,
-  ): Promise<ApplicationGeneral> {
+  private assertValidThemeId(themeId: string | undefined) {
+    if (themeId === undefined) return;
+    const allowedBuiltIns = new Set([
+      "feylore:default",
+      "feylore:blossom",
+      "feylore:dark",
+      "feylore:light",
+    ]);
     if (
-      patch.defaultThemeId !== undefined &&
-      patch.defaultThemeId !== "feylore:default" &&
+      !allowedBuiltIns.has(themeId) &&
       !(
-        patch.defaultThemeId === "feylore-dev:monochrome" &&
+        themeId === "feylore-dev:monochrome" &&
         process.env.NODE_ENV !== "production"
       )
     ) {
       throw new ValidationError("Unknown theme");
     }
+  }
+
+  async updateGeneral(
+    patch: ApplicationGeneralUpdate,
+    expectedToken?: string,
+  ): Promise<ApplicationGeneral> {
+    this.assertValidThemeId(patch.defaultThemeId);
+    this.assertValidThemeId(patch.defaultDarkThemeId);
+    this.assertValidThemeId(patch.defaultLightThemeId);
     return (await this.saveSection(
       "general",
       (current: ApplicationConfig) => ({ ...current.general, ...patch }),

@@ -9,10 +9,17 @@ import styles from "./shell.module.css";
 import { HeaderAddButton } from "../components/HeaderAddButton";
 import { AccountMenu } from "../components/account/AccountMenu";
 import { Logo } from "../components/brand/Logo";
+import { Button } from "../components/primitives";
 import { NavIcon, type NavIconName } from "../components/icons/NavIcon";
 import { Icon } from "../components/icons/Icon";
-import { UiSearchIcon } from "../components/icons/ui-icons";
-import { UiSettingsIcon } from "../components/icons/ui-icons";
+import {
+  UiBackIcon,
+  UiCloseIcon,
+  UiForwardIcon,
+  UiSearchIcon,
+  UiSettingsIcon,
+} from "../components/icons/ui-icons";
+import { SlidingBubbleGroup } from "../motion/SlidingBubble";
 import { useInstanceDisplayName } from "./instance-context";
 import { PodcastSync } from "../downloads/PodcastSync";
 import { PresenceStreamProvider } from "../presence/PresenceStreamProvider";
@@ -191,29 +198,41 @@ export function AppShell() {
                   aria-label="Toggle sidebar"
                   aria-expanded={!collapsed}
                 >
-                  {collapsed ? "»" : "«"}
+                  <Icon
+                    icon={collapsed ? UiForwardIcon : UiBackIcon}
+                    size="sm"
+                  />
                 </button>
               </div>
-              <nav className={styles.navGroup} aria-label="Primary">
-                <NavItems items={PRIMARY_NAV} collapsed={collapsed} />
-              </nav>
-              <nav className={styles.navGroup} aria-label="Library">
-                {!collapsed && (
-                  <div className={styles.sectionLabel}>Library</div>
-                )}
-                <NavItems items={visibleMediaNav} collapsed={collapsed} />
-              </nav>
-              <div className={styles.sidebarUtility}>
-                {moduleLoadError && (
-                  <div role="alert">
-                    <p>{t("nav:moduleNavigationUnavailable")}</p>
-                    <button type="button" onClick={() => void refreshModules()}>
-                      {t("common:retry", { defaultValue: "Retry" })}
-                    </button>
-                  </div>
-                )}
-                <NavItems items={visibleSecondaryNav} collapsed={collapsed} />
-              </div>
+              <SlidingBubbleGroup
+                activeKey={location.pathname}
+                variant="tonal"
+                className={styles.sidebarNavStack}
+              >
+                <nav className={styles.navGroup} aria-label="Primary">
+                  <NavItems items={PRIMARY_NAV} collapsed={collapsed} />
+                </nav>
+                <nav className={styles.navGroup} aria-label="Library">
+                  {!collapsed && (
+                    <div className={styles.sectionLabel}>Library</div>
+                  )}
+                  <NavItems items={visibleMediaNav} collapsed={collapsed} />
+                </nav>
+                <div className={styles.sidebarUtility}>
+                  {moduleLoadError && (
+                    <div role="alert">
+                      <p>{t("nav:moduleNavigationUnavailable")}</p>
+                      <button
+                        type="button"
+                        onClick={() => void refreshModules()}
+                      >
+                        {t("common:retry", { defaultValue: "Retry" })}
+                      </button>
+                    </div>
+                  )}
+                  <NavItems items={visibleSecondaryNav} collapsed={collapsed} />
+                </div>
+              </SlidingBubbleGroup>
             </aside>
 
             <header className={styles.header}>
@@ -247,27 +266,16 @@ export function AppShell() {
                 </form>
               )}
               <div className={styles.headerActions}>
-                <button
-                  type="button"
+                <Button
+                  size="sm"
+                  variant={friendsOpen ? "tonal" : "subtle"}
                   onClick={() => setFriendsOpen((v) => !v)}
                   aria-expanded={friendsOpen}
+                  aria-pressed={friendsOpen}
                   aria-label={t("common:friends", { defaultValue: "Friends" })}
-                  style={{
-                    border: "1px solid var(--color-border)",
-                    background: friendsOpen
-                      ? "var(--color-accent-subtle)"
-                      : "var(--color-surface)",
-                    color: friendsOpen
-                      ? "var(--color-accent)"
-                      : "var(--color-text)",
-                    borderRadius: "var(--radius-md)",
-                    padding: "var(--space-1) var(--space-3)",
-                    fontSize: "var(--text-sm)",
-                    cursor: "pointer",
-                  }}
                 >
                   {t("common:friends", { defaultValue: "Friends" })}
-                </button>
+                </Button>
                 <HeaderAddButton />
                 <AccountMenu />
               </div>
@@ -318,7 +326,7 @@ export function AppShell() {
                       onClick={() => setMobileSheet(null)}
                       aria-label="Close"
                     >
-                      ✕
+                      <Icon icon={UiCloseIcon} size="sm" />
                     </button>
                   </div>
                   <div className={styles.mobileSheetGrid}>

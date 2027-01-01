@@ -266,22 +266,65 @@ export class SettingsService {
     });
     const value = prefs?.settingsJson?.visualThemeId;
     const themeId = typeof value === "string" ? value : null;
+    const rawDarkThemeId = prefs?.settingsJson?.darkThemeId;
+    const darkThemeId =
+      typeof rawDarkThemeId === "string" ? rawDarkThemeId : null;
+    const rawLightThemeId = prefs?.settingsJson?.lightThemeId;
+    const lightThemeId =
+      typeof rawLightThemeId === "string" ? rawLightThemeId : null;
     const storedAnimationPreference = prefs?.settingsJson?.animationPreference;
     const animationPreference =
       storedAnimationPreference === "reduced" ? "reduced" : "follow-instance";
+    const storedMotionProfile = prefs?.settingsJson?.motionProfile;
+    const motionProfile =
+      storedMotionProfile === "full" ||
+      storedMotionProfile === "reduced" ||
+      storedMotionProfile === "off"
+        ? storedMotionProfile
+        : null;
     const storedAppFontId = prefs?.settingsJson?.applicationFontFamilyId;
     const applicationFontFamilyId =
       typeof storedAppFontId === "string" ? storedAppFontId : null;
     const theme = row?.theme ?? "system";
     if (theme === "light" || theme === "dark" || theme === "system") {
-      return { theme, themeId, animationPreference, applicationFontFamilyId };
+      return {
+        theme,
+        themeId,
+        darkThemeId,
+        lightThemeId,
+        animationPreference,
+        motionProfile,
+        applicationFontFamilyId,
+      };
     }
     return {
       theme: "system",
       themeId,
+      darkThemeId,
+      lightThemeId,
       animationPreference,
+      motionProfile,
       applicationFontFamilyId,
     };
+  }
+
+  private assertValidThemeId(themeId: string | null) {
+    if (themeId === null) return;
+    const allowedBuiltIns = new Set([
+      "feylore:default",
+      "feylore:blossom",
+      "feylore:dark",
+      "feylore:light",
+    ]);
+    if (
+      !allowedBuiltIns.has(themeId) &&
+      !(
+        themeId === "feylore-dev:monochrome" &&
+        process.env.NODE_ENV !== "production"
+      )
+    ) {
+      throw new ValidationError("Unknown theme");
+    }
   }
 
   async updateAppearanceSettings(
@@ -289,16 +332,7 @@ export class SettingsService {
     update: AppearanceSettingsUpdate,
   ): Promise<AppearanceSettings> {
     if (update.themeId !== undefined) {
-      if (
-        update.themeId !== null &&
-        update.themeId !== "feylore:default" &&
-        !(
-          update.themeId === "feylore-dev:monochrome" &&
-          process.env.NODE_ENV !== "production"
-        )
-      ) {
-        throw new ValidationError("Unknown theme");
-      }
+      this.assertValidThemeId(update.themeId);
       await setUserPreferenceJsonKey(
         this.db,
         userId,
@@ -306,11 +340,47 @@ export class SettingsService {
         update.themeId,
       );
     }
+    if (update.darkThemeId !== undefined) {
+      this.assertValidThemeId(update.darkThemeId);
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "darkThemeId",
+        update.darkThemeId,
+      );
+    }
+    if (update.lightThemeId !== undefined) {
+      this.assertValidThemeId(update.lightThemeId);
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "lightThemeId",
+        update.lightThemeId,
+      );
+    }
     if (update.theme !== undefined) {
       await this.db
         .update(schema.users)
         .set({ theme: update.theme, updatedAt: new Date() })
         .where(eq(schema.users.id, userId));
+    }
+    if (update.motionProfile !== undefined) {
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "motionProfile",
+        update.motionProfile,
+      );
+      if (update.animationPreference === undefined) {
+        await setUserPreferenceJsonKey(
+          this.db,
+          userId,
+          "animationPreference",
+          update.motionProfile === "reduced" || update.motionProfile === "off"
+            ? "reduced"
+            : "follow-instance",
+        );
+      }
     }
     if (update.animationPreference !== undefined) {
       await setUserPreferenceJsonKey(

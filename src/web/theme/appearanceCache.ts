@@ -6,6 +6,7 @@
  * never override successful in-memory or server state.
  */
 
+import type { MotionProfile } from "../motion/registry";
 import type { ThemePreference } from "./useTheme";
 
 /** @deprecated Origin-scoped legacy key — do not assign to accounts. */
@@ -15,6 +16,9 @@ export const LEGACY_VISUAL_THEME_KEY = "feylore-visual-theme";
 
 const THEME_PREF_PREFIX = "feylore-theme.user.";
 const VISUAL_THEME_PREFIX = "feylore-visual-theme.user.";
+const DARK_THEME_PREFIX = "feylore-dark-theme.user.";
+const LIGHT_THEME_PREFIX = "feylore-light-theme.user.";
+const MOTION_PROFILE_PREFIX = "feylore-motion-profile.user.";
 
 export type AppearanceCacheResult =
   { ok: true } | { ok: false; reason: string };
@@ -133,4 +137,64 @@ export function cacheActiveVisualThemeId(
 ): AppearanceCacheResult {
   if (!activeUserId) return { ok: true };
   return setCachedVisualThemeId(activeUserId, themeId);
+}
+
+export function getCachedDarkThemeId(userId: string): string | null {
+  const raw = readItem(`${DARK_THEME_PREFIX}${userId}`);
+  return raw && raw.length > 0 ? raw : null;
+}
+
+export function setCachedDarkThemeId(
+  userId: string,
+  themeId: string,
+): AppearanceCacheResult {
+  return writeItem(`${DARK_THEME_PREFIX}${userId}`, themeId);
+}
+
+export function clearCachedDarkThemeId(userId: string): void {
+  try {
+    localStorage.removeItem(`${DARK_THEME_PREFIX}${userId}`);
+  } catch {
+    // ignore
+  }
+}
+
+export function getCachedLightThemeId(userId: string): string | null {
+  const raw = readItem(`${LIGHT_THEME_PREFIX}${userId}`);
+  return raw && raw.length > 0 ? raw : null;
+}
+
+export function setCachedLightThemeId(
+  userId: string,
+  themeId: string,
+): AppearanceCacheResult {
+  return writeItem(`${LIGHT_THEME_PREFIX}${userId}`, themeId);
+}
+
+export function clearCachedLightThemeId(userId: string): void {
+  try {
+    localStorage.removeItem(`${LIGHT_THEME_PREFIX}${userId}`);
+  } catch {
+    // ignore
+  }
+}
+
+export function getCachedMotionProfile(userId: string): MotionProfile | null {
+  const raw = readItem(`${MOTION_PROFILE_PREFIX}${userId}`);
+  return raw === "full" || raw === "reduced" || raw === "off" ? raw : null;
+}
+
+export function setCachedMotionProfile(
+  userId: string,
+  profile: MotionProfile,
+): AppearanceCacheResult {
+  return writeItem(`${MOTION_PROFILE_PREFIX}${userId}`, profile);
+}
+
+export function clearCachedMotionProfile(userId: string): void {
+  try {
+    localStorage.removeItem(`${MOTION_PROFILE_PREFIX}${userId}`);
+  } catch {
+    // ignore
+  }
 }

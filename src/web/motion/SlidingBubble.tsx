@@ -34,7 +34,7 @@ export function SlidingBubbleGroup({
 
     const measure = () => {
       const target = container.querySelector<HTMLElement>(
-        '[data-active="true"], [aria-selected="true"], [aria-checked="true"]',
+        '[data-active="true"], [aria-selected="true"], [aria-checked="true"], [aria-current="page"]',
       );
       if (!target) {
         setRect(null);

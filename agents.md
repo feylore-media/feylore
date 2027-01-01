@@ -335,6 +335,7 @@ Follow [DESIGN.md](DESIGN.md) for UI implementation rules, visual foundations, i
 - **React Aria behind shared wrappers:** Use React Aria-based shared primitives for accessible interactive controls; do not import `react-aria-components` directly into individual feature pages when a shared Feylore wrapper exists, and extend or add shared primitives (plus showcase them in `/dev/ui`) when a reusable control is missing.
 - **Solar icons & semantic tokens:** Use `@solar-icons/react` via `src/web/components/icons/Icon.tsx` and the shared icon registries. Use semantic CSS custom properties (`--color-*`, `--space-*`, `--radius-*`, `--font-*`) and respect theme, color mode, density, and reduced-motion preferences.
 - **No decorative bloat:** Avoid unnecessary dependencies, decorative containers around individual controls, and one-off visual languages.
+- **Combined functional & design acceptance:** Functional module completion and production design adoption are combined requirements. Every remaining module pass must follow [DESIGN.md](DESIGN.md), use shared production primitives, remove legacy visual patterns within the module, preserve domain-specific presentation, and verify functional workflows, accessibility, responsive layouts, theme independence, `Full`/`Reduced`/`Off` motion profiles, and representative performance. Do not mark a remaining module accepted while deferring its UI adoption to a later pass; resolve shared component deficiencies centrally.
 
 Do not introduce a new visual language as part of an unrelated feature.
 

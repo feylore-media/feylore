@@ -2,10 +2,12 @@ import { Children, type ReactNode } from "react";
 import { Button } from "../primitives";
 import { Icon } from "../icons/Icon";
 import {
+  UiFilterIcon,
   UiGridViewIcon,
   UiListViewIcon,
   UiSettingsIcon,
 } from "../icons/ui-icons";
+import { SlidingBubbleGroup } from "../../motion/SlidingBubble";
 import styles from "./library-toolbar.module.css";
 import {
   Dialog,
@@ -94,7 +96,8 @@ export function LibraryFilters({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>
-        <Button type="button">
+        <Button type="button" variant={activeCount > 0 ? "tonal" : "subtle"}>
+          <Icon icon={UiFilterIcon} size="sm" />
           {label}
           {activeCount > 0 && ` (${activeCount})`}
         </Button>
@@ -134,27 +137,39 @@ export function LibraryLayoutControl({
   listLabel: string;
 }) {
   return (
-    <div
+    <SlidingBubbleGroup
+      activeKey={value}
+      variant="raised"
       className={styles.layout}
-      role="group"
-      aria-label={`${gridLabel} / ${listLabel}`}
     >
-      <Button
-        type="button"
-        aria-label={gridLabel}
-        aria-pressed={value === "grid"}
-        onClick={() => onChange("grid")}
+      <div
+        className={styles.layoutInner}
+        role="group"
+        aria-label={`${gridLabel} / ${listLabel}`}
       >
-        <Icon icon={UiGridViewIcon} />
-      </Button>
-      <Button
-        type="button"
-        aria-label={listLabel}
-        aria-pressed={value === "list"}
-        onClick={() => onChange("list")}
-      >
-        <Icon icon={UiListViewIcon} />
-      </Button>
-    </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="subtle"
+          aria-label={gridLabel}
+          aria-pressed={value === "grid"}
+          data-active={value === "grid" ? "true" : undefined}
+          onClick={() => onChange("grid")}
+        >
+          <Icon icon={UiGridViewIcon} size="sm" />
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="subtle"
+          aria-label={listLabel}
+          aria-pressed={value === "list"}
+          data-active={value === "list" ? "true" : undefined}
+          onClick={() => onChange("list")}
+        >
+          <Icon icon={UiListViewIcon} size="sm" />
+        </Button>
+      </div>
+    </SlidingBubbleGroup>
   );
 }

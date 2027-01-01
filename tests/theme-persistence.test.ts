@@ -72,7 +72,10 @@ describe("theme preference persistence", () => {
     expect(update.json().data).toEqual({
       theme: "light",
       themeId: "feylore:default",
+      darkThemeId: null,
+      lightThemeId: null,
       animationPreference: "follow-instance",
+      motionProfile: null,
       applicationFontFamilyId: null,
     });
     const login = await built.app.inject({
@@ -90,7 +93,10 @@ describe("theme preference persistence", () => {
     expect(read.json().data).toEqual({
       theme: "light",
       themeId: "feylore:default",
+      darkThemeId: null,
+      lightThemeId: null,
       animationPreference: "follow-instance",
+      motionProfile: null,
       applicationFontFamilyId: null,
     });
     const follow = await built.app.inject({
@@ -102,7 +108,10 @@ describe("theme preference persistence", () => {
     expect(follow.json().data).toEqual({
       theme: "light",
       themeId: null,
+      darkThemeId: null,
+      lightThemeId: null,
       animationPreference: "follow-instance",
+      motionProfile: null,
       applicationFontFamilyId: null,
     });
     const invalid = await built.app.inject({

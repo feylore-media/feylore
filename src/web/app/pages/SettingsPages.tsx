@@ -8,11 +8,22 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useThemeContext } from "../../theme/ThemeProvider";
-import { themeRegistry, resolveThemeIdentity } from "../../theme/registry";
 import {
+  getThemesForAppearance,
+  themeRegistry,
+  resolveThemeIdentity,
+} from "../../theme/registry";
+import {
+  clearCachedDarkThemeId,
+  clearCachedLightThemeId,
+  clearCachedMotionProfile,
   clearCachedVisualThemeId,
+  setCachedDarkThemeId,
+  setCachedLightThemeId,
+  setCachedMotionProfile,
   setCachedVisualThemeId,
 } from "../../theme/appearanceCache";
+import type { MotionProfile } from "../../motion/registry";
 import { notifyApplicationFontChanged } from "../../fonts/font-events";
 import { useInstance } from "../instance-context";
 import { useEffect, useState, useCallback } from "react";
@@ -33,6 +44,7 @@ import {
   FileTriggerButton,
   FormField,
   FormSection,
+  SegmentedControl,
   StatusIndicator,
 } from "../../components/ui";
 import { UserAvatar } from "../../components/users";
@@ -53,7 +65,10 @@ import settingsUiStyles from "../../components/settings/settings.module.css";
 import { useAuth, useAnyPermission, usePermission } from "../auth-context";
 import { ADMIN_AREA_PERMISSIONS, PERMISSIONS } from "@shared/permissions";
 import { useAnimationPolicy } from "../../animation/useAnimationPolicy";
-import type { AnimationPreference } from "@shared/settings";
+import type {
+  AnimationPreference,
+  MotionProfileSetting,
+} from "@shared/settings";
 import {
   clearStoredDeviceId,
   getStoredDeviceId,
@@ -119,10 +134,31 @@ export function SettingsLayout() {
 
 export function SettingsAppearancePage() {
   const { t } = useTranslation(["settings", "fonts"]);
-  const { preference, setPreference, setThemeId } = useThemeContext();
-  const { animationPreference, animationPreferenceLoaded, setUserPreference } =
-    useAnimationPolicy();
-  const { defaultThemeId, defaultTheme, animationsEnabled } = useInstance();
+  const {
+    preference,
+    setPreference,
+    setThemeId,
+    darkThemeId,
+    lightThemeId,
+    setDarkThemeId,
+    setLightThemeId,
+  } = useThemeContext();
+  const {
+    animationPreference,
+    animationPreferenceLoaded,
+    motionProfile,
+    userMotionProfile,
+    setUserPreference,
+    setUserMotionProfile,
+  } = useAnimationPolicy();
+  const {
+    defaultThemeId,
+    defaultDarkThemeId,
+    defaultLightThemeId,
+    defaultMotionProfile,
+    defaultTheme,
+    animationsEnabled,
+  } = useInstance();
   const [identity, setIdentity] = useState<string | null>(null);
   const [identityLoading, setIdentityLoading] = useState(true);
   const { user, refresh } = useAuth();
@@ -140,11 +176,20 @@ export function SettingsAppearancePage() {
   useEffect(() => {
     let active = true;
     void api<{
-      data: { themeId: string | null; applicationFontFamilyId?: string | null };
+      data: {
+        themeId: string | null;
+        darkThemeId?: string | null;
+        lightThemeId?: string | null;
+        motionProfile?: MotionProfileSetting | null;
+        applicationFontFamilyId?: string | null;
+      };
     }>("/settings/appearance")
       .then(({ data }) => {
         if (active) {
           setIdentity(data.themeId);
+          setDarkThemeId(data.darkThemeId ?? null);
+          setLightThemeId(data.lightThemeId ?? null);
+          setUserMotionProfile(data.motionProfile ?? null);
           setFontFamilyId(data.applicationFontFamilyId ?? null);
         }
       })
@@ -162,7 +207,48 @@ export function SettingsAppearancePage() {
     return () => {
       active = false;
     };
-  }, [t]);
+  }, [setDarkThemeId, setLightThemeId, setUserMotionProfile, t]);
+
+  async function onCategoryThemeChange(
+    category: "dark" | "light",
+    next: string | null,
+  ) {
+    setSaving(true);
+    setMessage(null);
+    try {
+      const payload =
+        category === "dark" ? { darkThemeId: next } : { lightThemeId: next };
+      const result = await api<{
+        data: { darkThemeId?: string | null; lightThemeId?: string | null };
+      }>("/settings/appearance", {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      });
+      if (category === "dark") {
+        const val = result.data.darkThemeId ?? null;
+        setDarkThemeId(val);
+        if (user) {
+          if (val) setCachedDarkThemeId(user.id, val);
+          else clearCachedDarkThemeId(user.id);
+        }
+      } else {
+        const val = result.data.lightThemeId ?? null;
+        setLightThemeId(val);
+        if (user) {
+          if (val) setCachedLightThemeId(user.id, val);
+          else clearCachedLightThemeId(user.id);
+        }
+      }
+      setMessage({ text: t("appearanceSaved"), isError: false });
+    } catch (err) {
+      setMessage({
+        text: formatApiError(err, t("appearanceSaveError")),
+        isError: true,
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function onIdentityChange(next: string | null) {
     setSaving(true);
@@ -223,6 +309,37 @@ export function SettingsAppearancePage() {
     }
   }
 
+  async function onMotionProfileChange(next: MotionProfile | null) {
+    setSaving(true);
+    setMessage(null);
+    try {
+      const result = await api<{
+        data: {
+          motionProfile?: MotionProfileSetting | null;
+          animationPreference: AnimationPreference;
+        };
+      }>("/settings/appearance", {
+        method: "PATCH",
+        body: JSON.stringify({ motionProfile: next }),
+      });
+      const val = result.data.motionProfile ?? null;
+      setUserMotionProfile(val);
+      setUserPreference(result.data.animationPreference);
+      if (user) {
+        if (val) setCachedMotionProfile(user.id, val);
+        else clearCachedMotionProfile(user.id);
+      }
+      setMessage({ text: t("appearanceSaved"), isError: false });
+    } catch (err) {
+      setMessage({
+        text: formatApiError(err, t("appearanceSaveError")),
+        isError: true,
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function onAnimationPreferenceChange(next: AnimationPreference) {
     setSaving(true);
     setMessage(null);
@@ -270,6 +387,8 @@ export function SettingsAppearancePage() {
     }
   }
 
+  const darkThemes = getThemesForAppearance("dark");
+  const lightThemes = getThemesForAppearance("light");
   const resolvedInstanceThemeId = resolveThemeIdentity(null, defaultThemeId).id;
   const instanceThemeName =
     themeRegistry.find((entry) => entry.id === resolvedInstanceThemeId)?.name ??
@@ -568,25 +687,141 @@ export function SettingsAppearancePage() {
       </FormSection>
 
       <FormSection
+        title={t("categorizedThemesTitle", {
+          defaultValue: "Dark & light theme preferences",
+        })}
+        description={t("categorizedThemesHelp", {
+          defaultValue:
+            "Choose a preferred dark theme and light theme independently. Switching color mode or following your OS preserves both selections.",
+        })}
+      >
+        <FormField
+          label={t("preferredDarkTheme", { defaultValue: "Dark theme" })}
+          htmlFor="preferred-dark-theme"
+        >
+          <Select
+            id="preferred-dark-theme"
+            value={darkThemeId ?? ""}
+            disabled={saving || identityLoading}
+            onChange={(e) =>
+              void onCategoryThemeChange("dark", e.target.value || null)
+            }
+          >
+            <option value="">
+              {t("followInstanceDefault", {
+                defaultValue: "Follow instance default ({{name}})",
+                name:
+                  darkThemes.find((d) => d.id === defaultDarkThemeId)?.name ??
+                  defaultDarkThemeId,
+              })}
+            </option>
+            {darkThemes.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.name}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+        <FormField
+          label={t("preferredLightTheme", { defaultValue: "Light theme" })}
+          htmlFor="preferred-light-theme"
+        >
+          <Select
+            id="preferred-light-theme"
+            value={lightThemeId ?? ""}
+            disabled={saving || identityLoading}
+            onChange={(e) =>
+              void onCategoryThemeChange("light", e.target.value || null)
+            }
+          >
+            <option value="">
+              {t("followInstanceDefault", {
+                defaultValue: "Follow instance default ({{name}})",
+                name:
+                  lightThemes.find((l) => l.id === defaultLightThemeId)?.name ??
+                  defaultLightThemeId,
+              })}
+            </option>
+            {lightThemes.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.name}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+      </FormSection>
+
+      <FormSection
         title={t("motionAndInterfaceTitle", {
           defaultValue: "Motion & interface",
         })}
         description={t("motionAndInterfaceHelp", {
           defaultValue:
-            "Animation preference inherits from the instance and your system reduced-motion setting.",
+            "Choose Full, Reduced, or Off motion. System reduced-motion preferences are automatically respected.",
         })}
       >
         <SettingsInheritanceRow
-          isOverridden={animationPreference === "reduced"}
-          inheritedLabel={t("followingInstancePolicy", {
-            defaultValue: "Following instance policy",
+          isOverridden={
+            userMotionProfile !== null || animationPreference === "reduced"
+          }
+          inheritedLabel={t("followingInstancePolicyNamed", {
+            defaultValue: "Following instance default ({{profile}})",
+            profile: defaultMotionProfile,
           })}
-          overrideLabel={t("reducedMotionOverride", {
-            defaultValue: "Reduced animations",
+          overrideLabel={t("motionOverrideActive", {
+            defaultValue: "Personal override ({{profile}})",
+            profile: motionProfile,
           })}
           disabled={saving || !animationPreferenceLoaded}
-          onReset={() => void onAnimationPreferenceChange("follow-instance")}
+          onReset={() => {
+            void onMotionProfileChange(null);
+            void onAnimationPreferenceChange("follow-instance");
+          }}
         />
+        <FormField
+          label={t("motionProfileLabel", { defaultValue: "Motion profile" })}
+          description={
+            !animationsEnabled
+              ? t("instanceAnimationsDisabledNote", {
+                  defaultValue:
+                    "Decorative animations are currently disabled instance-wide by an administrator.",
+                })
+              : undefined
+          }
+        >
+          <SegmentedControl
+            name="motion-profile"
+            aria-label={t("motionProfileLabel", {
+              defaultValue: "Motion profile",
+            })}
+            value={userMotionProfile ?? "inherit"}
+            onChange={(val) => {
+              if (val === "inherit") {
+                void onMotionProfileChange(null);
+              } else {
+                void onMotionProfileChange(val as MotionProfile);
+              }
+            }}
+            options={[
+              {
+                value: "inherit",
+                label: t("motionInherit", { defaultValue: "Instance" }),
+              },
+              {
+                value: "full",
+                label: t("motionFull", { defaultValue: "Full" }),
+              },
+              {
+                value: "reduced",
+                label: t("motionReduced", { defaultValue: "Reduced" }),
+              },
+              {
+                value: "off",
+                label: t("motionOff", { defaultValue: "Off" }),
+              },
+            ]}
+          />
+        </FormField>
         <FormField
           label={t("animationPreference")}
           htmlFor="animation-preference"

@@ -25,11 +25,18 @@
   gap: var(--space-1);
   padding: var(--space-4) var(--space-2);
   border-right: 1px solid var(--color-divider);
-  background: var(--color-paper);
+  background: var(--color-surface-recessed, var(--color-paper));
   overflow-y: auto;
   min-height: 0;
   min-width: 0;
   width: 100%;
+}
+
+.sidebarNavStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
 }
 
 .navGroup {
@@ -130,12 +137,14 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 2.5rem;
+  min-height: 2.35rem;
   padding-block: var(--space-1);
   padding-inline: var(--space-3);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-subtle, var(--color-border));
   border-radius: var(--radius-md);
-  background: var(--color-surface-muted);
+  background: var(--color-surface-recessed, var(--color-surface-muted));
+  box-shadow: var(--surface-recessed-shadow);
+  color: var(--color-text-muted);
 }
 
 .searchField:focus-within {
@@ -189,6 +198,8 @@
 }
 
 .navLink {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -196,8 +207,10 @@
   border-radius: var(--radius-sm);
   color: var(--color-text-muted);
   text-decoration: none;
-  font-size: 0.9375rem;
+  font-size: 0.9rem;
+  font-weight: 500;
   white-space: nowrap;
+  transition: color var(--motion-duration-fast) var(--motion-ease-standard);
 }
 
 .navLink:hover {
@@ -211,8 +224,8 @@
 }
 
 .navActive {
-  color: var(--color-accent);
-  background: var(--color-surface-muted);
+  color: var(--color-text);
+  background: transparent;
 }
 
 .navIcon {
@@ -339,9 +352,10 @@
 .mobileSheet {
   width: 100%;
   max-width: 34rem;
-  background: var(--color-surface);
-  border-top: 1px solid var(--color-border);
-  border-radius: var(--radius-lg, 1rem) var(--radius-lg, 1rem) 0 0;
+  background: var(--color-surface-floating, var(--color-surface));
+  border-top: 1px solid var(--color-border-subtle, var(--color-border));
+  border-radius: var(--radius-lg, 14px) var(--radius-lg, 14px) 0 0;
+  box-shadow: var(--shadow-floating);
   padding: var(--space-4) var(--space-4)
     calc(var(--space-5) + env(safe-area-inset-bottom, 0));
   display: flex;

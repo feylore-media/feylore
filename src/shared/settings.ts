@@ -10,6 +10,9 @@ export const themeIdentitySchema = z
 export const animationPreferenceSchema = z.enum(["follow-instance", "reduced"]);
 export type AnimationPreference = z.infer<typeof animationPreferenceSchema>;
 
+export const motionProfileSchema = z.enum(["full", "reduced", "off"]);
+export type MotionProfileSetting = z.infer<typeof motionProfileSchema>;
+
 export const activityVisibilitySchema = z.enum([
   "private",
   "friends",
@@ -22,7 +25,10 @@ export type ActivityVisibilitySetting = z.infer<
 export const appearanceSettingsSchema = z.object({
   theme: themePreferenceSchema,
   themeId: themeIdentitySchema.nullable(),
+  darkThemeId: themeIdentitySchema.nullable().default(null),
+  lightThemeId: themeIdentitySchema.nullable().default(null),
   animationPreference: animationPreferenceSchema,
+  motionProfile: motionProfileSchema.nullable().default(null),
   /** UUID of the user's chosen application font family, or null for the default. */
   applicationFontFamilyId: z.string().uuid().nullable(),
 });
@@ -32,7 +38,10 @@ export type AppearanceSettings = z.infer<typeof appearanceSettingsSchema>;
 export const appearanceSettingsUpdateSchema = z.object({
   theme: themePreferenceSchema.optional(),
   themeId: themeIdentitySchema.nullable().optional(),
+  darkThemeId: themeIdentitySchema.nullable().optional(),
+  lightThemeId: themeIdentitySchema.nullable().optional(),
   animationPreference: animationPreferenceSchema.optional(),
+  motionProfile: motionProfileSchema.nullable().optional(),
   applicationFontFamilyId: z.string().uuid().nullable().optional(),
 });
 
