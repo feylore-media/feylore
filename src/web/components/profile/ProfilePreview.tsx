@@ -4,9 +4,7 @@ import type {
   ProfileArtifactView,
   ProfileCosmetics,
 } from "@shared/profile-platform";
-import { StatusIndicator } from "../ui";
-import { Icon } from "../icons/Icon";
-import { UiDesktopIcon, UiMobileIcon } from "../icons/ui-icons";
+import { SegmentedControl, StatusIndicator } from "../ui";
 import { ProfileHeader } from "./ProfileHeader";
 import { ARTIFACT_REGISTRY } from "./artifactRegistry";
 import styles from "./profile.module.css";
@@ -101,63 +99,24 @@ export function ProfilePreview({
         >
           {t("profilePreviewHeading", { defaultValue: "Profile preview" })}
         </span>
-        <div
-          role="group"
+        <SegmentedControl
+          name="preview-viewport"
           aria-label={t("previewViewport", {
             defaultValue: "Preview viewport",
           })}
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            border: "1px solid var(--color-border)",
-            borderRadius: "var(--radius-sm)",
-            overflow: "hidden",
-            background: "var(--color-surface)",
-          }}
-        >
-          {(
-            [
-              {
-                value: "desktop",
-                label: t("previewDesktop", { defaultValue: "Desktop preview" }),
-                icon: UiDesktopIcon,
-              },
-              {
-                value: "mobile",
-                label: t("previewMobile", { defaultValue: "Mobile preview" }),
-                icon: UiMobileIcon,
-              },
-            ] as const
-          ).map((opt) => {
-            const active = viewport === opt.value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                aria-label={opt.label}
-                title={opt.label}
-                aria-pressed={active}
-                onClick={() => setViewport(opt.value)}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  padding: "var(--space-1) var(--space-2)",
-                  border: 0,
-                  cursor: "pointer",
-                  background: active
-                    ? "var(--color-accent-subtle)"
-                    : "transparent",
-                  color: active
-                    ? "var(--color-accent)"
-                    : "var(--color-text-muted)",
-                }}
-              >
-                <Icon icon={opt.icon} size="sm" />
-              </button>
-            );
-          })}
-        </div>
+          value={viewport}
+          onChange={(v) => setViewport(v as "desktop" | "mobile")}
+          options={[
+            {
+              value: "desktop",
+              label: t("previewDesktopShort", { defaultValue: "Desktop" }),
+            },
+            {
+              value: "mobile",
+              label: t("previewMobileShort", { defaultValue: "Mobile" }),
+            },
+          ]}
+        />
       </div>
 
       <div

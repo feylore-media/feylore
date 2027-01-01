@@ -1,17 +1,48 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { Link } from "react-router";
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
-import { api } from "../../app/api";
+import { api, formatApiError } from "../../app/api";
 import {
   type ProfileAchievementView,
+  type ProfileMediaPreferencesView,
+  type ProfileSharedInterestsView,
   type ViewerProfileView,
 } from "@shared/profile-platform";
+import { Button, ButtonLink } from "../primitives";
+import {
+  Badge,
+  ConfirmDialog,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  Menu,
+  Notice,
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
+  Tag,
+  type MenuItemOption,
+} from "../ui";
+import { EmptyState } from "../states";
+import { Icon } from "../icons/Icon";
+import {
+  UiClubsIcon,
+  UiCopyIcon,
+  UiLockIcon,
+  UiPenIcon,
+  UiSettingsIcon,
+  UiShareIcon,
+} from "../icons/ui-icons";
 import { UserIdentity } from "../users";
 import { CommentThread } from "../social/CommentThread";
 import { ARTIFACT_REGISTRY } from "./artifactRegistry";
 import { AchievementIcon } from "../achievements/AchievementIcon";
 import { ChallengeProfileSection } from "../../app/pages/ChallengePages";
 import { PresenceLine } from "./PresenceLine";
+import { ProfileCover } from "./ProfileArtwork";
 import { ProfileHeader } from "./ProfileHeader";
 import styles from "./profile.module.css";
 
@@ -24,8 +55,26 @@ function safeAccent(value: string | null): string | null {
   return null;
 }
 
+const DOMAIN_LABELS: Record<string, string> = {
+  book: "Books",
+  books: "Books",
+  comic: "Comics",
+  comics: "Comics",
+  audiobook: "Audiobooks",
+  audiobooks: "Audiobooks",
+  podcast: "Podcasts",
+  podcasts: "Podcasts",
+  album: "Music",
+  music: "Music",
+  movie: "Movies",
+  movies: "Movies",
+  show: "TV",
+  tv: "TV",
+};
+
 type FollowPerson = {
-  userId: string;
+  id?: string;
+  userId?: string;
   displayName: string;
   discriminator?: string | null;
   profileHandle?: string | null;
@@ -34,23 +83,30 @@ type FollowPerson = {
 
 export function ProfileView({ handle }: { handle: string }) {
   const { t } = useTranslation("profile");
+  const navigate = useNavigate();
   const [profile, setProfile] = useState<ViewerProfileView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [followBusy, setFollowBusy] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionFeedback, setActionFeedback] = useState<{
+    text: string;
+    tone: "info" | "warning" | "danger";
+  } | null>(null);
+  const [confirmBlockOpen, setConfirmBlockOpen] = useState(false);
   const [followDialog, setFollowDialog] = useState<
     "followers" | "following" | null
   >(null);
   const [followList, setFollowList] = useState<FollowPerson[]>([]);
-  const [activeTab, setActiveTab] = useState<
-    "stats" | "comments" | "goals" | null
-  >(null);
+  const [followLoading, setFollowLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState<string>("comments");
 
   useEffect(() => {
     let live = true;
     setLoading(true);
     setError(null);
     setProfile(null);
+    setActionFeedback(null);
     void api<{ data: ViewerProfileView }>(
       `/u/${encodeURIComponent(handle)}/full`,
     )
@@ -124,19 +180,16 @@ export function ProfileView({ handle }: { handle: string }) {
   );
 
   useEffect(() => {
-    if (!showStatsTab && !showCommentsTab && !showGoalsTab) {
-      setActiveTab(null);
-      return;
-    }
     if (activeTab === "stats" && showStatsTab) return;
-    if (activeTab === "comments" && showCommentsTab) return;
     if (activeTab === "goals" && showGoalsTab) return;
+    if (activeTab === "comments" && showCommentsTab) return;
     setActiveTab(showStatsTab ? "stats" : showGoalsTab ? "goals" : "comments");
   }, [activeTab, showGoalsTab, showCommentsTab, showStatsTab]);
 
   async function toggleFollow() {
     if (!profile || followBusy) return;
     setFollowBusy(true);
+    setActionFeedback(null);
     try {
       const method = profile.isFollowing ? "DELETE" : "POST";
       const res = await api<{
@@ -144,18 +197,109 @@ export function ProfileView({ handle }: { handle: string }) {
       }>(`/users/${encodeURIComponent(profile.id)}/follow`, {
         method,
       });
+      const nextFollowing = res.data.isFollowing;
+      const isFollower = profile.relationship?.isFollower ?? false;
       setProfile({
         ...profile,
-        isFollowing: res.data.isFollowing,
+        isFollowing: nextFollowing,
+        relationship: profile.relationship
+          ? {
+              ...profile.relationship,
+              isFollowing: nextFollowing,
+              isFriend: nextFollowing && isFollower,
+            }
+          : undefined,
         counts: {
           followers: res.data.followers,
           following: res.data.following,
         },
       });
-    } catch {
-      // Follow failures leave existing state untouched; the button remains.
+    } catch (err) {
+      setActionFeedback({
+        text: formatApiError(
+          err,
+          t("followError", { defaultValue: "Could not update follow status." }),
+        ),
+        tone: "danger",
+      });
     } finally {
       setFollowBusy(false);
+    }
+  }
+
+  async function toggleMute() {
+    if (!profile || actionBusy) return;
+    setActionBusy(true);
+    setActionFeedback(null);
+    const currentlyMuted = profile.relationship?.isMuted ?? false;
+    try {
+      await api(`/social/mutes/${encodeURIComponent(profile.id)}`, {
+        method: currentlyMuted ? "DELETE" : "POST",
+      });
+      setProfile({
+        ...profile,
+        relationship: profile.relationship
+          ? { ...profile.relationship, isMuted: !currentlyMuted }
+          : undefined,
+      });
+      setActionFeedback({
+        text: currentlyMuted
+          ? t("unmutedUser", { defaultValue: "User unmuted." })
+          : t("mutedUser", {
+              defaultValue: "User muted. Their activity is hidden from your feed.",
+            }),
+        tone: "info",
+      });
+    } catch (err) {
+      setActionFeedback({
+        text: formatApiError(
+          err,
+          t("muteError", { defaultValue: "Could not update mute setting." }),
+        ),
+        tone: "danger",
+      });
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function confirmBlock() {
+    if (!profile || actionBusy) return;
+    setActionBusy(true);
+    try {
+      await api("/users/blocks", {
+        method: "POST",
+        body: JSON.stringify({ userId: profile.id }),
+      });
+      setConfirmBlockOpen(false);
+      void navigate("/social");
+    } catch (err) {
+      setActionFeedback({
+        text: formatApiError(
+          err,
+          t("blockError", { defaultValue: "Could not block this user." }),
+        ),
+        tone: "danger",
+      });
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function copyProfileLink() {
+    if (!profile) return;
+    const url = `${window.location.origin}/u/${encodeURIComponent(profile.profileHandle)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setActionFeedback({
+        text: t("linkCopied", { defaultValue: "Profile link copied." }),
+        tone: "info",
+      });
+    } catch {
+      setActionFeedback({
+        text: url,
+        tone: "info",
+      });
     }
   }
 
@@ -163,6 +307,7 @@ export function ProfileView({ handle }: { handle: string }) {
     if (!profile) return;
     setFollowDialog(kind);
     setFollowList([]);
+    setFollowLoading(true);
     try {
       const res = await api<{ data: FollowPerson[] }>(
         `/users/${encodeURIComponent(profile.id)}/${kind}?limit=50`,
@@ -170,6 +315,8 @@ export function ProfileView({ handle }: { handle: string }) {
       setFollowList(res.data);
     } catch {
       setFollowList([]);
+    } finally {
+      setFollowLoading(false);
     }
   }
 
@@ -179,16 +326,57 @@ export function ProfileView({ handle }: { handle: string }) {
     // Privacy-preserving: private and missing profiles share one message.
     return (
       <div className={styles.profile}>
-        <h1 className={styles.errorTitle}>
-          {t("notFound", { defaultValue: "Profile not found" })}
-        </h1>
-        <p className={styles.artifactMeta}>{error}</p>
+        <EmptyState
+          title={t("notFound", { defaultValue: "Profile not found" })}
+          detail={
+            error ??
+            t("notFoundHint", {
+              defaultValue: "This profile may be private or unavailable.",
+            })
+          }
+          action={
+            <ButtonLink to="/social" variant="tonal">
+              {t("backToSocial", { defaultValue: "Back to Social" })}
+            </ButtonLink>
+          }
+        />
       </div>
     );
   }
 
   const accent = safeAccent(profile.appearance.accent);
   const heroTreatment = profile.appearance.heroTreatment ?? "banner";
+  const isFriend = profile.relationship?.isFriend ?? false;
+  const isFollower = profile.relationship?.isFollower ?? false;
+  const isMuted = profile.relationship?.isMuted ?? false;
+
+  const visitorMenuItems: MenuItemOption[] = [
+    {
+      id: "copy-link",
+      label: t("copyProfileLink", { defaultValue: "Copy profile link" }),
+      icon: UiCopyIcon,
+    },
+    {
+      id: "toggle-mute",
+      label: isMuted
+        ? t("unmuteUser", { defaultValue: "Unmute" })
+        : t("muteUser", { defaultValue: "Mute" }),
+      separatorBefore: true,
+    },
+    {
+      id: "block-user",
+      label: t("blockUser", { defaultValue: "Block user" }),
+      tone: "danger",
+      separatorBefore: true,
+    },
+  ];
+
+  const visibilityLabel =
+    profile.profileVisibility === "private"
+      ? t("visibilityPrivate", { defaultValue: "Only me" })
+      : profile.profileVisibility === "followers"
+        ? t("visibilityFollowers", { defaultValue: "Followers" })
+        : t("visibilityApp", { defaultValue: "Instance members" });
 
   return (
     <div
@@ -206,6 +394,14 @@ export function ProfileView({ handle }: { handle: string }) {
         <style>{profile.appearance.customCss}</style>
       )}
 
+      {actionFeedback && (
+        <div className={styles.feedbackWrap}>
+          <Notice tone={actionFeedback.tone} role="status">
+            {actionFeedback.text}
+          </Notice>
+        </div>
+      )}
+
       <ProfileHeader
         displayName={profile.displayName}
         discriminator={profile.discriminator}
@@ -219,71 +415,126 @@ export function ProfileView({ handle }: { handle: string }) {
         interactiveLinks
         headingTag="h1"
         avatarSize="xl"
+        badges={
+          <>
+            {!profile.isOwner && isFriend && (
+              <Badge role="success" variant="soft">
+                {t("friendBadge", { defaultValue: "Friends" })}
+              </Badge>
+            )}
+            {!profile.isOwner && !isFriend && isFollower && (
+              <Badge role="info" variant="soft">
+                {t("followsYouBadge", { defaultValue: "Follows you" })}
+              </Badge>
+            )}
+            {!profile.isOwner && isMuted && (
+              <Badge role="warning" variant="soft">
+                {t("mutedBadge", { defaultValue: "Muted" })}
+              </Badge>
+            )}
+            {profile.isOwner && (
+              <Badge role="neutral" variant="soft">
+                <Icon icon={UiLockIcon} size="sm" /> {visibilityLabel}
+              </Badge>
+            )}
+            {profile.federation?.instanceEnabled &&
+              profile.federation?.userEnabled && (
+                <Badge role="info" variant="soft">
+                  <Icon icon={UiShareIcon} size="sm" />{" "}
+                  {t("federatedBadge", { defaultValue: "Federation opt-in" })}
+                </Badge>
+              )}
+          </>
+        }
         actions={
           !profile.isOwner ? (
-            <button
-              type="button"
-              className={styles.followButton}
-              aria-pressed={profile.isFollowing}
-              onClick={() => void toggleFollow()}
-              disabled={followBusy}
-            >
-              {profile.isFollowing
-                ? t("followingBadge", { defaultValue: "Following" })
-                : t("follow", { defaultValue: "Follow" })}
-            </button>
+            <div className={styles.visitorActions}>
+              <Button
+                type="button"
+                variant={profile.isFollowing ? "tonal" : "primary"}
+                size="sm"
+                aria-pressed={profile.isFollowing}
+                onClick={() => void toggleFollow()}
+                isBusy={followBusy}
+              >
+                {profile.isFollowing
+                  ? t("followingBadge", { defaultValue: "Following" })
+                  : t("follow", { defaultValue: "Follow" })}
+              </Button>
+              <Menu
+                label={t("moreProfileActions", {
+                  defaultValue: "More profile actions",
+                })}
+                variant="icon"
+                size="sm"
+                items={visitorMenuItems}
+                onAction={(id) => {
+                  if (id === "copy-link") void copyProfileLink();
+                  else if (id === "toggle-mute") void toggleMute();
+                  else if (id === "block-user") setConfirmBlockOpen(true);
+                }}
+              />
+            </div>
           ) : (
             <div className={styles.ownerActions}>
-              <Link to="/settings/profile" className={styles.editLink}>
-                {t("editProfile", { defaultValue: "Edit profile" })}
-              </Link>
-              <Link
-                to="/settings/profile?section=appearance"
-                className={styles.editLink}
+              <ButtonLink to="/settings/profile" variant="tonal" size="sm">
+                <Icon icon={UiPenIcon} size="sm" />
+                <span>{t("editProfile", { defaultValue: "Edit profile" })}</span>
+              </ButtonLink>
+              <ButtonLink
+                to="/settings/profile?section=customize"
+                variant="subtle"
+                size="sm"
               >
-                {t("customizeProfile", {
-                  defaultValue: "Customize profile",
-                })}
-              </Link>
+                <Icon icon={UiSettingsIcon} size="sm" />
+                <span>
+                  {t("customizeProfile", { defaultValue: "Customize" })}
+                </span>
+              </ButtonLink>
+              <ButtonLink to="/settings/privacy" variant="subtle" size="sm">
+                <Icon icon={UiLockIcon} size="sm" />
+                <span>{t("privacy", { defaultValue: "Privacy" })}</span>
+              </ButtonLink>
             </div>
           )
         }
         presence={<PresenceLine userId={profile.id} />}
         footer={
-          <p className={styles.followCounts}>
-            <button
-              type="button"
-              className={styles.profileCountButton}
-              onClick={() => void openFollowDialog("followers")}
-              aria-haspopup="dialog"
-            >
-              {t("followerCount", {
-                defaultValue: "{{count}} followers",
-                count: profile.counts.followers,
-              })}
-            </button>
-            <span aria-hidden> · </span>
-            <button
-              type="button"
-              className={styles.profileCountButton}
-              onClick={() => void openFollowDialog("following")}
-              aria-haspopup="dialog"
-            >
-              {t("followingCount", {
-                defaultValue: "{{count}} following",
-                count: profile.counts.following,
-              })}
-            </button>
-          </p>
+          <div className={styles.headerFooter}>
+            <p className={styles.followCounts}>
+              <button
+                type="button"
+                className={styles.profileCountButton}
+                onClick={() => void openFollowDialog("followers")}
+                aria-haspopup="dialog"
+              >
+                <strong>{profile.counts.followers}</strong>{" "}
+                {t("followersLabel", {
+                  defaultValue: "followers",
+                  count: profile.counts.followers,
+                })}
+              </button>
+              <span aria-hidden> · </span>
+              <button
+                type="button"
+                className={styles.profileCountButton}
+                onClick={() => void openFollowDialog("following")}
+                aria-haspopup="dialog"
+              >
+                <strong>{profile.counts.following}</strong>{" "}
+                {t("followingLabel", { defaultValue: "following" })}
+              </button>
+            </p>
+            {profile.mediaPreferences &&
+              profile.mediaPreferences.topDomains.length > 0 && (
+                <MediaPreferencesBar preferences={profile.mediaPreferences} />
+              )}
+          </div>
         }
       />
 
-      {followDialog && (
-        <FollowDialog
-          kind={followDialog}
-          people={followList}
-          onClose={() => setFollowDialog(null)}
-        />
+      {!profile.isOwner && profile.sharedInterests && (
+        <SharedInterestsSection interests={profile.sharedInterests} />
       )}
 
       {!hasContent ? (
@@ -317,105 +568,241 @@ export function ProfileView({ handle }: { handle: string }) {
       <ChallengeProfileSection userId={profile.id} />
 
       {(showStatsTab || showCommentsTab || showGoalsTab) && (
-        <nav
-          className={styles.profileTabs}
-          aria-label={t("profileSections", {
-            defaultValue: "Profile sections",
-          })}
-        >
-          {showStatsTab && (
-            <button
-              type="button"
-              className={styles.profileTab}
-              onClick={() => setActiveTab("stats")}
-              aria-current={activeTab === "stats" ? "page" : undefined}
+        <div className={styles.profileTabsSection}>
+          <Tabs
+            variant="underline"
+            selectedKey={activeTab}
+            onSelectionChange={(key) => setActiveTab(String(key))}
+          >
+            <TabList
+              aria-label={t("profileSections", {
+                defaultValue: "Profile sections",
+              })}
             >
-              {t("tabStats", { defaultValue: "Stats" })}
-            </button>
-          )}
-          {showCommentsTab && (
-            <button
-              type="button"
-              className={styles.profileTab}
-              onClick={() => setActiveTab("comments")}
-              aria-current={activeTab === "comments" ? "page" : undefined}
-            >
-              {t("tabComments", { defaultValue: "Comments" })}
-            </button>
-          )}
-          {showGoalsTab && (
-            <button
-              type="button"
-              className={styles.profileTab}
-              onClick={() => setActiveTab("goals")}
-              aria-current={activeTab === "goals" ? "page" : undefined}
-            >
-              {t("tabGoals", { defaultValue: "Goals" })}
-            </button>
-          )}
-        </nav>
-      )}
+              {showStatsTab && (
+                <Tab id="stats">{t("tabStats", { defaultValue: "Stats" })}</Tab>
+              )}
+              {showGoalsTab && (
+                <Tab id="goals">{t("tabGoals", { defaultValue: "Goals" })}</Tab>
+              )}
+              {showCommentsTab && (
+                <Tab id="comments">
+                  {t("tabComments", { defaultValue: "Comments" })}
+                </Tab>
+              )}
+            </TabList>
 
-      {activeTab === "stats" && statsArtifact && (
-        <div className={styles.profileTabContent}>{statsArtifact.body}</div>
-      )}
+            {showStatsTab && statsArtifact && (
+              <TabPanel id="stats" className={styles.profileTabContent}>
+                {statsArtifact.body}
+              </TabPanel>
+            )}
 
-      {activeTab === "comments" && profile && (
-        <div className={styles.profileTabContent}>
-          <CommentThread
-            targetType="profile"
-            targetId={profile.id}
-            ownerUserId={profile.id}
-            title={t("profileComments", { defaultValue: "Comments" })}
-          />
+            {showGoalsTab && (
+              <TabPanel id="goals" className={styles.profileTabContent}>
+                <div className={styles.goalProfileList}>
+                  {profile.goals.map((goal) => (
+                    <Link
+                      className={styles.goalProfileCard}
+                      to={`/goals/${goal.id}`}
+                      key={goal.id}
+                    >
+                      <div className={styles.goalProfileHeader}>
+                        <strong>{goal.title}</strong>
+                        <span className={styles.tabularNum}>
+                          {goal.completed
+                            ? t("goalCompleted", { defaultValue: "Completed" })
+                            : `${goal.current} / ${goal.target}`}
+                        </span>
+                      </div>
+                      <p>{goal.presentation}</p>
+                      <div className={styles.goalProfileTrack}>
+                        <span style={{ width: `${goal.percentage}%` }} />
+                      </div>
+                      <small className={styles.tabularNum}>
+                        {goal.percentage}%
+                      </small>
+                    </Link>
+                  ))}
+                </div>
+              </TabPanel>
+            )}
+
+            {showCommentsTab && (
+              <TabPanel id="comments" className={styles.profileTabContent}>
+                <CommentThread
+                  targetType="profile"
+                  targetId={profile.id}
+                  ownerUserId={profile.id}
+                  title={t("profileComments", { defaultValue: "Comments" })}
+                />
+              </TabPanel>
+            )}
+          </Tabs>
         </div>
       )}
 
-      {activeTab === "goals" && profile && (
-        <section className={styles.profileTabContent}>
-          <div className={styles.goalProfileList}>
-            {profile.goals.map((goal) => (
-              <Link
-                className={styles.goalProfileCard}
-                to={`/goals/${goal.id}`}
-                key={goal.id}
-              >
-                <div className={styles.goalProfileHeader}>
-                  <strong>{goal.title}</strong>
-                  <span>
-                    {goal.completed
-                      ? "Completed"
-                      : `${goal.current} / ${goal.target}`}
-                  </span>
-                </div>
-                <p>{goal.presentation}</p>
-                <div className={styles.goalProfileTrack}>
-                  <span style={{ width: `${goal.percentage}%` }} />
-                </div>
-                <small>{goal.percentage}%</small>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
+      <Dialog
+        open={followDialog !== null}
+        onOpenChange={(open) => {
+          if (!open) setFollowDialog(null);
+        }}
+      >
+        <DialogContent size="default">
+          <DialogHeader>
+            <DialogTitle>
+              {followDialog === "followers"
+                ? t("followers", { defaultValue: "Followers" })
+                : t("following", { defaultValue: "Following" })}
+            </DialogTitle>
+          </DialogHeader>
+          <DialogBody>
+            {followLoading ? (
+              <p className={styles.artifactMeta}>
+                {t("loadingList", { defaultValue: "Loading…" })}
+              </p>
+            ) : followList.length === 0 ? (
+              <p className={styles.artifactMeta}>
+                {t("nobodyHere", { defaultValue: "Nobody to show." })}
+              </p>
+            ) : (
+              <ul className={styles.dialogList}>
+                {followList.map((person) => {
+                  const personId = person.userId ?? person.id ?? person.displayName;
+                  return (
+                    <li key={personId}>
+                      <UserIdentity
+                        user={{
+                          id: personId,
+                          displayName: person.displayName,
+                          discriminator: person.discriminator ?? null,
+                          profileHandle: person.profileHandle ?? null,
+                          avatarUrl: person.avatarUrl,
+                        }}
+                        variant="full"
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
 
-      {activeTab === null && showCommentsTab && profile && (
-        <div className={styles.profileTabContent}>
-          <CommentThread
-            targetType="profile"
-            targetId={profile.id}
-            ownerUserId={profile.id}
-            title={t("profileComments", { defaultValue: "Comments" })}
-          />
-        </div>
-      )}
+      <ConfirmDialog
+        open={confirmBlockOpen}
+        onOpenChange={setConfirmBlockOpen}
+        title={t("confirmBlockTitle", {
+          defaultValue: "Block {{name}}?",
+          name: profile.displayName,
+        })}
+        description={t("confirmBlockDescription", {
+          defaultValue:
+            "Blocking prevents you and this member from viewing each other's profiles, activity, comments, or direct messages.",
+        })}
+        confirmLabel={t("blockUser", { defaultValue: "Block user" })}
+        tone="danger"
+        busy={actionBusy}
+        onConfirm={() => void confirmBlock()}
+      />
     </div>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/* Recent achievements — the simple Profile Experience surface for    */
-/* Achievements 1.0. A dedicated history/showcase comes later.        */
+/* Media preferences & shared interests (editorial, privacy-filtered)  */
+/* ------------------------------------------------------------------ */
+
+function MediaPreferencesBar({
+  preferences,
+}: {
+  preferences: ProfileMediaPreferencesView;
+}) {
+  return (
+    <div className={styles.mediaPreferences} aria-label="Media interests">
+      {preferences.topDomains.map(({ domain }) => (
+        <Tag key={domain}>
+          {DOMAIN_LABELS[domain] ?? domain}
+        </Tag>
+      ))}
+    </div>
+  );
+}
+
+function SharedInterestsSection({
+  interests,
+}: {
+  interests: ProfileSharedInterestsView;
+}) {
+  const { t } = useTranslation("profile");
+  const hasFavs = interests.commonFavorites.length > 0;
+  const hasClubs = interests.sharedClubs.length > 0;
+  if (!hasFavs && !hasClubs) return null;
+
+  return (
+    <section
+      className={styles.sharedInterests}
+      aria-label={t("sharedInterests", { defaultValue: "In common" })}
+    >
+      <h2 className={styles.profileArtifactTitle}>
+        {t("sharedInterests", { defaultValue: "In common" })}
+      </h2>
+      {hasFavs && (
+        <ol className={styles.coverRow}>
+          {interests.commonFavorites.map((item) => (
+            <li
+              key={`${item.subjectType}-${item.subjectId}`}
+              className={styles.coverCell}
+            >
+              {item.href ? (
+                <Link
+                  to={item.href}
+                  aria-label={item.title}
+                  className={styles.mediaLink}
+                >
+                  <ProfileCover
+                    coverFileId={item.coverFileId}
+                    title={item.title}
+                  />
+                </Link>
+              ) : (
+                <ProfileCover
+                  coverFileId={item.coverFileId}
+                  title={item.title}
+                />
+              )}
+              <p className={styles.coverCaption}>
+                {item.href ? (
+                  <Link to={item.href}>{item.title}</Link>
+                ) : (
+                  <span>{item.title}</span>
+                )}
+              </p>
+            </li>
+          ))}
+        </ol>
+      )}
+      {hasClubs && (
+        <div className={styles.sharedClubsRow}>
+          {interests.sharedClubs.map((club) => (
+            <Link
+              key={club.id}
+              to={`/clubs/${club.id}`}
+              className={styles.sharedClubChip}
+            >
+              <Icon icon={UiClubsIcon} size="sm" />
+              <span>{club.name}</span>
+            </Link>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Recent achievements                                                 */
 /* ------------------------------------------------------------------ */
 
 function RecentAchievementsSection({
@@ -503,123 +890,37 @@ function ProfileEmptyState({ profile }: { profile: ViewerProfileView }) {
   const validJoined = joined && !Number.isNaN(joined.getTime()) ? joined : null;
   if (profile.isOwner) {
     return (
-      <div className={styles.emptyState}>
-        <p>
-          {t("ownEmpty", { defaultValue: "Your shelf is bare — for now." })}
-        </p>
-        <p className={styles.artifactMeta}>
-          {t("ownEmptyHint", {
-            defaultValue:
-              "Pin an obsession, pick favorites, or preview a shelf to make this your space.",
-          })}
-        </p>
-        <p>
-          <Link to="/settings/profile" className={styles.editLink}>
+      <EmptyState
+        title={t("ownEmpty", { defaultValue: "Your shelf is bare — for now." })}
+        detail={t("ownEmptyHint", {
+          defaultValue:
+            "Pin an obsession, pick favorites, or preview a shelf to make this your space.",
+        })}
+        action={
+          <ButtonLink to="/settings/profile?section=customize" variant="tonal">
             {t("customizeProfile", { defaultValue: "Customize profile" })}
-          </Link>
-        </p>
-      </div>
+          </ButtonLink>
+        }
+      />
     );
   }
   return (
-    <div className={styles.emptyState}>
-      <p>
-        {t("sparseProfile", {
-          defaultValue: "{{name}} hasn't decorated much yet.",
-          name: profile.displayName,
-        })}
-      </p>
-      {validJoined && (
-        <p className={styles.artifactMeta}>
-          {t("joinedFeylore", {
-            defaultValue: "Joined Feylore · {{date}}",
-            date: validJoined.toLocaleDateString(undefined, {
-              month: "long",
-              year: "numeric",
-            }),
-          })}
-        </p>
-      )}
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-
-function FollowDialog({
-  kind,
-  people,
-  onClose,
-}: {
-  kind: "followers" | "following";
-  people: FollowPerson[];
-  onClose: () => void;
-}) {
-  const { t } = useTranslation("profile");
-  const titleId = useId();
-  const dialogRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    dialogRef.current?.focus();
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  return (
-    <div
-      className={styles.dialogBackdrop}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        className={styles.dialog}
-      >
-        <div className={styles.dialogHeader}>
-          <h2 id={titleId}>
-            {kind === "followers"
-              ? t("followers", { defaultValue: "Followers" })
-              : t("following", { defaultValue: "Following" })}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className={styles.dialogClose}
-          >
-            {t("close", { defaultValue: "Close" })}
-          </button>
-        </div>
-        {people.length === 0 ? (
-          <p className={styles.artifactMeta}>
-            {t("nobodyHere", { defaultValue: "Nobody to show." })}
-          </p>
-        ) : (
-          <ul className={styles.dialogList}>
-            {people.map((person) => (
-              <li key={person.userId}>
-                <UserIdentity
-                  user={{
-                    id: person.userId,
-                    displayName: person.displayName,
-                    discriminator: person.discriminator ?? null,
-                    profileHandle: person.profileHandle ?? null,
-                    avatarUrl: person.avatarUrl,
-                  }}
-                  variant="full"
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
+    <EmptyState
+      title={t("sparseProfile", {
+        defaultValue: "{{name}} hasn't decorated much yet.",
+        name: profile.displayName,
+      })}
+      detail={
+        validJoined
+          ? t("joinedFeylore", {
+              defaultValue: "Joined Feylore · {{date}}",
+              date: validJoined.toLocaleDateString(undefined, {
+                month: "long",
+                year: "numeric",
+              }),
+            })
+          : undefined
+      }
+    />
   );
 }

@@ -1,21 +1,57 @@
 # User Profiles Architecture
 
-**Status:** Phase 0 Architecture Specification (Baseline: Section 4.2 at commit `b910c3a`)  
-**Scope:** Canonical user identity vs. profile presentation, default/empty vs. populated states, artifact system, visual customization, avatar/banner security, privacy enforcement, and visual editing UX.
+**Status:** Verified & Accepted — Functional Completion + Production Design Adoption (2027-01-01, `develop` past `d51f4dc8`)  
+**Scope:** Canonical user identity vs. profile presentation, default/empty vs. populated states, artifact/showcase system, visual customization, avatar/banner security, privacy enforcement, cross-module integrations, and production `DESIGN.md` UI adoption.
 
 ---
 
-## 1. Existing vs. Proposed Inventory
+## 1. Architectural Review & Key Decisions
 
-| Capability | Current Baseline (`b910c3a`) | Proposed Target (Initiative) |
-|---|---|---|
-| **Canonical Profile Routes** | `/users/:username` (canonical), `/u/:username` (alias) | Unchanged; retain canonical `/users/:username` |
-| **Avatar & Banner Upload** | `POST/DELETE/GET /auth/me/avatar`, `GET /profiles/:username/avatar`, `POST/DELETE/GET /profiles/me/banner`, `GET /profiles/:username/banner`, `validateImageUpload`, `AvatarCropDialog` (EXIF-stripped canvas) | Extend with client+server banner crop/framing preview and explicit cache-control/revalidation verification |
-| **Profile Customization** | `user_profiles` (`pronouns`, `bannerFileId`, `accent`, `cardStyle`, `heroTreatment`, `surfaceTreatment`, `customCss`, `cosmetics`, `guestbookEnabled`) | Retain schema; replace raw JSON artifact config editing in `SettingsProfilePage` with structured visual controls + live responsive preview |
-| **Profile Artifacts** | 11 registered types (`obsessions`, `favorites`, `favorite-quote`, `currently-reading`, `recent-five-star`, `favorite-person`, `shelf`, `shelf-preview`, `club`, `recent-activity`, `stats`) in `artifactRegistry.tsx` | Polish empty/populated states; add structured config editors (e.g., shelf picker, club picker, quote/person selector, item count); enforce per-viewer privacy on every artifact |
-| **Default Profile** | Seeds 6 artifacts (`obsessions`, `favorite-quote`, `favorites`, `currently-reading`, `recent-five-star`, `shelf`); empty artifacts hide or show minimal fallback | Intentional, editorial default profile layout that looks composed in both empty (new user) and populated states without broken gaps |
-| **Guestbook** | `profile_guestbook` table + `guestbookEnabled` toggle + composer/list in `ProfileView.tsx` | Retain optional guestbook; add clear moderation/reporting and empty-state polish |
-| **Privacy Controls** | `profileVisibility` (`public`/`members`/`private`), `activityVisibility`, `userStatFacts.visibility` | Add server-enforced `ratingsVisibility`, `historyVisibility`, and `statsVisibility` before re-exposing UI toggles |
+### 1.1 Personal & Social Domain Boundaries (Bounded Review)
+- **Profiles & Personal History**: `users` owns canonical identity (`displayName`, `discriminator`, `profileHandle`, `bio`, `avatarFileId`, `profileVisibility`, `federationEnabled`); `user_profiles` owns outward presentation (`pronouns`, `bannerFileId`, `accent`, `cardStyle`, `heroTreatment`, `surfaceTreatment`, `customCss`, `cosmetics`); `consumption_occurrences`, `consumption_sessions`, and `representation_progress` remain the canonical personal history layer.
+- **Journal, Quotes & Notebook**: `journal_entries` (`JournalService` + `ContentAudiencePolicyService`) is canonical. Profiles integrates via the `journal-highlights` showcase and optional `journalEntryId`-backed `favorite-quote` without duplicating journal storage.
+- **Ratings & Reviews**: `user_ratings` and `user_reviews` remain canonical; Profiles resolves multi-domain favorites, five-star ratings, and reading progress across Books, Comics, Audiobooks, Podcasts, Movies, TV, and Music with per-viewer `isSubjectDisclosedToViewer` filtering.
+- **Social Relationships, Activity, Comments, Presence & Federation**: `SocialRelationshipService`, `UserBlockService`, `SocialCommentService`, `PresenceService`/`PresenceRealtimeHub`, and `FederationPolicyService` are reused directly. `canAccessAudience()` enforces bidirectional blocks (`isBlockedBetween`) and honors both `user_follows` and shared club membership for `followers` visibility.
+- **Goals, Challenges, Achievements & Personal Stats**: Profiles consumes `GoalService.listForProfile()`, `ChallengeProfileSection`, `AchievementService.recentUserGrants()`, and canonical `user_stat_facts` consumption summaries (`completed`, `totalMinutes`) gated by `statsVisibility` + `historyVisibility`.
+- **Calendar, Upcoming & Wishlist**: Kept owned by `CalendarService` and `UserStateService`; any future profile wishlist/upcoming showcases remain tracked in those owning module passes rather than duplicating aggregation in Profiles.
+
+### 1.2 Home Widget Infrastructure vs. Profile Showcases
+- **Evaluation**: `WidgetGrid` (`react-grid-layout`) persists freeform 2D `(x, y, w, h)` private dashboard coordinates for Home (`user_preferences.settingsJson.homeLayout`). Profile showcases (`user_profile_artifacts`) are viewer-facing editorial compositions where viewer-specific privacy redaction can hide any subset of artifacts per visitor.
+- **Decision**: Retain the ordered 12-column editorial grid (`user_profile_artifacts`) so hidden/empty showcases collapse cleanly without leaving 2D coordinate gaps for visitors. Share the `DESIGN.md` frameless surface grammar, semantic tokens, React Aria primitives (`Tabs`, `Dialog`, `Menu`, `ConfirmDialog`, `SegmentedControl`, `Button`, `EmptyState`, `Badge`, `Tag`), Solar iconography, and `AnimatedNumber` motion primitive centrally across both Home and Profiles.
+
+### 1.3 Guestbook → Shared Comments Capability
+- **Decision**: `profile_guestbook` was retired in Module 15 Social (Wave S4) and replaced by the shared `SocialCommentService` (`social_comments` with `targetType: "profile"`), rendered via `<CommentThread targetType="profile" />` on the profile Comments tab. Stale guestbook copy has been removed from Profile settings; no isolated replacement social system is maintained.
+
+---
+
+## 2. Existing vs. Implemented Capabilities
+
+| Capability | Implemented State |
+|---|---|
+| **Canonical Profile Routes** | `/u/:handle` (canonical handle resolution via `profile_handle_claims`) and `/users/:userId/profile/full` |
+| **Avatar & Banner Upload** | `POST/DELETE/GET /auth/me/avatar`, `GET /users/:userId/avatar`, `POST/DELETE/GET /profiles/me/banner`, `GET /users/:userId/banner`, `validateImageUpload`, `stripRasterImageMetadata`, `AvatarCropDialog`, `BannerCropDialog` |
+| **Profile Customization** | `user_profiles` (`pronouns`, `bannerFileId`, `accent`, `cardStyle`, `heroTreatment`, `surfaceTreatment`, `customCss`, `cosmetics`) edited via structured controls + live responsive `ProfilePreview` (`SegmentedControl` Desktop/Mobile toggle) |
+| **Profile Showcases** | 11 canonical types (`obsessions`, `favorites`, `favorite-quote`, `currently-reading`, `recent-five-star`, `favorite-person`, `shelf`, `club`, `recent-activity`, `journal-highlights`, `stats`) in `artifactRegistry.tsx`, frameless by default, multi-domain resolution (including Comics & Podcasts) |
+| **Own vs. Visitor UX** | Distinct owner action bar (`Edit profile`, `Customize`, `Privacy`, visibility & federation opt-in badges) vs. visitor actions (`Follow`/`Following`, `Friends`/`Follows you` badges, ellipsis `Menu` for copy link, Mute/Unmute, Block with `ConfirmDialog`), plus privacy-filtered `Shared Interests` ("In common") and `Media Preferences` |
+| **Comments** | Shared `SocialCommentService` (`CommentThread`, `targetType="profile"`) replacing legacy Guestbook |
+| **Privacy & Federation Boundaries** | Server-enforced `profileVisibility`, `statsVisibility`, `ratingsVisibility`, `historyVisibility`, `activityVisibility`, bidirectional `user_blocks`, per-viewer `LibraryMembershipService` + module enablement filtering, and default-off `FederationPolicyService` opt-in boundary |
+
+---
+
+## 3. Acceptance Evidence & Remaining Cross-Module Dependencies
+
+### Verified Acceptance (2027-01-01)
+- **Typecheck & Lint**: `pnpm typecheck` and `pnpm lint` passed (`0` errors).
+- **Production Build**: `pnpm build` (`build:web` + `build:server`) passed (`0` errors).
+- **Unit Suite**: `pnpm test:unit` passed (`127/127` files, `799/799` tests, `0` skipped).
+- **DB Integration Suites (Disposable PostgreSQL 16)**: `tests/profile-platform.test.ts` (`21/21`), `tests/privacy-disclosure.test.ts` (`4/4`), `tests/user-profiles.test.ts` (`5/5`), `tests/social-acceptance.test.ts` (`7/7`, Social HTTP `p95=17.18ms`), `tests/stats-api.test.ts` (`8/8`) — **`45/45` passed**.
+- **Authenticated Production Browser Acceptance (`scripts/acceptance/profiles-production-acceptance.mjs`)**: Verified in headless Edge against built production server (`dist/server`) across **Feylore Blossom**, **Feylore Dark**, and **Feylore Light** at `1366×900`, `860×1024`, and `390×844` (`0` horizontal overflow, `0` console errors), `Full`/`Reduced`/`Off` motion profiles, own-profile customization reload persistence, visitor Follow + React Aria Followers Dialog, Shared Interests & Journal Highlights privacy filtering (restricted book & private note hidden), private profile `404` empty state, and representative `/api/v1/u/:handle/full` latency (`p95 = 43.4 ms`, own load `875 ms`, visitor load `834 ms`).
+
+### Remaining Cross-Module Dependencies (Tracked in Owning Backlogs)
+- **Stats**: Full time-range interactive SVG charts on `/stats` remain owned by the Personal Stats module pass.
+- **Goals, Challenges & Achievements**: Dedicated full-page `DESIGN.md` adoption for `/goals`, `/challenges`, and `/achievements` remains owned by their respective passes.
+- **Calendar, Upcoming & Wishlist**: Optional future wishlist/upcoming profile showcase widgets remain owned by the Calendar & Wishlist passes.
+- **Federation Transport**: Cross-instance profile/activity delivery remains V2 (`docs/todo_federation.md`); V1 enforces default-off opt-in consent boundaries only.
 
 ---
 

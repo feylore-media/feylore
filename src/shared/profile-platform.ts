@@ -46,6 +46,7 @@ export const profileArtifactTypes = [
   "shelf-preview",
   "club",
   "recent-activity",
+  "journal-highlights",
   "stats",
 ] as const;
 export type ProfileArtifactType = (typeof profileArtifactTypes)[number];
@@ -164,6 +165,7 @@ export const PROFILE_ARTIFACT_ALLOWED_SIZES: Record<
   "shelf-preview": ["medium", "wide"],
   club: ["small", "medium"],
   "recent-activity": ["medium", "wide"],
+  "journal-highlights": ["medium", "wide"],
   stats: ["small", "medium"],
 };
 
@@ -398,6 +400,30 @@ export interface ProfileCardView {
   cosmetics?: ProfileCosmetics | null;
 }
 
+export interface ProfileRelationshipView {
+  isFollowing: boolean;
+  isFollower: boolean;
+  isFriend: boolean;
+  isMuted: boolean;
+  isBlockedByViewer: boolean;
+  hasBlockedViewer: boolean;
+}
+
+export interface ProfileFederationView {
+  instanceEnabled: boolean;
+  userEnabled: boolean;
+}
+
+export interface ProfileSharedInterestsView {
+  commonFavorites: ProfileMediaItemView[];
+  sharedClubs: Array<{ id: string; name: string; visibility: string }>;
+  sharedDomains: string[];
+}
+
+export interface ProfileMediaPreferencesView {
+  topDomains: Array<{ domain: string; count: number }>;
+}
+
 export interface ViewerProfileView {
   id: string;
   displayName: string;
@@ -410,6 +436,10 @@ export interface ViewerProfileView {
   profileVisibility: "app" | "followers" | "private";
   isOwner: boolean;
   isFollowing: boolean;
+  relationship?: ProfileRelationshipView;
+  federation?: ProfileFederationView;
+  sharedInterests?: ProfileSharedInterestsView;
+  mediaPreferences?: ProfileMediaPreferencesView | null;
   counts: ProfileFollowCounts;
   links: ProfileLinkView[];
   obsessions: ProfileObsessionView[];

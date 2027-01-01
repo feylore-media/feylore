@@ -109,6 +109,7 @@ export class StatsService {
         viewerId,
         disclosure.statsVisibility,
         sharedClubCache,
+        this.db,
       );
       if (!canSeeStats) {
         return {
@@ -140,6 +141,7 @@ export class StatsService {
         viewerId,
         disclosure.ratingsVisibility,
         sharedClubCache,
+        this.db,
       );
       const disclosedHighlights = [];
       if (canSeeRatings && viewerId != null) {

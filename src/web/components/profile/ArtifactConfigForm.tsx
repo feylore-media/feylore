@@ -85,7 +85,8 @@ export function ArtifactConfigForm({
       normalized === "favorites" ||
       normalized === "currently-reading" ||
       normalized === "recent-five-star" ||
-      normalized === "recent-activity"
+      normalized === "recent-activity" ||
+      normalized === "journal-highlights"
     ) {
       nextConfig = { limit };
     } else if (normalized === "shelf") {
@@ -163,7 +164,8 @@ export function ArtifactConfigForm({
       {(normalized === "favorites" ||
         normalized === "currently-reading" ||
         normalized === "recent-five-star" ||
-        normalized === "recent-activity") && (
+        normalized === "recent-activity" ||
+        normalized === "journal-highlights") && (
         <NumberField
           label={t("artifactLimit", { defaultValue: "Maximum items shown" })}
           value={limit}

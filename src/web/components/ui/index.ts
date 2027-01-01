@@ -35,7 +35,7 @@ export {
   EmojiPickerPopover,
   type EmojiPickerPopoverProps,
 } from "./EmojiPickerPopover";
-export { Menu } from "./Menu";
+export { Menu, type MenuItemOption } from "./Menu";
 export {
   Dialog,
   DialogTrigger,

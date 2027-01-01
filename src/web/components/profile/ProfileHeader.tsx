@@ -1,21 +1,27 @@
 import type { ReactNode } from "react";
 import type { ProfileCosmetics } from "@shared/profile-platform";
 import { UserAvatar } from "../users";
+import { Icon } from "../icons/Icon";
+import {
+  UiBookIcon,
+  UiMusicPlaceholderIcon,
+  UiShareIcon,
+} from "../icons/ui-icons";
 import { ProfileName } from "./ProfileName";
 import styles from "./profile.module.css";
 
-const MARKS: Record<string, string> = {
-  hardcover: "H",
-  goodreads: "G",
-  storygraph: "S",
-  letterboxd: "L",
-  bluesky: "B",
-  instagram: "I",
-  spotify: "Sp",
-};
-
 function ProviderIcon({ provider }: { provider: string }) {
-  return <span aria-hidden>{MARKS[provider] ?? "↗"}</span>;
+  if (
+    provider === "hardcover" ||
+    provider === "goodreads" ||
+    provider === "storygraph"
+  ) {
+    return <Icon icon={UiBookIcon} size="sm" />;
+  }
+  if (provider === "spotify") {
+    return <Icon icon={UiMusicPlaceholderIcon} size="sm" />;
+  }
+  return <Icon icon={UiShareIcon} size="sm" />;
 }
 
 export interface ProfileHeaderLink {
@@ -42,6 +48,7 @@ export interface ProfileHeaderProps {
   /** Heading level: `h1` on actual profile page, `h2` inside preview. */
   headingTag?: "h1" | "h2";
   avatarSize?: "lg" | "xl";
+  badges?: ReactNode;
   actions?: ReactNode;
   presence?: ReactNode;
   footer?: ReactNode;
@@ -65,6 +72,7 @@ export function ProfileHeader({
   interactiveLinks = true,
   headingTag = "h1",
   avatarSize = "xl",
+  badges,
   actions,
   presence,
   footer,
@@ -116,6 +124,7 @@ export function ProfileHeader({
               {identity.discriminator && (
                 <p className={styles.profileHandle}>{identity.discriminator}</p>
               )}
+              {badges ? <div className={styles.identityBadges}>{badges}</div> : null}
             </div>
             {actions}
           </div>

@@ -899,4 +899,168 @@ describe("profile platform API", () => {
       await pool2.end();
     }
   });
+
+  it("enforces journal-highlights privacy, shared interests, relationship state, and federation boundaries", async () => {
+    const pool3 = createPool(DATABASE_URL);
+    const db3 = createDb(pool3);
+    try {
+      // Ensure Alice is visible to app members and stats are public for this check
+      await app.inject({
+        method: "PATCH",
+        url: "/api/v1/settings/privacy",
+        headers: jsonHeaders(cookieA),
+        payload: {
+          profileVisibility: "app",
+          statsVisibility: "app",
+          ratingsVisibility: "app",
+          historyVisibility: "app",
+        },
+      });
+
+      // Add journal-highlights artifact for Alice
+      const artRes = await app.inject({
+        method: "POST",
+        url: "/api/v1/profiles/me/artifacts",
+        headers: jsonHeaders(cookieA),
+        payload: {
+          artifactType: "journal-highlights",
+          size: "medium",
+          config: { limit: 4 },
+          isVisible: true,
+        },
+      });
+      expect(artRes.statusCode).toBe(201);
+
+      // Insert one private quote and one app-visible quote for Alice
+      const privateQuoteId = generateId();
+      const publicQuoteId = generateId();
+      await db3.insert(schema.journalEntries).values([
+        {
+          id: privateQuoteId,
+          userId: userAId,
+          kind: "quote",
+          content: "Secret diary quote that must never leak",
+          visibility: "private",
+          federateEnabled: false,
+          sourceType: "feylore",
+          mappingQuality: "independent",
+        },
+        {
+          id: publicQuoteId,
+          userId: userAId,
+          kind: "quote",
+          content: "Shared public quote for readers",
+          visibility: "app",
+          federateEnabled: false,
+          sourceType: "feylore",
+          mappingQuality: "independent",
+        },
+      ]);
+
+      // Create a shared book and favorite it for both Alice and Bob
+      const sharedBookRes = await app.inject({
+        method: "POST",
+        url: "/api/v1/books",
+        headers: jsonHeaders(cookieA),
+        payload: { title: "Shared Favorite Novel" },
+      });
+      expect(sharedBookRes.statusCode).toBe(201);
+      const sharedBookId = sharedBookRes.json().data.id as string;
+
+      await db3
+        .insert(schema.libraryMemberships)
+        .values([
+          { userId: userAId, targetType: "book", targetId: sharedBookId },
+          { userId: userBId, targetType: "book", targetId: sharedBookId },
+        ])
+        .onConflictDoNothing();
+
+      await db3
+        .insert(schema.userFavorites)
+        .values([
+          { userId: userAId, subjectType: "book", subjectId: sharedBookId },
+          { userId: userBId, subjectType: "book", subjectId: sharedBookId },
+        ])
+        .onConflictDoNothing();
+
+      // Mutual follow -> isFriend: true
+      const f1 = await app.inject({
+        method: "POST",
+        url: `/api/v1/users/${userBId}/follow`,
+        headers: { cookie: cookieA, origin: "http://localhost:5173" },
+      });
+      expect(f1.statusCode).toBe(200);
+      const f2 = await app.inject({
+        method: "POST",
+        url: `/api/v1/users/${userAId}/follow`,
+        headers: { cookie: cookieB, origin: "http://localhost:5173" },
+      });
+      expect(f2.statusCode).toBe(200);
+
+      // Bob views Alice's full profile
+      const bobViewRes = await app.inject({
+        method: "GET",
+        url: "/api/v1/u/plat_alice/full",
+        headers: { cookie: cookieB, origin: "http://localhost:5173" },
+      });
+      expect(bobViewRes.statusCode).toBe(200);
+      const bobView = bobViewRes.json().data as {
+        relationship: { isFollowing: boolean; isFollower: boolean; isFriend: boolean };
+        federation: { instanceEnabled: boolean; userEnabled: boolean };
+        sharedInterests: {
+          commonFavorites: Array<{ subjectId: string; title: string }>;
+        };
+        mediaPreferences: { topDomains: Array<{ domain: string; count: number }> } | null;
+        artifacts: Array<{
+          artifactType: string;
+          data: { items?: Array<{ id: string; content: string }> } | null;
+        }>;
+      };
+
+      expect(bobView.relationship.isFollowing).toBe(true);
+      expect(bobView.relationship.isFollower).toBe(true);
+      expect(bobView.relationship.isFriend).toBe(true);
+      expect(bobView.federation).toEqual({
+        instanceEnabled: false,
+        userEnabled: false,
+      });
+      expect(
+        bobView.sharedInterests.commonFavorites.some(
+          (f) => f.subjectId === sharedBookId,
+        ),
+      ).toBe(true);
+      expect(bobView.mediaPreferences?.topDomains.length).toBeGreaterThan(0);
+
+      const jhArtifact = bobView.artifacts.find(
+        (a) => a.artifactType === "journal-highlights",
+      );
+      const jhItems = jhArtifact?.data?.items ?? [];
+      expect(jhItems.some((i) => i.id === publicQuoteId)).toBe(true);
+      expect(jhItems.some((i) => i.id === privateQuoteId)).toBe(false);
+
+      // Blocking hides Alice's profile from Bob completely (404)
+      const blockRes = await app.inject({
+        method: "POST",
+        url: "/api/v1/users/blocks",
+        headers: jsonHeaders(cookieA),
+        payload: { userId: userBId },
+      });
+      expect(blockRes.statusCode).toBe(201);
+      const blockedView = await app.inject({
+        method: "GET",
+        url: "/api/v1/u/plat_alice/full",
+        headers: { cookie: cookieB, origin: "http://localhost:5173" },
+      });
+      expect(blockedView.statusCode).toBe(404);
+
+      // Clean up block
+      await app.inject({
+        method: "DELETE",
+        url: `/api/v1/users/blocks/${userBId}`,
+        headers: { cookie: cookieA, origin: "http://localhost:5173" },
+      });
+    } finally {
+      await pool3.end();
+    }
+  });
 });

@@ -138,6 +138,14 @@ describe("Privacy Disclosure Enforcement", () => {
         passwordHash,
       });
       await db.insert(schema.userPreferences).values({ userId: u.id });
+      await db
+        .insert(schema.profileHandleClaims)
+        .values({
+          handle: u.profileHandle,
+          claimantUserId: u.id,
+          isActive: true,
+        })
+        .onConflictDoNothing();
     }
 
     const memberRole = await db.query.roles.findFirst({
@@ -165,7 +173,7 @@ describe("Privacy Disclosure Enforcement", () => {
     strangerCookie = await login(STRANGER_EMAIL);
     adminCookie = await login(ADMIN_EMAIL);
 
-    // Put owner + member in a shared club.
+    // Put owner + member in a shared club and have member follow owner.
     const clubRes = await app.inject({
       method: "POST",
       url: "/api/v1/clubs",
@@ -179,6 +187,10 @@ describe("Privacy Disclosure Enforcement", () => {
       userId: memberId,
       role: "member",
     });
+    await db
+      .insert(schema.userFollows)
+      .values({ followerUserId: memberId, followedUserId: ownerId })
+      .onConflictDoNothing();
 
     // Create two books: sharedBook (accessible to member & stranger) and secretBook (owner only).
     const sharedRes = await app.inject({
@@ -298,13 +310,13 @@ describe("Privacy Disclosure Enforcement", () => {
   it("rejects unauthenticated bypasses and invalid privacy enum values", async () => {
     const anonFull = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/priv_owner/full",
+      url: "/api/v1/u/priv_owner/full",
     });
     expect(anonFull.statusCode).toBe(401);
 
     const anonStats = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/priv_owner/stats",
+      url: `/api/v1/users/${ownerId}/stats`,
     });
     expect(anonStats.statusCode).toBe(401);
 
@@ -323,7 +335,7 @@ describe("Privacy Disclosure Enforcement", () => {
       url: "/api/v1/settings/privacy",
       headers: jsonHeaders(ownerCookie),
       payload: {
-        profileVisibility: "public",
+        profileVisibility: "app",
         statsVisibility: "private",
         ratingsVisibility: "private",
         historyVisibility: "private",
@@ -333,7 +345,7 @@ describe("Privacy Disclosure Enforcement", () => {
     // Owner sees everything, including private shelf and both books.
     const ownerFull = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/priv_owner/full",
+      url: "/api/v1/u/priv_owner/full",
       headers: { cookie: ownerCookie, origin: ORIGIN },
     });
     expect(ownerFull.statusCode).toBe(200);
@@ -352,7 +364,7 @@ describe("Privacy Disclosure Enforcement", () => {
     for (const cookie of [strangerCookie, adminCookie]) {
       const fullRes = await app.inject({
         method: "GET",
-        url: "/api/v1/profiles/priv_owner/full",
+        url: "/api/v1/u/priv_owner/full",
         headers: { cookie, origin: ORIGIN },
       });
       expect(fullRes.statusCode).toBe(200);
@@ -391,23 +403,23 @@ describe("Privacy Disclosure Enforcement", () => {
       url: "/api/v1/settings/privacy",
       headers: jsonHeaders(ownerCookie),
       payload: {
-        profileVisibility: "members",
-        statsVisibility: "public",
-        ratingsVisibility: "members",
+        profileVisibility: "followers",
+        statsVisibility: "app",
+        ratingsVisibility: "followers",
         historyVisibility: "private",
       },
     });
 
     const strangerProfile = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/priv_owner/full",
+      url: "/api/v1/u/priv_owner/full",
       headers: { cookie: strangerCookie, origin: ORIGIN },
     });
     expect(strangerProfile.statusCode).toBe(404);
 
     const memberFull = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/priv_owner/full",
+      url: "/api/v1/u/priv_owner/full",
       headers: { cookie: memberCookie, origin: ORIGIN },
     });
     expect(memberFull.statusCode).toBe(200);
@@ -425,7 +437,7 @@ describe("Privacy Disclosure Enforcement", () => {
 
     const memberStats = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/priv_owner/stats?from=2000-01-01&to=2100-12-31",
+      url: `/api/v1/users/${ownerId}/stats?from=2000-01-01&to=2100-12-31`,
       headers: { cookie: memberCookie, origin: ORIGIN },
     });
     expect(memberStats.statusCode).toBe(200);
@@ -439,7 +451,7 @@ describe("Privacy Disclosure Enforcement", () => {
     await ctx.libraryMembership.remove(memberId, "book", sharedBookId);
     const memberAfterRevoke = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/priv_owner/full",
+      url: "/api/v1/u/priv_owner/full",
       headers: { cookie: memberCookie, origin: ORIGIN },
     });
     const artsAfter = memberAfterRevoke.json().data.artifacts as Array<{
@@ -455,7 +467,7 @@ describe("Privacy Disclosure Enforcement", () => {
       method: "PATCH",
       url: "/api/v1/settings/privacy",
       headers: jsonHeaders(ownerCookie),
-      payload: { profileVisibility: "public", statsVisibility: "public" },
+      payload: { profileVisibility: "app", statsVisibility: "app" },
     });
 
     await app.inject({
@@ -467,14 +479,14 @@ describe("Privacy Disclosure Enforcement", () => {
 
     const strangerFull = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/priv_owner/full",
+      url: "/api/v1/u/priv_owner/full",
       headers: { cookie: strangerCookie, origin: ORIGIN },
     });
     expect(strangerFull.statusCode).toBe(404);
 
     const strangerStats = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/priv_owner/stats",
+      url: `/api/v1/users/${ownerId}/stats`,
       headers: { cookie: strangerCookie, origin: ORIGIN },
     });
     expect(strangerStats.statusCode).toBe(404);

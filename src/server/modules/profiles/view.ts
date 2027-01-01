@@ -1,16 +1,23 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import type { ProfileService } from "../users/profile-service.js";
 import type { ProfilePlatformService } from "./service.js";
 import type { GoalService } from "../goals/service.js";
 import type { AchievementService } from "../achievements/service.js";
+import type { SocialRelationshipService } from "../social/relationships.js";
+import type { FederationPolicyService } from "../federation/policy.js";
+import type { ContentAudiencePolicyService } from "../audience/policy.js";
 import type { AuthUser } from "../authorization/service.js";
+import type { ContentVisibility } from "../../../shared/consumption.js";
 import type {
   ProfileAchievementView,
   ProfileArtifactView,
   ProfileCardView,
+  ProfileMediaItemView,
+  ProfileMediaPreferencesView,
   ProfileObsessionView,
+  ProfileSharedInterestsView,
   ViewerProfileView,
 } from "../../../shared/profile-platform.js";
 import { normalizeProfileCosmetics } from "../../../shared/profile-cosmetics.js";
@@ -35,14 +42,21 @@ interface ViewDeps {
   achievements: AchievementService;
   libraryMembership?: LibraryMembershipService;
   systemSettings?: SystemSettingsService;
+  socialRelationships?: SocialRelationshipService;
+  federationPolicy?: FederationPolicyService;
+  audiencePolicy?: ContentAudiencePolicyService;
 }
 
 function workHref(domain: string, slug: string): string {
   switch (domain) {
     case "book":
       return `/books/${slug}`;
+    case "comic":
+      return `/comics/${slug}`;
     case "audiobook":
       return `/audiobooks/${slug}`;
+    case "podcast":
+      return `/podcasts/${slug}`;
     case "movie":
       return `/movies/${slug}`;
     case "album":
@@ -119,8 +133,42 @@ async function resolveWorkTarget(
   switch (domain) {
     case "book":
       return findBook();
+    case "comic": {
+      const row =
+        (await db.query.comics.findFirst({
+          where: eq(schema.comics.id, ref),
+        })) ??
+        (await db.query.comics.findFirst({
+          where: eq(schema.comics.slug, ref),
+        }));
+      return row
+        ? {
+            title: row.title,
+            href: workHref("comic", row.slug),
+            subtitle: "Comic",
+            coverFileId: row.coverFileId ?? null,
+          }
+        : null;
+    }
     case "audiobook":
       return findAudiobook();
+    case "podcast": {
+      const row =
+        (await db.query.podcastShows.findFirst({
+          where: eq(schema.podcastShows.id, ref),
+        })) ??
+        (await db.query.podcastShows.findFirst({
+          where: eq(schema.podcastShows.slug, ref),
+        }));
+      return row
+        ? {
+            title: row.title,
+            href: workHref("podcast", row.slug),
+            subtitle: "Podcast",
+            coverFileId: row.coverFileId ?? null,
+          }
+        : null;
+    }
     case "movie":
       return findMovie();
     case "album": {
@@ -455,54 +503,19 @@ async function resolveFavoriteItems(
       disclosureDeps,
     );
     if (!allowed) continue;
-    if (fav.subjectType === "book") {
-      const book = await db.query.books.findFirst({
-        where: eq(schema.books.id, fav.subjectId),
+    const resolved = await resolveShelfSubject(
+      db,
+      fav.subjectType,
+      fav.subjectId,
+    );
+    if (resolved) {
+      items.push({
+        subjectType: fav.subjectType,
+        subjectId: fav.subjectId,
+        title: resolved.title,
+        href: resolved.href,
+        coverFileId: resolved.coverFileId,
       });
-      if (book)
-        items.push({
-          subjectType: fav.subjectType,
-          subjectId: fav.subjectId,
-          title: book.title,
-          href: workHref("book", book.slug),
-          coverFileId: book.coverFileId ?? null,
-        });
-    } else if (fav.subjectType === "audiobook") {
-      const ab = await db.query.audiobooks.findFirst({
-        where: eq(schema.audiobooks.id, fav.subjectId),
-      });
-      if (ab)
-        items.push({
-          subjectType: fav.subjectType,
-          subjectId: fav.subjectId,
-          title: ab.title,
-          href: workHref("audiobook", ab.slug),
-          coverFileId: ab.coverFileId ?? null,
-        });
-    } else if (fav.subjectType === "movie") {
-      const movie = await db.query.movies.findFirst({
-        where: eq(schema.movies.id, fav.subjectId),
-      });
-      if (movie)
-        items.push({
-          subjectType: fav.subjectType,
-          subjectId: fav.subjectId,
-          title: movie.title,
-          href: workHref("movie", movie.slug),
-          coverFileId: movie.coverFileId ?? null,
-        });
-    } else if (fav.subjectType === "album") {
-      const album = await db.query.albums.findFirst({
-        where: eq(schema.albums.id, fav.subjectId),
-      });
-      if (album)
-        items.push({
-          subjectType: fav.subjectType,
-          subjectId: fav.subjectId,
-          title: album.title,
-          href: workHref("album", album.slug),
-          coverFileId: album.coverFileId ?? null,
-        });
     } else {
       items.push({
         subjectType: fav.subjectType,
@@ -531,6 +544,7 @@ async function resolveRecentFiveStar(
     viewerId,
     disclosure.ratingsVisibility,
     sharedClubCache,
+    db,
   );
   if (!canSee) return [];
   const rows = await db
@@ -561,32 +575,20 @@ async function resolveRecentFiveStar(
       deps,
     );
     if (!allowed) continue;
-    if (rating.subjectType === "book") {
-      const book = await db.query.books.findFirst({
-        where: eq(schema.books.id, rating.subjectId),
+    const resolved = await resolveShelfSubject(
+      db,
+      rating.subjectType,
+      rating.subjectId,
+    );
+    if (resolved) {
+      items.push({
+        subjectType: rating.subjectType,
+        subjectId: rating.subjectId,
+        title: resolved.title,
+        href: resolved.href,
+        rating: rating.rating,
+        coverFileId: resolved.coverFileId,
       });
-      if (book)
-        items.push({
-          subjectType: rating.subjectType,
-          subjectId: rating.subjectId,
-          title: book.title,
-          href: workHref("book", book.slug),
-          rating: rating.rating,
-          coverFileId: book.coverFileId ?? null,
-        });
-    } else if (rating.subjectType === "movie") {
-      const movie = await db.query.movies.findFirst({
-        where: eq(schema.movies.id, rating.subjectId),
-      });
-      if (movie)
-        items.push({
-          subjectType: rating.subjectType,
-          subjectId: rating.subjectId,
-          title: movie.title,
-          href: workHref("movie", movie.slug),
-          rating: rating.rating,
-          coverFileId: movie.coverFileId ?? null,
-        });
     } else {
       items.push({
         subjectType: rating.subjectType,
@@ -616,6 +618,7 @@ async function resolveCurrentlyReading(
     viewerId,
     disclosure.historyVisibility,
     sharedClubCache,
+    db,
   );
   if (!canSee) return [];
   const rows = await db
@@ -642,19 +645,16 @@ async function resolveCurrentlyReading(
       deps,
     );
     if (!allowed) continue;
-    if (row.workType === "book") {
-      const book = await db.query.books.findFirst({
-        where: eq(schema.books.id, row.workId),
+    const resolved = await resolveShelfSubject(db, row.workType, row.workId);
+    if (resolved) {
+      items.push({
+        workType: row.workType,
+        workId: row.workId,
+        title: resolved.title,
+        href: resolved.href,
+        coverFileId: resolved.coverFileId,
+        progressPercent: locatorProgressPercent(row.locatorJson),
       });
-      if (book)
-        items.push({
-          workType: row.workType,
-          workId: row.workId,
-          title: book.title,
-          href: workHref("book", book.slug),
-          coverFileId: book.coverFileId ?? null,
-          progressPercent: locatorProgressPercent(row.locatorJson),
-        });
     }
   }
   return items;
@@ -768,6 +768,16 @@ async function resolveShelfSubject(
           href: workHref("book", row.slug),
           coverFileId: row.coverFileId ?? null,
         };
+    } else if (subjectType === "comic") {
+      const row = await db.query.comics.findFirst({
+        where: eq(schema.comics.id, subjectId),
+      });
+      if (row)
+        return {
+          title: row.title,
+          href: workHref("comic", row.slug),
+          coverFileId: row.coverFileId ?? null,
+        };
     } else if (subjectType === "audiobook") {
       const row = await db.query.audiobooks.findFirst({
         where: eq(schema.audiobooks.id, subjectId),
@@ -776,6 +786,16 @@ async function resolveShelfSubject(
         return {
           title: row.title,
           href: workHref("audiobook", row.slug),
+          coverFileId: row.coverFileId ?? null,
+        };
+    } else if (subjectType === "podcast") {
+      const row = await db.query.podcastShows.findFirst({
+        where: eq(schema.podcastShows.id, subjectId),
+      });
+      if (row)
+        return {
+          title: row.title,
+          href: workHref("podcast", row.slug),
           coverFileId: row.coverFileId ?? null,
         };
     } else if (subjectType === "movie") {
@@ -899,6 +919,7 @@ async function resolveRecentActivity(
     viewerId,
     disclosure.activityVisibility,
     sharedClubCache,
+    db,
   );
   if (!audienceAllowed) return [];
   const rows = await db
@@ -919,6 +940,7 @@ async function resolveRecentActivity(
           viewerId,
           "followers",
           sharedClubCache,
+          db,
         ))
       ) {
         continue;
@@ -1035,6 +1057,7 @@ async function resolveStats(
     viewerId,
     disclosure.statsVisibility,
     sharedClubCache,
+    db,
   );
   if (!canSeeStats) {
     return null;
@@ -1045,8 +1068,17 @@ async function resolveStats(
     viewerId,
     disclosure.ratingsVisibility,
     sharedClubCache,
+    db,
   );
-  const [favorites, ratings, shelves, obsessions] = await Promise.all([
+  const canSeeHistory = await canAccessAudience(
+    deps.profiles,
+    ownerId,
+    viewerId,
+    disclosure.historyVisibility,
+    sharedClubCache,
+    db,
+  );
+  const [favorites, ratings, shelves, obsessions, statFacts] = await Promise.all([
     db
       .select()
       .from(schema.userFavorites)
@@ -1069,16 +1101,353 @@ async function resolveStats(
       .from(schema.profileObsessions)
       .where(eq(schema.profileObsessions.userId, ownerId))
       .limit(10),
+    canSeeHistory
+      ? db
+          .select({
+            kind: schema.userStatFacts.kind,
+            mediaType: schema.userStatFacts.mediaType,
+            value: schema.userStatFacts.value,
+            unit: schema.userStatFacts.unit,
+            visibility: schema.userStatFacts.visibility,
+          })
+          .from(schema.userStatFacts)
+          .where(eq(schema.userStatFacts.userId, ownerId))
+          .limit(2000)
+      : Promise.resolve([]),
   ]);
   const visibleShelves = isOwner
     ? shelves
     : shelves.filter((s) => s.visibility !== "private");
+  const visibleFacts = isOwner
+    ? statFacts
+    : statFacts.filter((f) => f.visibility !== "private");
+  let completedCount = 0;
+  let totalMinutes = 0;
+  for (const f of visibleFacts) {
+    if (f.kind === "completed") completedCount += 1;
+    if (f.unit === "seconds" && Number.isFinite(f.value)) {
+      totalMinutes += Math.round(f.value / 60);
+    } else if (f.unit === "minutes" && Number.isFinite(f.value)) {
+      totalMinutes += Math.round(f.value);
+    }
+  }
   return {
     favorites: favorites.length,
     ratings: ratings.length,
     shelves: visibleShelves.length,
     obsessions: obsessions.length,
+    completed: completedCount,
+    totalMinutes,
   };
+}
+
+async function resolveJournalHighlights(
+  db: Database,
+  deps: {
+    profiles: ProfileService;
+    audiencePolicy?: ContentAudiencePolicyService;
+  } & DisclosureDeps,
+  viewerId: string,
+  ownerId: string,
+  limit: number,
+) {
+  const isOwner = viewerId === ownerId;
+  const rows = await db
+    .select()
+    .from(schema.journalEntries)
+    .where(
+      and(
+        eq(schema.journalEntries.userId, ownerId),
+        inArray(schema.journalEntries.kind, ["quote", "highlight", "note"]),
+      ),
+    )
+    .orderBy(desc(schema.journalEntries.createdAt))
+    .limit(30);
+
+  const candidates = rows.map((r) => ({
+    ...r,
+    visibility: r.visibility as ContentVisibility,
+  }));
+
+  const permitted = isOwner
+    ? candidates
+    : deps.audiencePolicy
+      ? await deps.audiencePolicy.filterAndPrioritize(viewerId, candidates)
+      : candidates.filter((c) => c.visibility === "app");
+
+  const maxItems = Math.min(Math.max(limit, 1), 6);
+  const items: Array<{
+    id: string;
+    kind: string;
+    content: string;
+    note: string | null;
+    workTitle: string | null;
+    workHref: string | null;
+    createdAt: string;
+  }> = [];
+
+  for (const entry of permitted) {
+    if (items.length >= maxItems) break;
+    let workTitle: string | null = null;
+    let workHrefUrl: string | null = null;
+    if (entry.subjectType && entry.subjectId) {
+      const allowed = await isSubjectDisclosedToViewer(
+        db,
+        viewerId,
+        ownerId,
+        entry.subjectType,
+        entry.subjectId,
+        deps,
+      );
+      if (!allowed) continue;
+      const resolved = await resolveShelfSubject(
+        db,
+        entry.subjectType,
+        entry.subjectId,
+      );
+      if (resolved) {
+        workTitle = resolved.title;
+        workHrefUrl = resolved.href;
+      }
+    }
+    items.push({
+      id: entry.id,
+      kind: entry.kind,
+      content: entry.content,
+      note: entry.note ?? null,
+      workTitle,
+      workHref: workHrefUrl,
+      createdAt: entry.createdAt.toISOString(),
+    });
+  }
+  return items;
+}
+
+async function resolveFavoriteQuote(
+  db: Database,
+  deps: {
+    profiles: ProfileService;
+    audiencePolicy?: ContentAudiencePolicyService;
+  } & DisclosureDeps,
+  viewerId: string,
+  ownerId: string,
+  config: Record<string, unknown>,
+) {
+  const journalEntryId =
+    typeof config.journalEntryId === "string" && config.journalEntryId.trim()
+      ? config.journalEntryId.trim()
+      : null;
+  if (journalEntryId) {
+    const entry = await db.query.journalEntries.findFirst({
+      where: and(
+        eq(schema.journalEntries.id, journalEntryId),
+        eq(schema.journalEntries.userId, ownerId),
+      ),
+    });
+    if (entry) {
+      const canSee =
+        viewerId === ownerId ||
+        (deps.audiencePolicy
+          ? await deps.audiencePolicy.canViewRecord({
+              viewerUserId: viewerId,
+              ownerUserId: ownerId,
+              visibility: entry.visibility as ContentVisibility,
+            })
+          : entry.visibility === "app");
+      if (canSee) {
+        let sourceTitle: string | null =
+          typeof config.source === "string" ? config.source : null;
+        if (!sourceTitle && entry.subjectType && entry.subjectId) {
+          const allowed = await isSubjectDisclosedToViewer(
+            db,
+            viewerId,
+            ownerId,
+            entry.subjectType,
+            entry.subjectId,
+            deps,
+          );
+          if (allowed) {
+            const resolved = await resolveShelfSubject(
+              db,
+              entry.subjectType,
+              entry.subjectId,
+            );
+            sourceTitle = resolved?.title ?? null;
+          }
+        }
+        return {
+          quote: entry.content,
+          source: sourceTitle,
+          journalEntryId: entry.id,
+        };
+      }
+      return { quote: null, source: null };
+    }
+  }
+  return {
+    quote: typeof config.quote === "string" ? config.quote : null,
+    source: typeof config.source === "string" ? config.source : null,
+  };
+}
+
+async function resolveSharedInterests(
+  db: Database,
+  viewerId: string,
+  ownerId: string,
+  disclosureDeps: DisclosureDeps,
+): Promise<ProfileSharedInterestsView> {
+  if (viewerId === ownerId) {
+    return { commonFavorites: [], sharedClubs: [], sharedDomains: [] };
+  }
+  const [ownerFavs, viewerFavs, ownerClubs, viewerClubs] = await Promise.all([
+    db
+      .select({
+        subjectType: schema.userFavorites.subjectType,
+        subjectId: schema.userFavorites.subjectId,
+      })
+      .from(schema.userFavorites)
+      .where(eq(schema.userFavorites.userId, ownerId))
+      .limit(200),
+    db
+      .select({
+        subjectType: schema.userFavorites.subjectType,
+        subjectId: schema.userFavorites.subjectId,
+      })
+      .from(schema.userFavorites)
+      .where(eq(schema.userFavorites.userId, viewerId))
+      .limit(200),
+    db
+      .select({
+        id: schema.clubs.id,
+        name: schema.clubs.name,
+        visibility: schema.clubs.visibility,
+      })
+      .from(schema.clubMembers)
+      .innerJoin(schema.clubs, eq(schema.clubs.id, schema.clubMembers.clubId))
+      .where(eq(schema.clubMembers.userId, ownerId))
+      .limit(50),
+    db
+      .select({ clubId: schema.clubMembers.clubId })
+      .from(schema.clubMembers)
+      .where(eq(schema.clubMembers.userId, viewerId))
+      .limit(50),
+  ]);
+
+  const viewerFavKeys = new Set(
+    viewerFavs.map((f) => `${f.subjectType}:${f.subjectId}`),
+  );
+  const overlapFavs = ownerFavs.filter((f) =>
+    viewerFavKeys.has(`${f.subjectType}:${f.subjectId}`),
+  );
+
+  const commonFavorites: ProfileMediaItemView[] = [];
+  for (const fav of overlapFavs.slice(0, 6)) {
+    const allowed = await isSubjectDisclosedToViewer(
+      db,
+      viewerId,
+      ownerId,
+      fav.subjectType,
+      fav.subjectId,
+      disclosureDeps,
+    );
+    if (!allowed) continue;
+    const resolved = await resolveShelfSubject(
+      db,
+      fav.subjectType,
+      fav.subjectId,
+    );
+    if (resolved) {
+      commonFavorites.push({
+        subjectType: fav.subjectType,
+        subjectId: fav.subjectId,
+        title: resolved.title,
+        href: resolved.href,
+        coverFileId: resolved.coverFileId,
+      });
+    }
+  }
+
+  const viewerClubIds = new Set(viewerClubs.map((c) => c.clubId));
+  const sharedClubs = ownerClubs
+    .filter((c) => viewerClubIds.has(c.id))
+    .slice(0, 6);
+
+  const ownerDomains = new Set(ownerFavs.map((f) => f.subjectType));
+  const sharedDomains = [
+    ...new Set(
+      viewerFavs
+        .map((f) => f.subjectType)
+        .filter((d) => ownerDomains.has(d)),
+    ),
+  ].slice(0, 6);
+
+  return { commonFavorites, sharedClubs, sharedDomains };
+}
+
+async function resolveMediaPreferences(
+  db: Database,
+  deps: { profiles: ProfileService } & DisclosureDeps,
+  viewerId: string,
+  ownerId: string,
+  disclosure: OwnerDisclosureSettings,
+  sharedClubCache: Map<string, boolean>,
+): Promise<ProfileMediaPreferencesView | null> {
+  const canSeeStats = await canAccessAudience(
+    deps.profiles,
+    ownerId,
+    viewerId,
+    disclosure.statsVisibility,
+    sharedClubCache,
+    db,
+  );
+  if (!canSeeStats) return null;
+
+  const isOwner = viewerId === ownerId;
+  const domainCounts = new Map<string, number>();
+
+  const [factRows, favRows] = await Promise.all([
+    db
+      .select({
+        mediaType: schema.userStatFacts.mediaType,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(schema.userStatFacts)
+      .where(
+        isOwner
+          ? eq(schema.userStatFacts.userId, ownerId)
+          : and(
+              eq(schema.userStatFacts.userId, ownerId),
+              sql`${schema.userStatFacts.visibility} != 'private'`,
+            ),
+      )
+      .groupBy(schema.userStatFacts.mediaType),
+    db
+      .select({
+        subjectType: schema.userFavorites.subjectType,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(schema.userFavorites)
+      .where(eq(schema.userFavorites.userId, ownerId))
+      .groupBy(schema.userFavorites.subjectType),
+  ]);
+
+  for (const r of factRows) {
+    domainCounts.set(r.mediaType, (domainCounts.get(r.mediaType) ?? 0) + r.count);
+  }
+  for (const r of favRows) {
+    domainCounts.set(
+      r.subjectType,
+      (domainCounts.get(r.subjectType) ?? 0) + r.count,
+    );
+  }
+
+  const topDomains = [...domainCounts.entries()]
+    .filter(([, count]) => count > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([domain, count]) => ({ domain, count }));
+
+  return { topDomains };
 }
 
 async function resolveFavoritePerson(
@@ -1153,7 +1522,10 @@ async function resolveFavoritePerson(
 
 export async function resolveArtifactData(
   db: Database,
-  deps: { profiles: ProfileService } & DisclosureDeps,
+  deps: {
+    profiles: ProfileService;
+    audiencePolicy?: ContentAudiencePolicyService;
+  } & DisclosureDeps,
   viewerId: string,
   ownerId: string,
   artifactType: string,
@@ -1171,10 +1543,7 @@ export async function resolveArtifactData(
         items: await resolveFavoriteItems(db, viewerId, ownerId, limit, deps),
       };
     case "favorite-quote":
-      return {
-        quote: typeof config.quote === "string" ? config.quote : null,
-        source: typeof config.source === "string" ? config.source : null,
-      };
+      return resolveFavoriteQuote(db, deps, viewerId, ownerId, config);
     case "currently-reading":
       return {
         items: await resolveCurrentlyReading(
@@ -1218,6 +1587,16 @@ export async function resolveArtifactData(
           sharedClubCache,
         ),
       };
+    case "journal-highlights":
+      return {
+        items: await resolveJournalHighlights(
+          db,
+          deps,
+          viewerId,
+          ownerId,
+          limit,
+        ),
+      };
     case "stats":
       return resolveStats(
         db,
@@ -1245,6 +1624,9 @@ export async function buildViewerProfileView(
     achievements,
     libraryMembership,
     systemSettings,
+    socialRelationships,
+    federationPolicy,
+    audiencePolicy,
   } = deps;
   const disclosureDeps: DisclosureDeps = { libraryMembership, systemSettings };
   const viewerId = viewer.id;
@@ -1258,16 +1640,24 @@ export async function buildViewerProfileView(
     extended,
     links,
     followState,
+    relationshipStatus,
     obsessionRows,
     artifactRows,
     disclosure,
+    instanceFederationEnabled,
   ] = await Promise.all([
     platform.getProfileRow(user.id),
     platform.listLinks(user.id),
     platform.getFollowState(viewerId, user.id),
+    !isOwner && socialRelationships
+      ? socialRelationships.getRelationship(viewerId, user.id)
+      : Promise.resolve(null),
     platform.listObsessions(user.id),
     platform.listArtifacts(user.id),
     getOwnerDisclosureSettings(db, user.id),
+    federationPolicy
+      ? federationPolicy.isInstanceEnabled()
+      : Promise.resolve(false),
   ]);
   const sharedClubCache = new Map<string, boolean>();
 
@@ -1283,7 +1673,7 @@ export async function buildViewerProfileView(
     if (!isOwner && !row.isVisible) continue;
     const data = await resolveArtifactData(
       db,
-      { profiles, ...disclosureDeps },
+      { profiles, audiencePolicy, ...disclosureDeps },
       viewerId,
       user.id,
       row.artifactType,
@@ -1303,19 +1693,29 @@ export async function buildViewerProfileView(
     });
   }
   artifacts.sort((a, b) => a.sortOrder - b.sortOrder);
-  const profileGoals = await goals.listForProfile(user.id, isOwner);
-  // Profile visibility already passed here; grant rows still go through
-  // per-source visibility filtering inside the achievements service. When
-  // the module is disabled the surface is hidden (empty list).
-  const recentAchievements: ProfileAchievementView[] =
-    (await achievements.isEnabled())
-      ? await achievements.recentUserGrants({
-          viewer,
-          ownerId: user.id,
-          viewerMaySeeProfile: true,
-          limit: 6,
-        })
-      : [];
+  const [profileGoals, recentAchievements, sharedInterests, mediaPreferences] =
+    await Promise.all([
+      goals.listForProfile(user.id, isOwner),
+      (await achievements.isEnabled())
+        ? achievements.recentUserGrants({
+            viewer,
+            ownerId: user.id,
+            viewerMaySeeProfile: true,
+            limit: 6,
+          })
+        : Promise.resolve([] as ProfileAchievementView[]),
+      !isOwner
+        ? resolveSharedInterests(db, viewerId, user.id, disclosureDeps)
+        : Promise.resolve(undefined),
+      resolveMediaPreferences(
+        db,
+        { profiles, ...disclosureDeps },
+        viewerId,
+        user.id,
+        disclosure,
+        sharedClubCache,
+      ),
+    ]);
 
   return {
     id: user.id,
@@ -1333,10 +1733,26 @@ export async function buildViewerProfileView(
     profileVisibility:
       user.profileVisibility as ViewerProfileView["profileVisibility"],
     isOwner,
-    isFollowing: followState.isFollowing,
+    isFollowing: relationshipStatus?.isFollowing ?? followState.isFollowing,
+    relationship: relationshipStatus
+      ? {
+          isFollowing: relationshipStatus.isFollowing,
+          isFollower: relationshipStatus.isFollower,
+          isFriend: relationshipStatus.isFriend,
+          isMuted: relationshipStatus.isMuted,
+          isBlockedByViewer: relationshipStatus.isBlockedByViewer,
+          hasBlockedViewer: relationshipStatus.hasBlockedViewer,
+        }
+      : undefined,
+    federation: {
+      instanceEnabled: instanceFederationEnabled,
+      userEnabled: Boolean(user.federationEnabled),
+    },
+    sharedInterests,
+    mediaPreferences,
     counts: {
-      followers: followState.followers,
-      following: followState.following,
+      followers: relationshipStatus?.followersCount ?? followState.followers,
+      following: relationshipStatus?.followingCount ?? followState.following,
     },
     links,
     obsessions,

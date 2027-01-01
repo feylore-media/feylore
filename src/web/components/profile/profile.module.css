@@ -21,11 +21,15 @@
 }
 
 .profile[data-surface="contrast"] {
-  background: var(--color-surface-muted);
+  background: var(--color-surface-recessed);
   border-left: 1px solid var(--color-divider);
   border-right: 1px solid var(--color-divider);
   padding-left: var(--space-5);
   padding-right: var(--space-5);
+}
+
+.feedbackWrap {
+  margin-bottom: var(--space-3);
 }
 
 /* ---- Identity hero: compact banner, overlapping avatar -------------- */
@@ -48,7 +52,8 @@
 .banner,
 .bannerCompact {
   overflow: hidden;
-  background: var(--color-surface-muted);
+  background: var(--color-surface-recessed);
+  border-radius: var(--radius-sm);
   border-bottom: 1px solid var(--color-divider);
 }
 
@@ -87,7 +92,7 @@
 .avatarOverlap :global(span),
 .avatarFlat :global(img),
 .avatarFlat :global(span) {
-  border: 2px solid var(--color-paper);
+  border: 2px solid var(--color-canvas);
 }
 
 .identityBody {
@@ -108,6 +113,7 @@
 
 .profileName {
   font-family: var(--font-display);
+  font-weight: 400;
   font-size: 1.75rem;
   margin: 0;
   line-height: 1.2;
@@ -115,16 +121,26 @@
 }
 
 .profileHandle {
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   margin: var(--space-1) 0;
   font-size: 0.9375rem;
   overflow-wrap: anywhere;
 }
 
+.identityBadges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
 .pronouns {
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
+  font-family: var(--font-ui);
+  font-size: 0.9375rem;
   font-style: italic;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .profileBio {
@@ -204,23 +220,125 @@
   text-decoration: none;
 }
 
+.visitorActions,
 .ownerActions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   flex-shrink: 0;
 }
 
-.editLink:hover,
-.editLink:focus-visible {
-  text-decoration: underline;
+.headerFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
 }
 
 .followCounts {
-  margin: var(--space-3) 0 0;
-  color: var(--color-ink-muted);
+  margin: 0;
+  color: var(--color-text-muted);
   font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.mediaPreferences {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.sharedInterests {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-divider);
+}
+
+.sharedClubsRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.sharedClubChip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 0.8125rem;
+  text-decoration: none;
+}
+
+.sharedClubChip:hover,
+.sharedClubChip:focus-visible {
+  border-color: var(--profile-accent);
+  color: var(--profile-accent);
+}
+
+.profileTabsSection {
+  margin-top: var(--space-7);
+}
+
+.tabularNum {
+  font-variant-numeric: tabular-nums;
+}
+
+.journalHighlightsList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-4);
+}
+
+.journalHighlightItem {
+  border-left: 2px solid var(--color-border-subtle);
+  padding-left: var(--space-3);
+}
+
+.journalQuote {
+  margin: 0;
+  font-family: var(--font-reading);
+  font-size: 0.9375rem;
+  line-height: 1.65;
+  color: var(--color-text);
+}
+
+.journalQuote p {
+  margin: 0;
+}
+
+.journalNoteBody {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: var(--color-text);
+}
+
+.journalWorkAttribution {
+  margin: var(--space-1) 0 0;
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
+.journalWorkAttribution a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.journalWorkAttribution a:hover,
+.journalWorkAttribution a:focus-visible {
+  color: var(--profile-accent);
+  text-decoration: underline;
 }
 
 .profileTabs {
@@ -359,19 +477,20 @@
 }
 
 .profileArtifactTitle {
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
+  font-weight: 600;
   font-size: 0.75rem;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   line-height: 1.5;
   overflow-wrap: break-word;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   margin: 0 0 var(--space-3);
   max-width: 100%;
 }
 
 .artifactMeta {
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   font-size: 0.875rem;
 }
 
@@ -448,7 +567,28 @@ a.presenceTitle:focus-visible {
 .artPortrait {
   display: block;
   overflow: hidden;
-  background: var(--color-surface-muted);
+  background: var(--color-surface-recessed);
+  border-radius: var(--radius-sm);
+  transition: transform 180ms ease;
+}
+
+:global([data-motion-profile="full"]) .mediaLink:hover .artCover,
+:global([data-motion-profile="full"]) .mediaLink:hover .artPortrait {
+  transform: translateY(-2px);
+}
+
+:global([data-motion-profile="reduced"]) .artCover,
+:global([data-motion-profile="reduced"]) .artPortrait,
+:global([data-motion-profile="off"]) .artCover,
+:global([data-motion-profile="off"]) .artPortrait {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .artCover,
+  .artPortrait {
+    transition: none;
+  }
 }
 
 .artCover {

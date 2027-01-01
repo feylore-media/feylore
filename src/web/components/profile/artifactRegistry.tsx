@@ -5,6 +5,7 @@ import type {
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { UserIdentity } from "../users";
+import { AnimatedNumber } from "../../motion";
 import { ProfileCover, ProfilePortrait } from "./ProfileArtwork";
 import styles from "./profile.module.css";
 
@@ -450,6 +451,52 @@ function ActivityRenderer({ data, owner }: ArtifactRendererProps) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Journal highlights — shared quotes, highlights & reading notes.     */
+/* ------------------------------------------------------------------ */
+
+function JournalHighlightsRenderer({ data }: ArtifactRendererProps) {
+  const items = asItems(data).slice(0, 4);
+  if (items.length === 0) return null;
+  return (
+    <ol className={styles.journalHighlightsList}>
+      {items.map((item, index) => {
+        const id = str(item.id, String(index));
+        const kind = str(item.kind, "note");
+        const content = str(item.content, "").trim();
+        if (!content) return null;
+        const note =
+          typeof item.note === "string" && item.note.trim()
+            ? item.note.trim()
+            : null;
+        const workTitle = str(item.workTitle, "");
+        const workLink = href(item.workHref);
+        return (
+          <li key={id} className={styles.journalHighlightItem}>
+            {kind === "quote" || kind === "highlight" ? (
+              <blockquote className={styles.journalQuote}>
+                <p>“{content}”</p>
+              </blockquote>
+            ) : (
+              <p className={styles.journalNoteBody}>{content}</p>
+            )}
+            {note && <p className={styles.artifactMeta}>{note}</p>}
+            {workTitle && (
+              <p className={styles.journalWorkAttribution}>
+                {workLink ? (
+                  <Link to={workLink}>— {workTitle}</Link>
+                ) : (
+                  <span>— {workTitle}</span>
+                )}
+              </p>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Stats — numbers, not a dashboard.                                   */
 /* ------------------------------------------------------------------ */
 
@@ -458,19 +505,39 @@ function StatsRenderer({ data }: ArtifactRendererProps) {
   const favorites = typeof data.favorites === "number" ? data.favorites : 0;
   const ratings = typeof data.ratings === "number" ? data.ratings : 0;
   const shelves = typeof data.shelves === "number" ? data.shelves : 0;
+  const completed = typeof data.completed === "number" ? data.completed : 0;
+  const totalMinutes =
+    typeof data.totalMinutes === "number" ? data.totalMinutes : 0;
   // All-zero stats communicate nothing; suppress the section entirely
   // rather than rendering an empty dashboard widget.
-  if (favorites === 0 && ratings === 0 && shelves === 0) return null;
-  const entries: Array<[string, number]> = [
-    ["Favorites", favorites],
-    ["Ratings", ratings],
-    ["Shelves", shelves],
+  if (
+    favorites === 0 &&
+    ratings === 0 &&
+    shelves === 0 &&
+    completed === 0 &&
+    totalMinutes === 0
+  ) {
+    return null;
+  }
+  const entries: Array<{ label: string; value: number; suffix?: string }> = [
+    ...(completed > 0 ? [{ label: "Completed", value: completed }] : []),
+    ...(totalMinutes >= 60
+      ? [{ label: "Hours", value: Math.round(totalMinutes / 60), suffix: "h" }]
+      : totalMinutes > 0
+        ? [{ label: "Minutes", value: totalMinutes, suffix: "m" }]
+        : []),
+    { label: "Favorites", value: favorites },
+    { label: "Ratings", value: ratings },
+    { label: "Shelves", value: shelves },
   ];
   return (
     <dl className={styles.statsRow}>
-      {entries.map(([label, value]) => (
+      {entries.map(({ label, value, suffix }) => (
         <div key={label} className={styles.stat}>
-          <dd>{value}</dd>
+          <dd>
+            <AnimatedNumber value={value} />
+            {suffix ?? ""}
+          </dd>
           <dt>{label}</dt>
         </div>
       ))}
@@ -562,12 +629,19 @@ export const ARTIFACT_REGISTRY: Record<
     render: (props) => ActivityRenderer(props),
     configHint: "Respects activity visibility.",
   },
+  "journal-highlights": {
+    type: "journal-highlights",
+    label: "Shared journal & quotes",
+    allowedSizes: ["medium", "wide"],
+    render: (props) => JournalHighlightsRenderer(props),
+    configHint: "Shows shared journal quotes and notes respecting entry visibility.",
+  },
   stats: {
     type: "stats",
     label: "Stats",
     allowedSizes: ["small", "medium"],
     render: (props) => StatsRenderer(props),
-    configHint: "Counts only, no decorative dashboard.",
+    configHint: "Counts and consumption summary, no decorative dashboard.",
   },
 };
 

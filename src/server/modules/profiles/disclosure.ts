@@ -43,17 +43,29 @@ export async function canAccessAudience(
   viewerId: string | null,
   audience: AudienceVisibility,
   sharedClubCache?: Map<string, boolean>,
+  db?: Database,
 ): Promise<boolean> {
   if (!viewerId) return false;
   if (viewerId === ownerId) return true;
   if (audience === "private") return false;
+  if (await profiles.isBlockedBetween(ownerId, viewerId)) return false;
   if (audience === "app") return true;
   const key = `${viewerId}:${ownerId}`;
   const cached = sharedClubCache?.get(key);
   if (cached !== undefined) return cached;
-  const shared = await profiles.usersShareClub(viewerId, ownerId);
-  sharedClubCache?.set(key, shared);
-  return shared;
+  let allowed = await profiles.usersShareClub(viewerId, ownerId);
+  if (!allowed && db) {
+    const follow = await db.query.userFollows.findFirst({
+      where: and(
+        eq(schema.userFollows.followerUserId, viewerId),
+        eq(schema.userFollows.followedUserId, ownerId),
+      ),
+      columns: { followedUserId: true },
+    });
+    allowed = Boolean(follow);
+  }
+  sharedClubCache?.set(key, allowed);
+  return allowed;
 }
 
 export function moduleForSubjectType(subjectType: string): {
@@ -63,6 +75,8 @@ export function moduleForSubjectType(subjectType: string): {
   switch (subjectType) {
     case "book":
       return { kind: "media", id: "books" };
+    case "comic":
+      return { kind: "media", id: "comics" };
     case "audiobook":
       return { kind: "media", id: "audiobooks" };
     case "podcast":
@@ -152,12 +166,12 @@ export async function isSubjectDisclosedToViewer(
   if (viewerId === ownerId) return true;
 
   try {
-    if (subjectType === "book") {
+    if (subjectType === "book" || subjectType === "comic") {
       if (
         await hasLibraryMembership(
           db,
           viewerId,
-          "book",
+          subjectType,
           subjectId,
           deps.libraryMembership,
         )
@@ -167,7 +181,7 @@ export async function isSubjectDisclosedToViewer(
       const holding = await db.query.physicalHoldings.findFirst({
         where: and(
           eq(schema.physicalHoldings.userId, viewerId),
-          eq(schema.physicalHoldings.workType, "book"),
+          eq(schema.physicalHoldings.workType, subjectType),
           eq(schema.physicalHoldings.workId, subjectId),
         ),
         columns: { id: true },

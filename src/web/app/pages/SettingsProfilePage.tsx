@@ -220,7 +220,7 @@ export function SettingsProfilePage() {
         title={t("profileSettings", { defaultValue: "Profile" })}
         description={t("profilePageDescription", {
           defaultValue:
-            "Customize your public identity, banner, profile appearance, featured artifacts, and guestbook.",
+            "Customize your public identity, banner, profile appearance, and featured showcases.",
         })}
         actions={
           user ? (
