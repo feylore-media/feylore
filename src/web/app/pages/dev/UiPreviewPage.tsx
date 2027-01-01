@@ -76,6 +76,7 @@ import previewStyles from "./ui-preview.module.css";
 import { AudioItemRow } from "../../../components/ui/AudioItemRow";
 import { PeopleEntityCollection } from "../../../components/people/PeopleEntityCollection";
 import type { PeopleEntityCard } from "@shared/people";
+import { VisualReferenceStudio } from "./VisualReferenceStudio";
 
 const COLOR_ROLES = [
   "paper",
@@ -184,21 +185,24 @@ export function UiPreviewPage() {
 
       <nav className={previewStyles.toc} aria-label="Gallery sections">
         {[
-          "Contracts",
-          "Foundation",
-          "Indicators",
-          "Controls",
-          "Forms",
-          "Overlays",
-          "Advanced",
-          "Motion",
-          "Widgets",
-        ].map((section) => (
-          <a key={section} href={`#${section.toLowerCase()}`}>
-            {section}
+          ["Visual Reference", "visual-reference"],
+          ["Contracts", "contracts"],
+          ["Foundation", "foundation"],
+          ["Indicators", "indicators"],
+          ["Controls", "controls"],
+          ["Forms", "forms"],
+          ["Overlays", "overlays"],
+          ["Advanced", "advanced"],
+          ["Motion", "motion"],
+          ["Widgets", "widgets"],
+        ].map(([label, id]) => (
+          <a key={id} href={`#${id}`}>
+            {label}
           </a>
         ))}
       </nav>
+
+      <VisualReferenceStudio />
 
       <section id="contracts" className={previewStyles.panel}>
         <h2>Contracts</h2>
@@ -330,8 +334,11 @@ export function UiPreviewPage() {
       <section id="controls" className={previewStyles.panel}>
         <h2>Controls</h2>
         <div className={previewStyles.row}>
-          <Button>Default</Button>
           <Button variant="primary">Primary</Button>
+          <Button variant="tonal">Tonal</Button>
+          <Button>Default</Button>
+          <Button variant="subtle">Subtle</Button>
+          <Button variant="dangerSubtle">De-emphasized Delete</Button>
           <Button disabled>Disabled</Button>
           <Checkbox defaultSelected>Include unfinished</Checkbox>
           <Switch isSelected={switchOn} onChange={setSwitchOn}>

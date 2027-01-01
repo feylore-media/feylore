@@ -39,6 +39,14 @@
     var(--motion-ease-standard) both;
 }
 
+.motionSurface[data-effect="icon-pop"][data-active="true"] {
+  animation: feylore-icon-pop 210ms var(--motion-ease-standard);
+}
+
+.motionSurface[data-effect="panel"] {
+  animation: feylore-panel-in 170ms var(--motion-ease-standard) both;
+}
+
 @keyframes feylore-reveal {
   from {
     opacity: 0;
@@ -50,6 +58,112 @@
   }
 }
 
+@keyframes feylore-icon-pop {
+  0% {
+    transform: scale(0.86);
+  }
+  55% {
+    transform: scale(1.14);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes feylore-panel-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Sliding bubble selection indicator — Animate UI pattern adapted to native CSS */
+.feyloreBubbleContainer {
+  position: relative;
+}
+
+.feyloreBubbleIndicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: var(--radius-sm);
+  background: var(--color-tonal-bg, var(--color-accent-subtle));
+  transition:
+    transform 200ms var(--motion-ease-standard),
+    width 200ms var(--motion-ease-standard),
+    height 200ms var(--motion-ease-standard),
+    opacity 150ms var(--motion-ease-standard);
+}
+
+.feyloreBubbleIndicator[data-variant="raised"] {
+  background: var(--color-surface-raised, var(--color-surface));
+  border: 1px solid var(--color-border-subtle, var(--color-border));
+  box-shadow: var(--shadow-control);
+}
+
+.feyloreBubbleIndicator[data-variant="underline"] {
+  border-radius: 2px 2px 0 0;
+  background: var(--color-accent);
+}
+
+/* Continuous discovery shelf — Motion Primitives Infinite Slider pattern */
+.feyloreContinuousViewport {
+  overflow: hidden;
+  min-width: 0;
+}
+
+.feyloreContinuousTrack {
+  display: flex;
+  gap: var(--space-4);
+  width: max-content;
+  animation: feylore-continuous-scroll var(--shelf-duration, 38s) linear
+    infinite;
+}
+
+.feyloreContinuousViewport:hover .feyloreContinuousTrack,
+.feyloreContinuousViewport:focus-within .feyloreContinuousTrack,
+.feyloreContinuousTrack[data-paused="true"] {
+  animation-play-state: paused;
+}
+
+@keyframes feylore-continuous-scroll {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+/* Profile: Reduced — brief selection, simplified fade, no lift/continuous/decorative */
+[data-motion-profile="reduced"] .motionSurface[data-effect="lift"]:hover,
+[data-motion-profile="reduced"]
+  .motionSurface[data-effect="lift"][data-active="true"] {
+  transform: none;
+}
+
+[data-motion-profile="reduced"] .motionSurface[data-effect="icon-pop"] {
+  animation: none;
+}
+
+[data-motion-profile="reduced"] .feyloreBubbleIndicator {
+  transition-duration: 90ms;
+}
+
+[data-motion-profile="reduced"] .feyloreContinuousTrack {
+  animation: none;
+}
+
+/* Profile: Off or legacy decorative-motion disabled — instant transitions */
+[data-motion-profile="off"] .motionSurface,
+[data-motion-profile="off"] .motionSurface:hover,
+[data-motion-profile="off"] .motionSurface:active,
 html[data-decorative-motion="disabled"] .motionSurface,
 html[data-decorative-motion="disabled"] .motionSurface:hover,
 html[data-decorative-motion="disabled"] .motionSurface:active {
@@ -57,4 +171,22 @@ html[data-decorative-motion="disabled"] .motionSurface:active {
   filter: none !important;
   animation: none !important;
   transition: none !important;
+}
+
+[data-motion-profile="off"] .feyloreBubbleIndicator {
+  transition: none !important;
+}
+
+[data-motion-profile="off"] .feyloreContinuousTrack {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feyloreContinuousTrack {
+    animation: none !important;
+  }
+
+  .feyloreBubbleIndicator {
+    transition-duration: 90ms;
+  }
 }

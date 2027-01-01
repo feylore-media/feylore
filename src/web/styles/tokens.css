@@ -8,12 +8,16 @@
 
 :root {
   --font-display: "Libre Baskerville", Georgia, serif;
+  --font-display-weight: 400;
   --font-ui: "Source Sans 3", system-ui, sans-serif;
   --font-reading: "Literata", Georgia, serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 
+  --radius-xs: 4px;
   --radius-sm: 4px;
   --radius-md: 6px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
   --shadow-md: 0 2px 8px rgb(20 19 24 / 12%);
   --motion-duration-fast: 150ms;
   --motion-duration-normal: 160ms;

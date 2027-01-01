@@ -1,0 +1,59 @@
+.group {
+  display: inline-flex;
+  align-items: center;
+}
+
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--color-tonal-bg, var(--color-accent-subtle));
+  color: var(--color-accent);
+  border: 2px solid var(--color-surface, var(--color-canvas));
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  transition: transform var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.sm .avatar {
+  width: 1.65rem;
+  height: 1.65rem;
+  font-size: 0.65rem;
+}
+
+.md .avatar {
+  width: 2rem;
+  height: 2rem;
+  font-size: 0.75rem;
+}
+
+.avatar + .avatar {
+  margin-inline-start: -0.45rem;
+}
+
+.group:hover .avatar + .avatar {
+  transform: translate3d(2px, 0, 0);
+}
+
+.overflow {
+  background: var(--color-surface-raised, var(--color-surface-muted));
+  color: var(--color-text-muted);
+}
+
+.img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+:global([data-motion-profile="reduced"]) .avatar,
+:global([data-motion-profile="off"]) .avatar {
+  transition: none;
+}
+
+:global([data-motion-profile="reduced"]) .group:hover .avatar + .avatar,
+:global([data-motion-profile="off"]) .group:hover .avatar + .avatar {
+  transform: none;
+}

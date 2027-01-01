@@ -4,6 +4,8 @@ import {
   Button as AriaButton,
   Heading,
 } from "react-aria-components";
+import { Icon } from "../icons/Icon";
+import { UiCollapseIcon } from "../icons/ui-icons";
 import styles from "./advanced.module.css";
 
 export function Disclosure({
@@ -24,11 +26,14 @@ export function Disclosure({
     >
       <Heading className={styles.disclosureHeading}>
         <AriaButton slot="trigger" className={styles.disclosureTrigger}>
-          {title}
+          <span>{title}</span>
+          <span className={styles.disclosureChevron} aria-hidden="true">
+            <Icon icon={UiCollapseIcon} size="sm" />
+          </span>
         </AriaButton>
       </Heading>
       <DisclosurePanel className={styles.disclosurePanel}>
-        {children}
+        <div className={styles.disclosureInner}>{children}</div>
       </DisclosurePanel>
     </AriaDisclosure>
   );

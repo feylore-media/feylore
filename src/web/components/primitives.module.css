@@ -1,25 +1,62 @@
-.button,
-button.button {
+.button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
   min-height: var(--control-height);
   padding: 0 var(--control-padding-x);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-subtle, var(--color-border));
   border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text);
+  box-shadow: var(--surface-highlight);
   cursor: pointer;
   font-size: var(--control-font-size);
   line-height: 1.25;
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
+  transition:
+    background var(--motion-duration-fast) var(--motion-ease-standard),
+    border-color var(--motion-duration-fast) var(--motion-ease-standard),
+    color var(--motion-duration-fast) var(--motion-ease-standard);
 }
 
 .button:hover {
-  border-color: var(--color-accent);
+  background: var(--color-surface-raised);
+  border-color: var(--color-border-strong, var(--color-border));
+}
+
+.button[aria-pressed="true"] {
+  background: var(--color-tonal-bg, var(--color-accent-subtle));
+  border-color: var(--color-tonal-border, var(--color-accent-muted));
+  color: var(--color-accent);
+}
+
+.buttonBusy {
+  cursor: wait;
+}
+
+.spinner {
+  width: 0.85em;
+  height: 0.85em;
+  border-radius: 999px;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  animation: feylore-spin 700ms linear infinite;
+}
+
+@keyframes feylore-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+    border-style: dotted;
+  }
 }
 
 .button:focus-visible,
@@ -38,9 +75,11 @@ button.button {
   composes: button;
   min-height: var(--control-height-lg);
   padding: 0 var(--control-padding-x-lg);
-  background: var(--color-text);
-  color: var(--color-paper);
-  border-color: var(--color-text);
+  background: var(--color-accent);
+  color: var(--color-accent-text, var(--color-paper));
+  border-color: color-mix(in srgb, var(--color-accent) 75%, transparent);
+  box-shadow: var(--shadow-control);
+  font-weight: 600;
 }
 
 .buttonPrimary svg {
@@ -48,13 +87,28 @@ button.button {
 }
 
 .buttonPrimary:hover {
-  opacity: 0.9;
+  background: var(--color-accent-hover, var(--color-accent));
+  border-color: var(--color-accent-hover, var(--color-accent));
+}
+
+.buttonTonal {
+  composes: button;
+  background: var(--color-tonal-bg, var(--color-accent-subtle));
+  color: var(--color-accent);
+  border-color: var(--color-tonal-border, transparent);
+  box-shadow: var(--surface-highlight);
+}
+
+.buttonTonal:hover {
+  background: var(--color-tonal-hover, var(--color-accent-subtle));
+  border-color: var(--color-accent-muted);
 }
 
 .buttonSubtle {
   composes: button;
   background: transparent;
   border-color: transparent;
+  box-shadow: none;
   color: var(--color-text-muted);
 }
 
@@ -62,6 +116,65 @@ button.button {
   background: var(--color-surface-muted);
   border-color: transparent;
   color: var(--color-text);
+}
+
+.buttonSubtle[aria-pressed="true"] {
+  background: var(--color-tonal-bg, var(--color-accent-subtle));
+  border-color: transparent;
+  color: var(--color-accent);
+}
+
+.button[aria-pressed="true"] svg,
+.buttonSubtle[aria-pressed="true"] svg {
+  animation: feylore-icon-toggle 200ms var(--motion-ease-standard);
+}
+
+@keyframes feylore-icon-toggle {
+  0% {
+    transform: scale(0.84);
+  }
+  55% {
+    transform: scale(1.14);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+:global([data-motion-profile="reduced"]) .button[aria-pressed="true"] svg,
+:global([data-motion-profile="reduced"]) .buttonSubtle[aria-pressed="true"] svg,
+:global([data-motion-profile="off"]) .button[aria-pressed="true"] svg,
+:global([data-motion-profile="off"]) .buttonSubtle[aria-pressed="true"] svg {
+  animation: none;
+}
+
+.buttonDanger {
+  composes: button;
+  min-height: var(--control-height-lg);
+  padding: 0 var(--control-padding-x-lg);
+  background: var(--color-danger-solid, var(--color-danger));
+  color: var(--color-danger-text, #ffffff);
+  border-color: var(--color-danger-solid, var(--color-danger));
+  box-shadow: var(--shadow-control);
+  font-weight: 600;
+}
+
+.buttonDanger:hover {
+  filter: brightness(1.06);
+  border-color: var(--color-danger-solid, var(--color-danger));
+}
+
+.buttonDangerSubtle {
+  composes: button;
+  background: transparent;
+  border-color: transparent;
+  color: var(--color-text-muted);
+}
+
+.buttonDangerSubtle:hover {
+  background: var(--color-danger-subtle);
+  border-color: color-mix(in srgb, var(--color-danger) 35%, transparent);
+  color: var(--color-danger);
 }
 
 .buttonSm {
@@ -192,17 +305,54 @@ button.button {
 }
 
 .checkBox {
-  width: 1rem;
-  height: 1rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.05rem;
+  height: 1.05rem;
+  border: 1px solid var(--color-border-strong, var(--color-border));
+  border-radius: var(--radius-xs, 4px);
+  background: var(--color-surface-recessed, var(--color-surface));
+  transition:
+    background var(--motion-duration-fast) var(--motion-ease-standard),
+    border-color var(--motion-duration-fast) var(--motion-ease-standard),
+    transform var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.checkBox::after {
+  content: "";
+  width: 0.42rem;
+  height: 0.24rem;
+  border-inline-start: 2px solid var(--color-accent-text, var(--color-paper));
+  border-bottom: 2px solid var(--color-accent-text, var(--color-paper));
+  transform: translateY(-1px) rotate(-45deg) scale(0);
+  opacity: 0;
+  transition:
+    transform 160ms var(--motion-ease-standard),
+    opacity 120ms var(--motion-ease-standard);
 }
 
 .check[data-selected] .checkBox {
   background: var(--color-accent);
   border-color: var(--color-accent);
-  box-shadow: inset 0 0 0 2px var(--color-paper);
+  box-shadow: none;
+}
+
+.check[data-selected] .checkBox::after {
+  transform: translateY(-1px) rotate(-45deg) scale(1);
+  opacity: 1;
+}
+
+.check[data-pressed] .checkBox {
+  transform: scale(0.92);
+}
+
+:global([data-motion-profile="off"]) .checkBox,
+:global([data-motion-profile="off"]) .checkBox::after,
+:global([data-motion-profile="off"]) .switchTrack,
+:global([data-motion-profile="off"]) .switchTrack::after {
+  transition: none !important;
 }
 
 .check[data-disabled] {

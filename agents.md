@@ -327,7 +327,7 @@ Do not create desktop-only architecture and promise to fix mobile later.
 
 Feylore is a personal library, not an enterprise dashboard. Dark-first, content-focused design is the default.
 
-Follow [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md) for UI implementation rules for existing token and interaction specifications. Report contradictions rather than silently replacing established design decisions.
+Follow [DESIGN.md](DESIGN.md) for UI implementation rules, visual foundations, iconography, motion profiles, and interaction specifications. Report contradictions rather than silently replacing established design decisions.
 
 **UI 1.0 compliance is a permanent repository-level requirement:**
 
@@ -832,7 +832,7 @@ Commands: inspect package scripts before use. Established commands include `pnpm
 - `docs/V1-SCOPE.md`: approved product scope.
 - `docs/ARCHITECTURE.md`, `docs/MEDIA-MODEL.md`: architecture and identity.
 - `docs/API.md`, `docs/AUTHORIZATION.md`: API and permission contracts.
-- `docs/DESIGN-SYSTEM.md`: implemented visual tokens and patterns.
+- `DESIGN.md`: authoritative visual, theme, iconography, interaction, and motion design contract (replaces `docs/DESIGN-SYSTEM.md`).
 - `docs/DEVELOPMENT.md`: development setup and commands.
 - `docs/todo.md`: outstanding work, not product authority.
 - Feature specifications: detailed behavior within approved scope.

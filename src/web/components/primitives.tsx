@@ -17,8 +17,28 @@ export { SegmentedControl } from "./ui/SegmentedControl";
 
 type NativeClick = React.MouseEventHandler<HTMLButtonElement>;
 
+export type ButtonVariant =
+  "default" | "primary" | "tonal" | "subtle" | "danger" | "dangerSubtle";
+
+function buttonVariantClass(variant: ButtonVariant): string {
+  switch (variant) {
+    case "primary":
+      return styles.buttonPrimary;
+    case "tonal":
+      return styles.buttonTonal;
+    case "subtle":
+      return styles.buttonSubtle;
+    case "danger":
+      return styles.buttonDanger;
+    case "dangerSubtle":
+      return styles.buttonDangerSubtle;
+    default:
+      return styles.button;
+  }
+}
+
 export interface ButtonProps {
-  variant?: "default" | "primary" | "subtle";
+  variant?: ButtonVariant;
   size?: "sm" | "md" | "lg";
   iconOnly?: boolean;
   className?: string;
@@ -29,6 +49,7 @@ export interface ButtonProps {
   onPress?: (event: PressEvent) => void;
   isDisabled?: boolean;
   disabled?: boolean;
+  isBusy?: boolean;
   type?: "button" | "submit" | "reset";
   id?: string;
   form?: string;
@@ -68,19 +89,20 @@ export function Button({
   onPress,
   disabled,
   isDisabled,
+  isBusy = false,
   type = "button",
   children,
   ...props
 }: ButtonProps) {
-  const variantCls =
-    variant === "primary"
-      ? styles.buttonPrimary
-      : variant === "subtle"
-        ? styles.buttonSubtle
-        : styles.button;
+  const variantCls = buttonVariantClass(variant);
   const sizeCls =
     size === "sm" ? styles.buttonSm : size === "lg" ? styles.buttonLg : "";
-  const cls = [variantCls, sizeCls, iconOnly ? styles.buttonIcon : ""]
+  const cls = [
+    variantCls,
+    sizeCls,
+    iconOnly ? styles.buttonIcon : "",
+    isBusy ? styles.buttonBusy : "",
+  ]
     .filter(Boolean)
     .join(" ");
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -104,11 +126,13 @@ export function Button({
       {...props}
       ref={buttonRef}
       type={type}
-      isDisabled={isDisabled ?? disabled}
+      isDisabled={isDisabled ?? disabled ?? isBusy}
+      aria-busy={isBusy || undefined}
       className={`motionSurface ${cls} ${className}`}
       data-effect="press"
       onPress={onPress}
     >
+      {isBusy ? <span className={styles.spinner} aria-hidden="true" /> : null}
       {children}
     </AriaButton>
   );
@@ -120,15 +144,10 @@ export function ButtonLink({
   className = "",
   ...props
 }: LinkProps & {
-  variant?: "default" | "primary" | "subtle";
+  variant?: ButtonVariant;
   size?: "sm" | "md" | "lg";
 }) {
-  const variantCls =
-    variant === "primary"
-      ? styles.buttonPrimary
-      : variant === "subtle"
-        ? styles.buttonSubtle
-        : styles.button;
+  const variantCls = buttonVariantClass(variant);
   const sizeCls =
     size === "sm" ? styles.buttonSm : size === "lg" ? styles.buttonLg : "";
   return (

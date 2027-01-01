@@ -49,6 +49,14 @@ export {
   CollectionDensityControl,
   type CollectionDensity,
 } from "./CollectionDensity";
+export { GridScaleControl } from "./GridScaleControl";
+export {
+  gridScaleToMinWidth,
+  GRID_SCALE_MIN,
+  GRID_SCALE_MAX,
+  GRID_SCALE_DEFAULT,
+} from "./grid-scale";
+export { AvatarGroup, type AvatarGroupMember } from "./AvatarGroup";
 export { DataTable, type DataTableColumn } from "./DataTable";
 export { ComparisonView } from "./ComparisonView";
 export { StepList } from "./StepList";

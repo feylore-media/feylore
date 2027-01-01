@@ -4,17 +4,23 @@
   min-width: 0;
 }
 
+.tabListHost {
+  min-width: 0;
+}
+
 .tabList {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
   padding: var(--space-1);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-subtle, var(--color-border));
   border-radius: var(--radius-md);
-  background: var(--color-surface-muted);
+  background: var(--color-surface-recessed, var(--color-surface-muted));
 }
 
 .tab {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -29,6 +35,7 @@
   cursor: pointer;
   outline: none;
   user-select: none;
+  transition: color var(--motion-duration-fast) var(--motion-ease-standard);
 }
 
 .tab:hover:not([data-disabled]) {
@@ -36,9 +43,9 @@
 }
 
 .tab[data-selected] {
-  background: var(--color-surface);
+  background: transparent;
   color: var(--color-text);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  box-shadow: none;
 }
 
 .tab[data-focus-visible] {
@@ -60,4 +67,39 @@
   outline: 2px solid var(--color-accent);
   outline-offset: 4px;
   border-radius: var(--radius-sm);
+}
+
+/* Editorial underline variant — unboxed hairline tab bar for Media Detail & Social */
+.tabs[data-variant="underline"] .tabList {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  gap: var(--space-5);
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--color-divider);
+  border-radius: 0;
+  background: transparent;
+}
+
+.tabs[data-variant="underline"] .tab {
+  position: relative;
+  flex-shrink: 0;
+  white-space: nowrap;
+  min-height: 2.5rem;
+  padding: var(--space-2) 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-text-muted);
+}
+
+.tabs[data-variant="underline"] .tab:hover:not([data-disabled]) {
+  color: var(--color-text);
+}
+
+.tabs[data-variant="underline"] .tab[data-selected] {
+  background: transparent;
+  color: var(--color-text);
+  box-shadow: none;
 }

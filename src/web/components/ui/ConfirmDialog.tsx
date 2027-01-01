@@ -31,6 +31,7 @@ export function ConfirmDialog({
   description,
   confirmLabel,
   cancelLabel = "Cancel",
+  tone = "default",
   busy = false,
   onConfirm,
 }: ConfirmDialogProps) {
@@ -51,7 +52,7 @@ export function ConfirmDialog({
           </Button>
           <Button
             type="button"
-            variant="primary"
+            variant={tone === "danger" ? "danger" : "primary"}
             disabled={busy}
             onClick={() => void onConfirm()}
           >

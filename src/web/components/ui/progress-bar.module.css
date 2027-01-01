@@ -11,5 +11,10 @@
   height: 100%;
   border-radius: inherit;
   background: var(--color-accent);
-  transition: width var(--motion-duration-short, 160ms) ease-out;
+  transition: width var(--motion-duration-normal, 160ms)
+    var(--motion-ease-standard, ease-out);
+}
+
+:global([data-motion-profile="off"]) .fill {
+  transition: none;
 }

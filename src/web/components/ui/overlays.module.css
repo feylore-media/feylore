@@ -22,12 +22,44 @@
 
 .popover,
 .menuPopover {
-  background: var(--color-surface-raised);
-  border: 1px solid var(--color-border);
+  background: var(--color-surface-floating, var(--color-surface-raised));
+  border: 1px solid var(--color-border-subtle, var(--color-border));
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-md);
-  padding: var(--space-2);
+  box-shadow: var(--shadow-floating, var(--shadow-md));
+  padding: var(--space-1);
   outline: none;
+  transform-origin: top center;
+  animation: feylore-popover-in 150ms var(--motion-ease-standard);
+}
+
+@keyframes feylore-popover-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+:global([data-motion-profile="reduced"]) .popover,
+:global([data-motion-profile="reduced"]) .menuPopover {
+  animation: feylore-popover-fade 100ms var(--motion-ease-standard);
+}
+
+@keyframes feylore-popover-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+:global([data-motion-profile="off"]) .popover,
+:global([data-motion-profile="off"]) .menuPopover {
+  animation: none;
 }
 
 .popoverDialog {
@@ -40,25 +72,77 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--color-border);
+  min-height: var(--control-height);
+  padding: 0 var(--control-padding-x);
+  border: 1px solid var(--color-border-subtle, var(--color-border));
   border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text);
+  font-size: var(--control-font-size);
   cursor: pointer;
   font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background var(--motion-duration-fast) var(--motion-ease-standard),
+    border-color var(--motion-duration-fast) var(--motion-ease-standard),
+    color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.menuTrigger:hover,
+.popoverTrigger:hover {
+  background: var(--color-surface-raised);
+  border-color: var(--color-border-strong, var(--color-border));
+}
+
+.menuTrigger:focus-visible,
+.popoverTrigger:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.menuTriggerSubtle {
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-text-muted);
+}
+
+.menuTriggerSubtle:hover {
+  background: var(--color-surface-muted);
+  border-color: transparent;
+  color: var(--color-text);
+}
+
+.menuTriggerIcon {
+  composes: menuTriggerSubtle;
+  width: var(--control-height);
+  min-width: var(--control-height);
+  padding: 0;
+}
+
+.menuTriggerSm {
+  min-height: var(--control-height-sm);
+  font-size: 0.8125rem;
+}
+
+.menuTriggerIcon.menuTriggerSm {
+  width: var(--control-height-sm);
+  min-width: var(--control-height-sm);
 }
 
 .menu {
   outline: none;
-  min-width: 10rem;
+  min-width: 11rem;
   display: grid;
-  gap: 0.15rem;
+  gap: 2px;
 }
 
 .menuItem {
-  padding: var(--space-2) var(--space-3);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0.45rem 0.65rem;
   border-radius: var(--radius-sm);
+  font-size: var(--control-font-size);
   cursor: pointer;
   outline: none;
   color: var(--color-text);
@@ -66,6 +150,21 @@
 
 .menuItem[data-focused] {
   background: var(--color-accent-subtle);
+}
+
+.menuItemDanger {
+  color: var(--color-text-muted);
+}
+
+.menuItemDanger[data-focused] {
+  background: var(--color-danger-subtle);
+  color: var(--color-danger);
+}
+
+.menuSeparator {
+  height: 1px;
+  margin: var(--space-1) var(--space-2);
+  background: var(--color-divider);
 }
 
 .menuItem[data-disabled] {

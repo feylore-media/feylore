@@ -1,3 +1,4 @@
+import { createContext, useContext, useState } from "react";
 import {
   Tab as AriaTab,
   TabList as AriaTabList,
@@ -5,36 +6,63 @@ import {
   Tabs as AriaTabs,
   type Key,
 } from "react-aria-components";
+import { SlidingBubbleGroup } from "../../motion/SlidingBubble";
 import styles from "./tabs.module.css";
+
+interface TabsVisualContextValue {
+  variant: "segmented" | "underline";
+  activeKey: string;
+}
+
+const TabsVisualContext = createContext<TabsVisualContextValue>({
+  variant: "segmented",
+  activeKey: "",
+});
 
 export interface TabsProps {
   selectedKey?: Key;
   defaultSelectedKey?: Key;
   onSelectionChange?: (key: Key) => void;
   isDisabled?: boolean;
+  variant?: "segmented" | "underline";
   className?: string;
   children: React.ReactNode;
 }
 
-/** Shared accessible tabbed navigation built on React Aria Tabs. */
+/** Shared accessible tabbed navigation built on React Aria Tabs with sliding highlight. */
 export function Tabs({
   selectedKey,
   defaultSelectedKey,
   onSelectionChange,
   isDisabled,
+  variant = "segmented",
   className = "",
   children,
 }: TabsProps) {
+  const [internalKey, setInternalKey] = useState<string>(
+    defaultSelectedKey !== undefined ? String(defaultSelectedKey) : "",
+  );
+  const activeKey =
+    selectedKey !== undefined ? String(selectedKey) : internalKey;
+
+  const handleSelectionChange = (key: Key) => {
+    setInternalKey(String(key));
+    onSelectionChange?.(key);
+  };
+
   return (
-    <AriaTabs
-      selectedKey={selectedKey}
-      defaultSelectedKey={defaultSelectedKey}
-      onSelectionChange={onSelectionChange}
-      isDisabled={isDisabled}
-      className={`${styles.tabs} ${className}`}
-    >
-      {children}
-    </AriaTabs>
+    <TabsVisualContext.Provider value={{ variant, activeKey }}>
+      <AriaTabs
+        selectedKey={selectedKey}
+        defaultSelectedKey={defaultSelectedKey}
+        onSelectionChange={handleSelectionChange}
+        isDisabled={isDisabled}
+        data-variant={variant}
+        className={`${styles.tabs} ${className}`}
+      >
+        {children}
+      </AriaTabs>
+    </TabsVisualContext.Provider>
   );
 }
 
@@ -47,13 +75,21 @@ export function TabList({
   className?: string;
   children: React.ReactNode;
 }) {
+  const { variant, activeKey } = useContext(TabsVisualContext);
+
   return (
-    <AriaTabList
-      aria-label={ariaLabel}
-      className={`${styles.tabList} ${className}`}
+    <SlidingBubbleGroup
+      activeKey={activeKey}
+      variant={variant === "underline" ? "underline" : "raised"}
+      className={styles.tabListHost}
     >
-      {children}
-    </AriaTabList>
+      <AriaTabList
+        aria-label={ariaLabel}
+        className={`${styles.tabList} ${className}`}
+      >
+        {children}
+      </AriaTabList>
+    </SlidingBubbleGroup>
   );
 }
 
