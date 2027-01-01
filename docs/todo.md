@@ -40,8 +40,11 @@ Current module maturity roadmap order (2026-12-29):
 12. Universes
 13. Clubs
 14. Journal — Accepted (`2d2a0f6b`).
-15. Social — Accepted (Wave S7 UX refinement & acceptance): email-first auth, display names + hidden 4-digit discriminators, deterministic `/u/:handle` resolution, directional following & mutual friendships, layered presence & expiring custom status, direct & group messaging with polls/reactions/replies/spoilers/expansion to Clubs, shared comments replacing Guestbook, recommendations, unified invitations, contextual `WorkSocialContextSection` across all 7 media detail pages, and `clubs-revision-api` regression fixes.
+15. Social — Accepted (Wave S7 UX refinement & acceptance): email-first auth, display names + hidden 4-digit discriminators (shown only for collision disambiguation or account settings), deterministic `/u/:handle` resolution, directional following & mutual friendships, layered presence & expiring custom status, direct & group messaging with polls/reactions/replies/spoilers/expansion to Clubs, shared comments replacing Guestbook, resolved recommendations & unified invitations, contextual `WorkSocialContextSection` across all 7 media detail pages, and `clubs-revision-api` regression fixes.
 16. Profiles — Next module (outward identity, customizable widget grid, visitor preview).
+
+**Deferred Application-Wide UI Refinement Pass (recorded at Module 15 Social closeout):**
+- Address broader visual polish concerns across the application in a dedicated UI refinement pass rather than ad-hoc module changes: visual flatness, insufficient surface hierarchy, boxy controls, typography scale/contrast, depth/elevation, and micro-interaction polish.
 
 Historical UI 1.0 module order (2026-12-14): Books/Audiobooks, Music/Podcasts, Movies/TV, Shelves/Universes/TTRPG, personal/social, Settings/Administration, then Home. The Home density control is retired; grid scale is deferred. Keep all earlier Wave A validation gaps open until demonstrated.
 

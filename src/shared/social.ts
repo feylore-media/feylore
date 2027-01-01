@@ -253,6 +253,13 @@ export interface SocialUserSummary {
   cosmetics: ProfileCosmetics | null;
 }
 
+export interface SocialTargetSummary {
+  title: string;
+  subtitle: string | null;
+  artworkUrl: string | null;
+  href: string | null;
+}
+
 export interface SocialRecommendationPublic {
   id: string;
   targetType: RecommendationTargetType;
@@ -264,6 +271,7 @@ export interface SocialRecommendationPublic {
   createdAt: string;
   sender: SocialUserSummary;
   recipient: SocialUserSummary;
+  target?: SocialTargetSummary | null;
 }
 
 export const INVITATION_KINDS = [
@@ -309,6 +317,7 @@ export interface SocialInvitationPublic {
   createdAt: string;
   inviter: SocialUserSummary;
   invitee: SocialUserSummary;
+  target?: SocialTargetSummary | null;
 }
 
 export const SOCIAL_FEED_SCOPES = [
@@ -329,6 +338,7 @@ export interface SocialActivityItemPublic {
   actor: SocialUserSummary;
   groupedCount: number;
   groupedActors?: SocialUserSummary[];
+  target?: SocialTargetSummary | null;
 }
 
 export interface SocialHomeProjection {

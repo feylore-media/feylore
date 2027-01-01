@@ -132,36 +132,50 @@ export function SocialDiscoverPage() {
         </div>
       ) : (
         <div className={styles.discoverGrid}>
-          {items.map((item) => {
-            const reasons = buildDiscoveryReasons(item);
-            return (
-              <article key={item.user.id} className={styles.card}>
-                <UserIdentity user={item.user} variant="rich" />
-                {item.bio && <p style={{ margin: 0 }}>{item.bio}</p>}
-                {reasons && <p className={styles.subtitle}>{reasons}</p>}
-                <div className={styles.workActions}>
-                  <Button
-                    variant={item.isFollowing ? "default" : "primary"}
-                    disabled={busyId === item.user.id}
-                    onPress={() => void toggleFollow(item)}
-                  >
-                    {item.isFollowing
-                      ? item.isFriend
-                        ? t("social.friends", { defaultValue: "Friends" })
-                        : t("social.following", { defaultValue: "Following" })
-                      : t("social.follow", { defaultValue: "Follow" })}
-                  </Button>
-                  <Button
-                    variant="default"
-                    disabled={busyId === item.user.id}
-                    onPress={() => void startMessage(item.user.id)}
-                  >
-                    {t("social.message", { defaultValue: "Message" })}
-                  </Button>
-                </div>
-              </article>
-            );
-          })}
+          {(() => {
+            const nameCounts = new Map<string, number>();
+            for (const entry of items) {
+              const key = entry.user.displayName.trim().toLowerCase();
+              nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1);
+            }
+            return items.map((item) => {
+              const reasons = buildDiscoveryReasons(item);
+              const showDisc =
+                (nameCounts.get(item.user.displayName.trim().toLowerCase()) ??
+                  0) > 1;
+              return (
+                <article key={item.user.id} className={styles.card}>
+                  <UserIdentity
+                    user={item.user}
+                    variant="rich"
+                    showDiscriminator={showDisc}
+                  />
+                  {item.bio && <p style={{ margin: 0 }}>{item.bio}</p>}
+                  {reasons && <p className={styles.subtitle}>{reasons}</p>}
+                  <div className={styles.workActions}>
+                    <Button
+                      variant={item.isFollowing ? "default" : "primary"}
+                      disabled={busyId === item.user.id}
+                      onPress={() => void toggleFollow(item)}
+                    >
+                      {item.isFollowing
+                        ? item.isFriend
+                          ? t("social.friends", { defaultValue: "Friends" })
+                          : t("social.following", { defaultValue: "Following" })
+                        : t("social.follow", { defaultValue: "Follow" })}
+                    </Button>
+                    <Button
+                      variant="default"
+                      disabled={busyId === item.user.id}
+                      onPress={() => void startMessage(item.user.id)}
+                    >
+                      {t("social.message", { defaultValue: "Message" })}
+                    </Button>
+                  </div>
+                </article>
+              );
+            });
+          })()}
         </div>
       )}
     </main>

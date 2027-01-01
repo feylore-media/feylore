@@ -48,7 +48,9 @@ export function CommentThread({
         method: "POST",
         body: JSON.stringify({ targetType, targetId, body: trimmed }),
       });
-      setComments((prev) => [...prev, res.data]);
+      setComments((prev) =>
+        prev.some((c) => c.id === res.data.id) ? prev : [...prev, res.data],
+      );
       setBody("");
     } finally {
       setBusy(false);

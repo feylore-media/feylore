@@ -147,7 +147,9 @@ export function MessagesPage() {
           }),
         },
       );
-      setMessages((prev) => [...prev, res.data]);
+      setMessages((prev) =>
+        prev.some((m) => m.id === res.data.id) ? prev : [...prev, res.data],
+      );
       setDraft("");
       setSpoiler(false);
       setReplyTo(null);
@@ -383,13 +385,14 @@ export function MessagesPage() {
                     gap: "var(--space-2)",
                   }}
                 >
-                  <Button
-                    variant="subtle"
-                    className={socialStyles.mobileBackBtn}
-                    onPress={() => navigate("/social/messages")}
-                  >
-                    ← {t("back", { defaultValue: "Back" })}
-                  </Button>
+                  <span className={socialStyles.mobileBackBtn}>
+                    <Button
+                      variant="subtle"
+                      onPress={() => navigate("/social/messages")}
+                    >
+                      ← {t("back", { defaultValue: "Back" })}
+                    </Button>
+                  </span>
                   <h2 style={{ margin: 0 }}>{conversationLabel(activeConv)}</h2>
                 </div>
                 <div
@@ -580,26 +583,41 @@ export function MessagesPage() {
                   />
                 )}
                 <ul className={socialStyles.railList}>
-                  {people.map((p) => {
-                    const checked = selectedIds.includes(p.user.id);
-                    return (
-                      <li key={p.user.id} className={socialStyles.railItem}>
-                        <UserIdentity user={p.user} variant="compact" />
-                        <Checkbox
-                          isSelected={checked}
-                          onChange={(next) =>
-                            setSelectedIds((prev) =>
-                              next
-                                ? [...prev, p.user.id]
-                                : prev.filter((id) => id !== p.user.id),
-                            )
-                          }
-                        >
-                          {checked ? "Selected" : "Select"}
-                        </Checkbox>
-                      </li>
-                    );
-                  })}
+                  {(() => {
+                    const nameCounts = new Map<string, number>();
+                    for (const entry of people) {
+                      const key = entry.user.displayName.trim().toLowerCase();
+                      nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1);
+                    }
+                    return people.map((p) => {
+                      const checked = selectedIds.includes(p.user.id);
+                      const showDisc =
+                        (nameCounts.get(
+                          p.user.displayName.trim().toLowerCase(),
+                        ) ?? 0) > 1;
+                      return (
+                        <li key={p.user.id} className={socialStyles.railItem}>
+                          <UserIdentity
+                            user={p.user}
+                            variant="compact"
+                            showDiscriminator={showDisc}
+                          />
+                          <Checkbox
+                            isSelected={checked}
+                            onChange={(next) =>
+                              setSelectedIds((prev) =>
+                                next
+                                  ? [...prev, p.user.id]
+                                  : prev.filter((id) => id !== p.user.id),
+                              )
+                            }
+                          >
+                            {checked ? "Selected" : "Select"}
+                          </Checkbox>
+                        </li>
+                      );
+                    });
+                  })()}
                 </ul>
               </div>
             </DialogBody>

@@ -104,6 +104,20 @@ function presenceLine(snapshot: PresenceSnapshot | null): string {
         : "Offline";
 }
 
+function getCollidingDisplayNames(names: string[]): Set<string> {
+  const counts = new Map<string, number>();
+  for (const name of names) {
+    const key = name.trim().toLowerCase();
+    if (!key) continue;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const colliding = new Set<string>();
+  for (const [key, count] of counts.entries()) {
+    if (count > 1) colliding.add(key);
+  }
+  return colliding;
+}
+
 export function SocialPage() {
   const { t } = useTranslation("common");
   const navigate = useNavigate();
@@ -196,6 +210,12 @@ export function SocialPage() {
 
   const pendingRecs = recommendations.filter((r) => r.state === "pending");
   const pendingInvs = invitations.filter((i) => i.state === "pending");
+  const collidingFriends = getCollidingDisplayNames(
+    friends.map((f) => f.displayName),
+  );
+  const collidingSuggested = getCollidingDisplayNames(
+    suggested.map((s) => s.user.displayName),
+  );
   const onlineFriends = friends.filter(
     (f) => f.snapshot && f.snapshot.availability !== "offline",
   );
@@ -392,19 +412,36 @@ export function SocialPage() {
                         {rec.note && <p style={{ margin: 0 }}>{rec.note}</p>}
                         <div className={styles.workEmbed}>
                           <div className={styles.workThumb}>
-                            <Icon
-                              icon={domainIcon(rec.workType ?? rec.targetType)}
-                              size="md"
-                            />
+                            {rec.target?.artworkUrl ? (
+                              <img
+                                src={rec.target.artworkUrl}
+                                alt={rec.target.title}
+                              />
+                            ) : (
+                              <Icon
+                                icon={domainIcon(
+                                  rec.workType ?? rec.targetType,
+                                )}
+                                size="md"
+                              />
+                            )}
                           </div>
                           <div className={styles.workMeta}>
                             <span className={styles.workTitle}>
-                              {(rec.workType ?? rec.targetType).toUpperCase()}
+                              {rec.target?.href ? (
+                                <Link to={rec.target.href}>
+                                  {rec.target.title}
+                                </Link>
+                              ) : (
+                                (rec.target?.title ??
+                                (rec.workType ?? rec.targetType).toUpperCase())
+                              )}
                             </span>
                             <span className={styles.workSub}>
-                              {rec.note
-                                ? "Shared recommendation"
-                                : "Recommended work"}
+                              {rec.target?.subtitle ??
+                                (rec.note
+                                  ? "Shared recommendation"
+                                  : "Recommended work")}
                             </span>
                           </div>
                           <div className={styles.workActions}>
@@ -451,15 +488,31 @@ export function SocialPage() {
                         </header>
                         <div className={styles.workEmbed}>
                           <div className={styles.workThumb}>
-                            <Icon icon={CalendarMinimalisticIcon} size="md" />
+                            {inv.target?.artworkUrl ? (
+                              <img
+                                src={inv.target.artworkUrl}
+                                alt={inv.target.title}
+                              />
+                            ) : (
+                              <Icon icon={CalendarMinimalisticIcon} size="md" />
+                            )}
                           </div>
                           <div className={styles.workMeta}>
                             <span className={styles.workTitle}>
-                              {inv.kind.replace("_", " ")} invitation
+                              {inv.target?.href ? (
+                                <Link to={inv.target.href}>
+                                  {inv.target.title}
+                                </Link>
+                              ) : (
+                                (inv.target?.title ??
+                                `${inv.kind.replace("_", " ")} invitation`)
+                              )}
                             </span>
-                            {inv.message && (
+                            {(inv.target?.subtitle || inv.message) && (
                               <span className={styles.workSub}>
-                                {inv.message}
+                                {[inv.target?.subtitle, inv.message]
+                                  .filter(Boolean)
+                                  .join(" · ")}
                               </span>
                             )}
                           </div>
@@ -491,19 +544,21 @@ export function SocialPage() {
                       unknown
                     >;
                     const title =
-                      typeof payload.title === "string"
+                      item.target?.title ??
+                      (typeof payload.title === "string"
                         ? payload.title
                         : typeof payload.workTitle === "string"
                           ? payload.workTitle
                           : item.subjectType
                             ? `${item.subjectType.replace("_", " ")}`
-                            : item.type;
+                            : item.type);
                     const subtitle =
-                      typeof payload.subtitle === "string"
+                      item.target?.subtitle ??
+                      (typeof payload.subtitle === "string"
                         ? payload.subtitle
                         : typeof payload.creator === "string"
                           ? payload.creator
-                          : (item.subjectType ?? "Library update");
+                          : (item.subjectType ?? "Library update"));
                     const rating =
                       typeof payload.rating === "number"
                         ? payload.rating
@@ -542,13 +597,23 @@ export function SocialPage() {
 
                         <div className={styles.workEmbed}>
                           <div className={styles.workThumb}>
-                            <Icon
-                              icon={domainIcon(item.subjectType)}
-                              size="md"
-                            />
+                            {item.target?.artworkUrl ? (
+                              <img src={item.target.artworkUrl} alt={title} />
+                            ) : (
+                              <Icon
+                                icon={domainIcon(item.subjectType)}
+                                size="md"
+                              />
+                            )}
                           </div>
                           <div className={styles.workMeta}>
-                            <span className={styles.workTitle}>{title}</span>
+                            <span className={styles.workTitle}>
+                              {item.target?.href ? (
+                                <Link to={item.target.href}>{title}</Link>
+                              ) : (
+                                title
+                              )}
+                            </span>
                             <span className={styles.workSub}>{subtitle}</span>
                             {rating !== null && (
                               <span className={styles.workSub}>
@@ -630,6 +695,34 @@ export function SocialPage() {
                       <Badge>{rec.state.replace(/_/g, " ")}</Badge>
                     </header>
                     {rec.note && <p style={{ margin: 0 }}>{rec.note}</p>}
+                    <div className={styles.workEmbed}>
+                      <div className={styles.workThumb}>
+                        {rec.target?.artworkUrl ? (
+                          <img
+                            src={rec.target.artworkUrl}
+                            alt={rec.target.title}
+                          />
+                        ) : (
+                          <Icon
+                            icon={domainIcon(rec.workType ?? rec.targetType)}
+                            size="md"
+                          />
+                        )}
+                      </div>
+                      <div className={styles.workMeta}>
+                        <span className={styles.workTitle}>
+                          {rec.target?.href ? (
+                            <Link to={rec.target.href}>{rec.target.title}</Link>
+                          ) : (
+                            (rec.target?.title ??
+                            (rec.workType ?? rec.targetType).toUpperCase())
+                          )}
+                        </span>
+                        <span className={styles.workSub}>
+                          {rec.target?.subtitle ?? "Recommended work"}
+                        </span>
+                      </div>
+                    </div>
                     {rec.state === "pending" && (
                       <div className={styles.workActions}>
                         <Button
@@ -693,6 +786,26 @@ export function SocialPage() {
                       <Badge>{inv.state}</Badge>
                     </header>
                     {inv.message && <p style={{ margin: 0 }}>{inv.message}</p>}
+                    <div className={styles.workEmbed}>
+                      <div className={styles.workThumb}>
+                        <Icon icon={CalendarMinimalisticIcon} size="md" />
+                      </div>
+                      <div className={styles.workMeta}>
+                        <span className={styles.workTitle}>
+                          {inv.target?.href ? (
+                            <Link to={inv.target.href}>{inv.target.title}</Link>
+                          ) : (
+                            (inv.target?.title ??
+                            `${inv.kind.replace("_", " ")} invitation`)
+                          )}
+                        </span>
+                        {inv.target?.subtitle && (
+                          <span className={styles.workSub}>
+                            {inv.target.subtitle}
+                          </span>
+                        )}
+                      </div>
+                    </div>
                     {inv.state === "pending" && (
                       <div className={styles.workActions}>
                         <Button
@@ -752,6 +865,9 @@ export function SocialPage() {
                           avatarUrl: f.avatarUrl,
                         }}
                         variant="compact"
+                        showDiscriminator={collidingFriends.has(
+                          f.displayName.trim().toLowerCase(),
+                        )}
                       />
                       <span className={styles.railItemSub}>
                         {presenceLine(f.snapshot)}
@@ -815,7 +931,13 @@ export function SocialPage() {
                   return (
                     <li key={item.user.id} className={styles.railItem}>
                       <div className={styles.railItemInfo}>
-                        <UserIdentity user={item.user} variant="compact" />
+                        <UserIdentity
+                          user={item.user}
+                          variant="compact"
+                          showDiscriminator={collidingSuggested.has(
+                            item.user.displayName.trim().toLowerCase(),
+                          )}
+                        />
                         {reasons.length > 0 && (
                           <span className={styles.railItemSub}>
                             {reasons.join(" · ")}

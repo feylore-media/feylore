@@ -18,6 +18,10 @@ import type { AuthUser } from "../authorization/service.js";
 import type { UserBlockService } from "../users/blocks-service.js";
 import type { RealtimeHub } from "../realtime/hub.js";
 import { loadSocialUserSummaries } from "./user-summary.js";
+import {
+  lookupResolvedTarget,
+  resolveSocialTargets,
+} from "./target-resolver.js";
 
 export class InvitationService {
   private realtimeHub?: RealtimeHub;
@@ -48,6 +52,21 @@ export class InvitationService {
     }
     if (await this.blocks.isBlockedEitherWay(inviter.id, invitee.id)) {
       throw new ForbiddenError("Cannot invite this user");
+    }
+
+    const existingPending = await this.db.query.socialInvitations.findFirst({
+      where: and(
+        eq(schema.socialInvitations.inviterUserId, inviter.id),
+        eq(schema.socialInvitations.inviteeUserId, invitee.id),
+        eq(schema.socialInvitations.kind, input.kind),
+        eq(schema.socialInvitations.targetId, input.targetId),
+        eq(schema.socialInvitations.state, "pending"),
+      ),
+    });
+    if (existingPending) {
+      const list = await this.listForUser(inviter, "sent", undefined, 50);
+      const found = list.find((inv) => inv.id === existingPending.id);
+      if (found) return found;
     }
 
     const id = generateId();
@@ -112,10 +131,17 @@ export class InvitationService {
     );
 
     const userIds = visible.flatMap((r) => [r.inviterUserId, r.inviteeUserId]);
-    const users = await loadSocialUserSummaries(this.db, userIds);
+    const [users, targets] = await Promise.all([
+      loadSocialUserSummaries(this.db, userIds),
+      resolveSocialTargets(
+        this.db,
+        viewer.id,
+        visible.map((r) => ({ kind: r.kind, id: r.targetId })),
+      ),
+    ]);
 
     return visible
-      .map((r) => {
+      .map((r): SocialInvitationPublic | null => {
         const inviter = users.get(r.inviterUserId);
         const invitee = users.get(r.inviteeUserId);
         if (!inviter || !invitee) return null;
@@ -134,6 +160,7 @@ export class InvitationService {
           createdAt: r.createdAt.toISOString(),
           inviter,
           invitee,
+          target: lookupResolvedTarget(targets, r.kind, r.targetId),
         };
       })
       .filter((x): x is SocialInvitationPublic => x !== null);
@@ -198,6 +225,20 @@ export class InvitationService {
             role: "member",
           })
           .onConflictDoNothing();
+      } else if (existing.kind === "buddy_read") {
+        const readRow = await this.db.query.clubReads.findFirst({
+          where: eq(schema.clubReads.id, existing.targetId),
+        });
+        if (readRow) {
+          await this.db
+            .insert(schema.clubMembers)
+            .values({
+              clubId: readRow.clubId,
+              userId: viewer.id,
+              role: "member",
+            })
+            .onConflictDoNothing();
+        }
       }
     }
 

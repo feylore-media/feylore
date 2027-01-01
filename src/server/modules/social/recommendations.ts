@@ -18,6 +18,10 @@ import type { AuthUser } from "../authorization/service.js";
 import type { UserBlockService } from "../users/blocks-service.js";
 import type { RealtimeHub } from "../realtime/hub.js";
 import { loadSocialUserSummaries } from "./user-summary.js";
+import {
+  lookupResolvedTarget,
+  resolveSocialTargets,
+} from "./target-resolver.js";
 
 export class RecommendationService {
   private realtimeHub?: RealtimeHub;
@@ -48,6 +52,29 @@ export class RecommendationService {
     }
     if (await this.blocks.isBlockedEitherWay(sender.id, recipient.id)) {
       throw new ForbiddenError("Cannot send recommendation to this user");
+    }
+
+    const existingPending = await this.db.query.socialRecommendations.findFirst(
+      {
+        where: and(
+          eq(schema.socialRecommendations.senderUserId, sender.id),
+          eq(schema.socialRecommendations.recipientUserId, recipient.id),
+          eq(schema.socialRecommendations.targetType, input.targetType),
+          eq(schema.socialRecommendations.targetId, input.targetId),
+          eq(schema.socialRecommendations.state, "pending"),
+        ),
+      },
+    );
+    if (existingPending) {
+      if (input.note !== undefined) {
+        await this.db
+          .update(schema.socialRecommendations)
+          .set({ note: input.note ?? null, workType: input.workType ?? null })
+          .where(eq(schema.socialRecommendations.id, existingPending.id));
+      }
+      const list = await this.listForUser(sender, "sent", undefined, 50);
+      const found = list.find((r) => r.id === existingPending.id);
+      if (found) return found;
     }
 
     const id = generateId();
@@ -111,10 +138,21 @@ export class RecommendationService {
     );
 
     const userIds = visible.flatMap((r) => [r.senderUserId, r.recipientUserId]);
-    const users = await loadSocialUserSummaries(this.db, userIds);
+    const [users, targets] = await Promise.all([
+      loadSocialUserSummaries(this.db, userIds),
+      resolveSocialTargets(
+        this.db,
+        viewer.id,
+        visible.map((r) => ({
+          kind: r.targetType,
+          id: r.targetId,
+          workType: r.workType,
+        })),
+      ),
+    ]);
 
     return visible
-      .map((r) => {
+      .map((r): SocialRecommendationPublic | null => {
         const senderSummary = users.get(r.senderUserId);
         const recipientSummary = users.get(r.recipientUserId);
         if (!senderSummary || !recipientSummary) return null;
@@ -129,6 +167,12 @@ export class RecommendationService {
           createdAt: r.createdAt.toISOString(),
           sender: senderSummary,
           recipient: recipientSummary,
+          target: lookupResolvedTarget(
+            targets,
+            r.targetType,
+            r.targetId,
+            r.workType,
+          ),
         };
       })
       .filter((x): x is SocialRecommendationPublic => x !== null);

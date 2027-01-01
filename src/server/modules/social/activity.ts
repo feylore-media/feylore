@@ -14,6 +14,10 @@ import type { UserBlockService } from "../users/blocks-service.js";
 import type { SocialRelationshipService } from "./relationships.js";
 import type { PresenceService } from "../presence/service.js";
 import { loadSocialUserSummaries } from "./user-summary.js";
+import {
+  lookupResolvedTarget,
+  resolveSocialTargets,
+} from "./target-resolver.js";
 
 const DOMAIN_TO_SUBJECT_TYPES: Record<SocialActivityDomain, string[]> = {
   books: ["book", "book_edition"],
@@ -142,10 +146,22 @@ export class SocialActivityProjectionService {
       return true;
     });
 
-    const users = await loadSocialUserSummaries(
-      this.db,
-      eligibleRows.map((r) => r.actorUserId),
-    );
+    const [users, targets] = await Promise.all([
+      loadSocialUserSummaries(
+        this.db,
+        eligibleRows.map((r) => r.actorUserId),
+      ),
+      resolveSocialTargets(
+        this.db,
+        viewer.id,
+        eligibleRows
+          .filter((r) => r.subjectType && r.subjectId)
+          .map((r) => ({
+            kind: r.subjectType as string,
+            id: r.subjectId as string,
+          })),
+      ),
+    ]);
 
     const result: SocialActivityItemPublic[] = [];
     for (const row of eligibleRows) {
@@ -176,6 +192,11 @@ export class SocialActivityProjectionService {
         createdAt: row.createdAt.toISOString(),
         actor,
         groupedCount: 1,
+        target: lookupResolvedTarget(
+          targets,
+          row.subjectType ?? "",
+          row.subjectId,
+        ),
       });
 
       if (result.length >= bounded) break;
