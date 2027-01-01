@@ -26,11 +26,13 @@ function applyFontVariables(cssFamily: string, category: string): void {
         ? "ui-monospace, monospace"
         : "system-ui, sans-serif";
   const stack = `"${cssFamily}", ${fallback}`;
+  document.documentElement.dataset.customFont = "true";
   document.documentElement.style.setProperty("--font-ui", stack);
   document.documentElement.style.setProperty("--font-display", stack);
 }
 
 function clearFontVariables(): void {
+  delete document.documentElement.dataset.customFont;
   document.documentElement.style.removeProperty("--font-ui");
   document.documentElement.style.removeProperty("--font-display");
 }

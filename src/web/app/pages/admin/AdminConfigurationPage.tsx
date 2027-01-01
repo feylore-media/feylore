@@ -3,11 +3,13 @@ import { AdminInstanceControls } from "./AdminInstanceControls";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePermission } from "../../auth-context";
+import { useRefreshInstance } from "../../instance-context";
 import { PERMISSIONS } from "@shared/permissions";
 import type { ApplicationGeneral } from "@shared/application-config";
 import { api } from "../../api";
-import { Button } from "../../../components/primitives";
-import { themeRegistry } from "../../../theme/registry";
+import { Button, Select } from "../../../components/primitives";
+import { getThemesForAppearance, themeRegistry } from "../../../theme/registry";
+import { MOTION_PROFILES, type MotionProfile } from "../../../motion/registry";
 import styles from "../pages.module.css";
 import { AdminPresetsSection } from "./AdminPresetsSection";
 
@@ -66,6 +68,7 @@ export function AdminConfigurationPage() {
   const { t } = useTranslation("admin");
   const canRead = usePermission(PERMISSIONS.SYSTEM_SETTINGS_READ);
   const canWrite = usePermission(PERMISSIONS.SYSTEM_SETTINGS_WRITE);
+  const refreshInstance = useRefreshInstance();
   const [config, setConfig] = useState<ApplicationGeneral | null>(null);
   const [presence, setPresence] = useState<PresencePolicy | null>(null);
   const [authMethods, setAuthMethods] = useState<AuthMethods | null>(null);
@@ -94,8 +97,12 @@ export function AdminConfigurationPage() {
           },
         })),
       ),
-      api<{ data: UploadLimits }>("/ingest/upload-limits"),
-      api<{ data: PresencePolicy }>("/admin/system/presence"),
+      api<{ data: UploadLimits }>("/ingest/upload-limits").catch(() => ({
+        data: null as UploadLimits | null,
+      })),
+      api<{ data: PresencePolicy }>("/admin/system/presence").catch(() => ({
+        data: null as PresencePolicy | null,
+      })),
     ])
       .then(([configRes, authRes, limitsRes, presenceRes]) => {
         setConfig(configRes.data);
@@ -124,6 +131,7 @@ export function AdminConfigurationPage() {
       setConfig(res.data);
       setSavedGeneral(res.data);
       setToken(res.token);
+      await refreshInstance();
       setMessage(t("configurationSaved"));
     } catch {
       setMessage(t("configurationSaveFailed"));
@@ -246,7 +254,7 @@ export function AdminConfigurationPage() {
           <label htmlFor="defaultThemeId">
             {t("configurationVisualTheme")}
           </label>
-          <select
+          <Select
             id="defaultThemeId"
             value={config.defaultThemeId}
             disabled={!canWrite}
@@ -267,11 +275,97 @@ export function AdminConfigurationPage() {
                 {entry.name}
               </option>
             ))}
-          </select>
+          </Select>
+        </div>
+        <div className={styles.formField}>
+          <label htmlFor="defaultDarkThemeId">
+            {t("configurationDefaultDarkTheme", {
+              defaultValue: "Default dark theme",
+            })}
+          </label>
+          <Select
+            id="defaultDarkThemeId"
+            value={config.defaultDarkThemeId}
+            disabled={!canWrite}
+            onChange={(e) =>
+              setConfig((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      defaultDarkThemeId: e.target
+                        .value as ApplicationGeneral["defaultDarkThemeId"],
+                    }
+                  : prev,
+              )
+            }
+          >
+            {getThemesForAppearance("dark").map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.name}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div className={styles.formField}>
+          <label htmlFor="defaultLightThemeId">
+            {t("configurationDefaultLightTheme", {
+              defaultValue: "Default light theme",
+            })}
+          </label>
+          <Select
+            id="defaultLightThemeId"
+            value={config.defaultLightThemeId}
+            disabled={!canWrite}
+            onChange={(e) =>
+              setConfig((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      defaultLightThemeId: e.target
+                        .value as ApplicationGeneral["defaultLightThemeId"],
+                    }
+                  : prev,
+              )
+            }
+          >
+            {getThemesForAppearance("light").map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.name}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div className={styles.formField}>
+          <label htmlFor="defaultMotionProfile">
+            {t("configurationDefaultMotionProfile", {
+              defaultValue: "Default motion profile",
+            })}
+          </label>
+          <Select
+            id="defaultMotionProfile"
+            value={config.defaultMotionProfile}
+            disabled={!canWrite}
+            onChange={(e) =>
+              setConfig((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      defaultMotionProfile: e.target.value as MotionProfile,
+                    }
+                  : prev,
+              )
+            }
+          >
+            {MOTION_PROFILES.map((profile) => (
+              <option key={profile} value={profile}>
+                {profile.charAt(0).toUpperCase() + profile.slice(1)}
+              </option>
+            ))}
+          </Select>
         </div>
         <div className={styles.formField}>
           <label htmlFor="defaultTheme">{t("configurationDefaultTheme")}</label>
-          <select
+          <Select
             id="defaultTheme"
             value={config.defaultTheme}
             disabled={!canWrite}
@@ -292,7 +386,7 @@ export function AdminConfigurationPage() {
                 {t(opt.labelKey)}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
         {canWrite && (
           <>

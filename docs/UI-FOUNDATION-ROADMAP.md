@@ -2,7 +2,7 @@
 
 **Status:**
 - Foundational visual design phase **accepted and closed at `4675c23f`** (2026-12-31).
-- Shared production infrastructure (**Phases 1–3**: categorized theme & `Full`/`Reduced`/`Off` motion persistence, `Inter` default UI typography, recessed `SlidingBubbleGroup` shell, `GridScaleControl`, `SelectField`, `ToastRegion`, `LibraryToolbar` alignment) **implemented**.
+- Shared production infrastructure (**Phases 1–3**: categorized theme & `Full`/`Reduced`/`Off` motion persistence, `Inter` default UI typography, recessed `SlidingBubbleGroup` shell, `GridScaleControl`, `SelectField`, `ToastRegion`, `LibraryToolbar` alignment) **accepted**.
 - Going forward, **functional module completion and production design adoption are combined requirements**—do not complete remaining modules on legacy UI patterns or defer design adoption to a separate wholesale redesign.
 
 This engineering document records external interaction-reference audits, foundational validation boundaries, and the combined production implementation strategy supporting [DESIGN.md](../DESIGN.md).
@@ -29,12 +29,21 @@ This engineering document records external interaction-reference audits, foundat
 - **Shared primitives:** `GridScaleControl` (Solar icon-triggered React Aria `Popover` + `Slider`, hidden in list view), `AvatarGroup`, sliding `SegmentedControl` and `Tabs` (`underline` & `segmented`), smooth auto-height `Disclosure`, tactile `Button` (`primary` | `tonal` | `default` | `subtle` | `dangerSubtle` | `danger` + `isBusy`), animated `Checkbox` / `Switch`, icon-only ellipsis `Menu`, and `ConfirmDialog` (`tone="danger"`).
 - **Responsive compositions:** Reference surfaces verified at Wide (`1320px`), Intermediate (`860px`), and Narrow (`390px`) with zero horizontal overflow, keyboard operability, and heterogeneous artwork + missing-cover fallbacks.
 
+### Accepted Shared Production Infrastructure Validation (`632707e7` + Acceptance)
+- **Database-backed persistence & isolation:** Verified via `tests/theme-persistence.test.ts` against disposable PostgreSQL: backward-compatible `feylore:default` resolution, instance defaults (`defaultDarkThemeId`, `defaultLightThemeId`, `defaultMotionProfile`), personal overrides, account isolation, and `motionProfile: "off"` synchronization.
+- **Administration configuration:** Verified `/admin/system/configuration` controls for instance default dark theme, light theme, and motion profile, round-tripping through `/api/v1/instance`.
+- **Authenticated production browser acceptance:** Verified against built production bundles (`pnpm build` + `node dist/server/server/index.js`) across **Feylore Blossom**, **Feylore Dark**, and **Feylore Light** at Desktop (`1366x900`), Tablet (`860x1024`), and Mobile (`390x844`) with zero horizontal overflow:
+  - System appearance (`prefers-color-scheme` dark/light), reload persistence, `Full`/`Reduced`/`Off` motion profiles, and OS `prefers-reduced-motion` resolution.
+  - Account switching isolation and permission-filtered navigation (admin vs. non-admin member).
+  - Custom application font persistence across theme switches and reload (`FontSync` + `applyVisualTheme`) alongside independent reader typography settings (`/settings/reader`).
+  - Intentional editorial `h1` (`Libre Baskerville`, `400`) vs. operational UI sans `h2` (`Inter`, `600`), sidebar collapse and Friends panel toggles, mobile navigation sheet, empty states, keyboard `Escape` focus restoration on menus, and representative route navigation latency (`~330ms`).
+
 ### Outstanding Production Verification Items
-Foundational acceptance covers the design contract, reference studio, and shared foundations only. The following remain required during production rollout:
-- **Production accessibility verification:** Screen-reader, keyboard, focus-restore, and touch-target verification on live authenticated routes across all three themes.
-- **Preference persistence verification:** Server-backed, account-isolated persistence and recovery for categorized dark/light themes, `MotionProfile`, and per-module `GridScale` preferences.
+Foundational and shared-infrastructure acceptance are complete. The following remain required during module rollout and final cross-application acceptance:
+- **Screen-reader & module workflow accessibility:** Assistive-technology verification on live authenticated module workflows across all three themes.
+- **Per-module `GridScale` persistence:** Server-backed per-user, per-module `GridScale` persistence as media modules adopt `LibraryToolbar`.
 - **Licensing compatibility check:** Explicit license review before any future direct copying or adoption of third-party source primitives (e.g., MIT + Commons Clause).
-- **Incremental & cross-application runtime performance benchmarking:** Validate performance **incrementally during each phase** (for example, benchmarking `GridScaleControl` against a large virtualized library during Phase 3 integration rather than deferring discovery until Phase 6), followed by comprehensive low-powered-device frame-time, memory, and regression validation in Phase 6. Database-backed large-collection pagination benchmarks remain tracked in `docs/UI-1.0-RECONCILIATION.md` and `docs/todo.md`.
+- **Incremental & cross-application runtime performance benchmarking:** Benchmark `GridScaleControl` and virtualized collection reflow against a large library during module integration, followed by comprehensive low-powered-device frame-time, memory, and regression validation in final cross-application acceptance. Database-backed large-collection pagination benchmarks remain tracked in `docs/UI-1.0-RECONCILIATION.md` and `docs/todo.md`.
 
 ---
 
@@ -43,7 +52,7 @@ Foundational acceptance covers the design contract, reference studio, and shared
 | Phase | Scope | Status |
 | --- | --- | --- |
 | **Foundation** | Design contract (`DESIGN.md`), `/dev/ui` visual reference studio, categorized themes, living Solar iconography, shared interaction & motion foundations (`4675c23f`) | **Accepted** |
-| **Phases 1–3 (Shared Infrastructure)** | Categorized dark/light theme & `Full`/`Reduced`/`Off` motion persistence, `Inter` default UI font, recessed `SlidingBubbleGroup` shell, `GridScaleControl`, `SelectField`, `ToastRegion`, `LibraryToolbar` | **Implemented** |
+| **Phases 1–3 (Shared Infrastructure)** | Categorized dark/light theme & `Full`/`Reduced`/`Off` motion persistence, `Inter` default UI font, recessed `SlidingBubbleGroup` shell, `GridScaleControl`, `SelectField`, `ToastRegion`, `LibraryToolbar` | **Accepted** |
 | **Combined Module Passes** | Every remaining functional module pass adopts `DESIGN.md` + shared primitives directly (never accepted on legacy UI) | **Active** |
 | **Home & Widgets** | Dedicated Home & configurable widget pass (frameless widgets, aligned `Continue`, opt-in `ContinuousShelf`, real highlight quotes) | **Queued (Dedicated Pass)** |
 | **Final Cross-Application Acceptance** | Cross-app consistency, accessibility, large-library performance, and regression validation (not a wholesale redesign) | **Planned** |

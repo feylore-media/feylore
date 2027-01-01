@@ -727,9 +727,9 @@
 }
 
 .adminPageTitle {
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   font-size: 1.5rem;
-  font-weight: 700;
+  font-weight: 600;
   margin: 0 0 var(--space-2);
   color: var(--color-ink);
 }

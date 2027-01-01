@@ -464,8 +464,15 @@ export function applyVisualTheme(id: string): {
   diagnostics: string[];
 } {
   const root = document.documentElement;
-  for (const token of Object.keys(tokenProperties))
+  for (const token of Object.keys(tokenProperties)) {
+    if (
+      root.dataset.customFont === "true" &&
+      (token === "--font-ui" || token === "--font-display")
+    ) {
+      continue;
+    }
     root.style.removeProperty(token);
+  }
   const selected = themeRegistry.find(
     (theme) => theme.id === id && theme.version === THEME_CONTRACT_VERSION,
   );
@@ -478,6 +485,12 @@ export function applyVisualTheme(id: string): {
     const property = tokenProperties[token];
     if (!property || !value || !isSafeThemeTokenValue(property, value)) {
       diagnostics.push(`Invalid token: ${name}`);
+      continue;
+    }
+    if (
+      root.dataset.customFont === "true" &&
+      (name === "--font-ui" || name === "--font-display")
+    ) {
       continue;
     }
     root.style.setProperty(name, value);
