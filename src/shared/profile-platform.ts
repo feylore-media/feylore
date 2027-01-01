@@ -433,7 +433,7 @@ export interface ProfileGoalView {
   id: string;
   title: string;
   description: string | null;
-  visibility: "private" | "public";
+  visibility: "private" | "followers" | "app";
   target: number;
   current: number;
   percentage: number;

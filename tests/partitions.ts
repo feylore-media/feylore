@@ -213,6 +213,7 @@ export const userIntegrationTestFiles = [
   "tests/reading-progress-service.test.ts",
   "tests/reading-progress-sync.test.ts",
   "tests/reading-session-service.test.ts",
+  "tests/social-acceptance.test.ts",
   "tests/stats-api.test.ts",
   "tests/theme-persistence.test.ts",
   "tests/user-lifecycle.test.ts",

@@ -40,11 +40,7 @@ export type AppearanceSettingsUpdate = z.infer<
   typeof appearanceSettingsUpdateSchema
 >;
 
-export const audienceVisibilitySchema = z.enum([
-  "public",
-  "members",
-  "private",
-]);
+export const audienceVisibilitySchema = z.enum(["app", "followers", "private"]);
 export type AudienceVisibility = z.infer<typeof audienceVisibilitySchema>;
 
 export const privacySettingsSchema = z.object({

@@ -83,7 +83,7 @@ describe("Presence 1.0", () => {
     await db.insert(schema.users).values({
       id: userAId,
       email: "presence-a@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2077",
       profileHandle: "presence_alice",
       displayName: "Presence Alice",
@@ -93,7 +93,7 @@ describe("Presence 1.0", () => {
     await db.insert(schema.users).values({
       id: userBId,
       email: "presence-b@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2078",
       profileHandle: "presence_bob",
       displayName: "Presence Bob",
@@ -322,7 +322,7 @@ describe("Presence 1.0", () => {
     // Default prefs are private → other viewer sees nothing.
     const hidden = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/presence_alice/presence",
+      url: `/api/v1/users/${userAId}/presence`,
       headers: { cookie: cookieB, origin: ORIGIN },
     });
     expect(hidden.statusCode).toBe(200);
@@ -342,7 +342,7 @@ describe("Presence 1.0", () => {
     expect(patch.statusCode).toBe(200);
     const visible = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/presence_alice/presence",
+      url: `/api/v1/users/${userAId}/presence`,
       headers: { cookie: cookieB, origin: ORIGIN },
     });
     expect(visible.json().data?.workId).toBe(bookX);
@@ -356,7 +356,7 @@ describe("Presence 1.0", () => {
     });
     const suppressed = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/presence_alice/presence",
+      url: `/api/v1/users/${userAId}/presence`,
       headers: { cookie: cookieB, origin: ORIGIN },
     });
     expect(suppressed.json().data).toBeNull();
@@ -539,7 +539,7 @@ describe("Presence 1.0", () => {
     });
     const hiddenPrivate = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/presence_alice/presence",
+      url: `/api/v1/users/${userAId}/presence`,
       headers: { cookie: cookieB, origin: ORIGIN },
     });
     expect(hiddenPrivate.statusCode).toBe(200);
@@ -556,7 +556,7 @@ describe("Presence 1.0", () => {
     expect(sX.statusCode).toBe(201);
     const visibleShared = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/presence_alice/presence",
+      url: `/api/v1/users/${userAId}/presence`,
       headers: { cookie: cookieB, origin: ORIGIN },
     });
     expect(visibleShared.json().data?.workId).toBe(bookX);
@@ -581,7 +581,7 @@ describe("Presence 1.0", () => {
     expect(disableRes.statusCode).toBe(200);
     const disabledMod = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/presence_alice/presence",
+      url: `/api/v1/users/${userAId}/presence`,
       headers: { cookie: cookieB, origin: ORIGIN },
     });
     expect(disabledMod.json().data).toBeNull();
@@ -608,7 +608,7 @@ describe("Presence 1.0", () => {
       .where(eq(schema.libraryMemberships.userId, userBId));
     const afterRevoke = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/presence_alice/presence",
+      url: `/api/v1/users/${userAId}/presence`,
       headers: { cookie: cookieB, origin: ORIGIN },
     });
     expect(afterRevoke.json().data?.workId).not.toBe(bookX);
@@ -734,7 +734,7 @@ describe("Presence 1.0", () => {
     expect(revokedMe.statusCode).toBe(401);
     const revokedProfile = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/presence_alice/presence",
+      url: `/api/v1/users/${userAId}/presence`,
       headers: { cookie: tempCookie, origin: ORIGIN },
     });
     expect(revokedProfile.statusCode).toBe(404);
@@ -831,7 +831,7 @@ describe("Presence 1.0", () => {
 
     const bobView = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/presence_alice/presence",
+      url: `/api/v1/users/${userAId}/presence`,
       headers: { cookie: cookieB, origin: ORIGIN },
     });
     expect(bobView.json().snapshot.availability).toBe("dnd");
@@ -846,7 +846,7 @@ describe("Presence 1.0", () => {
     });
     const bobInvisible = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/presence_alice/presence",
+      url: `/api/v1/users/${userAId}/presence`,
       headers: { cookie: cookieB, origin: ORIGIN },
     });
     expect(bobInvisible.json().snapshot.availability).toBe("offline");
@@ -867,7 +867,7 @@ describe("Presence 1.0", () => {
 
     const bobExpiredStatus = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/presence_alice/presence",
+      url: `/api/v1/users/${userAId}/presence`,
       headers: { cookie: cookieB, origin: ORIGIN },
     });
     expect(bobExpiredStatus.json().snapshot.customStatus).toBeNull();
@@ -932,7 +932,7 @@ describe("Presence 1.0", () => {
     expect(hbRes.statusCode).toBe(200);
     const bobBrowse = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/presence_alice/presence",
+      url: `/api/v1/users/${userAId}/presence`,
       headers: { cookie: cookieB, origin: ORIGIN },
     });
     expect(bobBrowse.statusCode).toBe(200);
@@ -955,7 +955,7 @@ describe("Presence 1.0", () => {
 
     const bobExpired = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/presence_alice/presence",
+      url: `/api/v1/users/${userAId}/presence`,
       headers: { cookie: cookieB, origin: ORIGIN },
     });
     expect(bobExpired.statusCode).toBe(200);
@@ -1010,7 +1010,7 @@ describe("Presence 1.0", () => {
     // Account disablement emits access_revoked and blocks profile presence lookup
     const disableEvents: Array<{
       type: string;
-      username: string;
+      userId?: string;
       reason?: string;
     }> = [];
     ctx.presenceRealtime.register({
@@ -1020,7 +1020,7 @@ describe("Presence 1.0", () => {
       watchedUserIds: new Set([userBId]),
       send: (ev: unknown) => {
         disableEvents.push(
-          ev as { type: string; username: string; reason?: string },
+          ev as { type: string; userId?: string; reason?: string },
         );
         return true;
       },
@@ -1036,13 +1036,13 @@ describe("Presence 1.0", () => {
     expect(disableRes.statusCode).toBe(200);
     expect(
       disableEvents.some(
-        (e) => e.username === "presence_bob" && e.type === "presence.removed",
+        (e) => e.userId === userBId && e.type === "presence.removed",
       ),
     ).toBe(true);
 
     const aliceAfterDisable = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/presence_bob/presence",
+      url: `/api/v1/users/${userBId}/presence`,
       headers: { cookie: cookieA, origin: ORIGIN },
     });
     expect(aliceAfterDisable.statusCode).toBe(404);
@@ -1158,7 +1158,7 @@ describe("Presence 1.0", () => {
     // Verify Bob's HTTP read is redacted server-side
     const bobView = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/presence_alice/presence",
+      url: `/api/v1/users/${userAId}/presence`,
       headers: { cookie: freshCookieB, origin: ORIGIN },
     });
     expect(bobView.statusCode).toBe(200);

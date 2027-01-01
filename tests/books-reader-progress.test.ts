@@ -79,7 +79,7 @@ describe("Books reader progress", () => {
     await ctx.db.insert(schema.users).values({
       id: userId,
       email: "reader@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2020",
       profileHandle: "readeruser",
       displayName: "Reader",

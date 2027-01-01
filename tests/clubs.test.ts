@@ -54,7 +54,7 @@ describe("Clubs API", () => {
       await db.insert(schema.users).values({
         id: userId,
         email,
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "7013",
         profileHandle: username,
         displayName: username,
@@ -227,7 +227,7 @@ describe("Clubs API", () => {
         origin: "http://localhost:5173",
         "content-type": "application/json",
       },
-      payload: { username: "clubother" },
+      payload: { profileHandle: "clubother" },
     });
 
     const invite = await db.query.clubInvites.findFirst({

@@ -44,7 +44,7 @@ describe("TV API", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "tv-api@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2094",
       profileHandle: "tvapi",
       displayName: "TV API",

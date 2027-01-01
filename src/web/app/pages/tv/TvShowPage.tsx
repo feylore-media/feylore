@@ -18,6 +18,7 @@ import { ErrorState, LoadingState } from "../../../components/states";
 import { ItemTags } from "../ItemTags";
 import { ManualProgressControl } from "../../../components/journal/ManualProgressControl";
 import { WorkJournalSection } from "../../../components/journal/WorkJournalSection";
+import { WorkSocialContextSection } from "../../../components/social/WorkSocialContextSection";
 import { PERMISSIONS } from "@shared/permissions";
 import { usePermission } from "../../auth-context";
 import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
@@ -893,6 +894,7 @@ export function TvShowPage() {
         workId={show.id}
         workTitle={show.title}
       />
+      <WorkSocialContextSection workType="show" workId={show.id} />
     </div>
   );
 }

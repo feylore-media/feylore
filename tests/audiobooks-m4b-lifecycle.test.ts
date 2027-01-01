@@ -63,7 +63,7 @@ describe("Audiobooks M4B conversion, reversible write-back, recovery, and owners
       {
         id: userId,
         email: "ab-m4b@test.local",
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "2011",
         profileHandle: "abm4b",
         displayName: "AB M4B",
@@ -72,7 +72,7 @@ describe("Audiobooks M4B conversion, reversible write-back, recovery, and owners
       {
         id: otherUserId,
         email: "ab-m4b-other@test.local",
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "2012",
         profileHandle: "abm4bother",
         displayName: "AB M4B Other",

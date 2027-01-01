@@ -25,6 +25,7 @@ describe("theme preference persistence", () => {
   beforeAll(async () => {
     process.env.DATABASE_URL = database;
     process.env.NODE_ENV = "test";
+    process.env.APP_URL = "http://localhost:5173";
     process.env.SESSION_SECRET = "isolated-test-session-secret";
     built = await buildApp();
     const db = createDb(built.pool);
@@ -32,7 +33,7 @@ describe("theme preference persistence", () => {
     await db.insert(schema.users).values({
       id: userId,
       email,
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2093",
       profileHandle: `visual${userId.replaceAll("-", "")}`,
       displayName: "Visual Theme",

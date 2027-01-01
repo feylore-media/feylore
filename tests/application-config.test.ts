@@ -178,7 +178,7 @@ describe("Application config API", () => {
     await db.insert(schema.users).values({
       id: adminId,
       email: "app-config-admin@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2006",
       profileHandle: "appconfigadmin",
       displayName: "App Config Admin",
@@ -205,7 +205,7 @@ describe("Application config API", () => {
     await db.insert(schema.users).values({
       id: memberId,
       email: "app-config-member@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2007",
       profileHandle: "appconfigmember",
       displayName: "App Config Member",

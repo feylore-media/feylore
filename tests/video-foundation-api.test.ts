@@ -52,7 +52,7 @@ describe("Wave 1 Video Foundation & Cross-Module Repairs", () => {
       await ctx.db.insert(schema.users).values({
         id,
         email,
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "7029",
         profileHandle: username,
         displayName: username,

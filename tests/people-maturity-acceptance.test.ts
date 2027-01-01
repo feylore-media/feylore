@@ -35,7 +35,7 @@ describe("People module maturity acceptance", () => {
     await db.insert(schema.users).values({
       id,
       email,
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "7022",
       profileHandle: username,
       displayName: username,

@@ -49,7 +49,7 @@ describe("Activity API", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "activity@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2001",
       profileHandle: "activityuser",
       displayName: "Activity User",
@@ -64,7 +64,7 @@ describe("Activity API", () => {
     await db.insert(schema.users).values({
       id: otherId,
       email: "other@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2002",
       profileHandle: "otheruser",
       displayName: "Other User",

@@ -35,7 +35,9 @@ INSERT INTO "social_comments" (
 )
 SELECT
   "id", 'profile', "profile_user_id", NULL, "author_user_id",
-  "body", false, "edited_at", "deleted_at", "created_at"
+  "body", false,
+  CASE WHEN "updated_at" > "created_at" THEN "updated_at" ELSE NULL END,
+  "deleted_at", "created_at"
 FROM "profile_guestbook_entries"
 ON CONFLICT DO NOTHING;
 

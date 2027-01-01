@@ -52,7 +52,7 @@ describe("Books API", () => {
         .values({
           id: userId,
           email: "books-api@test.local",
-          displayNameNormalized: "test user",
+          displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
           discriminator: "4000",
           profileHandle: "booksapi",
           displayName: "Books API User",

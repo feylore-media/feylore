@@ -45,7 +45,7 @@ describe("Module 14 Wave 5 — Canonical Progress, Sessions, Journal, Audience &
       {
         id: ownerId,
         email: `m14-owner-${ownerId.slice(0, 6)}@test.local`,
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "2042",
         profileHandle: `m14_owner_${ownerId.slice(0, 6)}`,
         displayName: "M14 Owner",
@@ -54,7 +54,7 @@ describe("Module 14 Wave 5 — Canonical Progress, Sessions, Journal, Audience &
       {
         id: followerId,
         email: `m14-follower-${followerId.slice(0, 6)}@test.local`,
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "2043",
         profileHandle: `m14_follower_${followerId.slice(0, 6)}`,
         displayName: "M14 Follower",
@@ -63,7 +63,7 @@ describe("Module 14 Wave 5 — Canonical Progress, Sessions, Journal, Audience &
       {
         id: blockedId,
         email: `m14-blocked-${blockedId.slice(0, 6)}@test.local`,
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "2044",
         profileHandle: `m14_blocked_${blockedId.slice(0, 6)}`,
         displayName: "M14 Blocked",
@@ -72,7 +72,7 @@ describe("Module 14 Wave 5 — Canonical Progress, Sessions, Journal, Audience &
       {
         id: outsiderId,
         email: `m14-outsider-${outsiderId.slice(0, 6)}@test.local`,
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "2045",
         profileHandle: `m14_outsider_${outsiderId.slice(0, 6)}`,
         displayName: "M14 Outsider",

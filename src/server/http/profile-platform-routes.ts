@@ -58,6 +58,20 @@ export function registerProfilePlatformRoutes(
     return { data: await buildViewerProfileView(deps(), userId, viewer) };
   });
 
+  app.get("/api/v1/u/:handle/full", async (request) => {
+    const viewer = requireAuth(request);
+    const { handle } = z
+      .object({ handle: z.string().min(1).max(80) })
+      .parse(request.params);
+    const resolved = await ctx.profiles.resolveProfileHandle(handle);
+    if (!resolved) {
+      throw new NotFoundError("Profile not found");
+    }
+    return {
+      data: await buildViewerProfileView(deps(), resolved.user.id, viewer),
+    };
+  });
+
   // Lightweight identity card for hover/focus previews. Identity only —
   // no activity or contextual event data. Same visibility gate as `/full`.
   app.get("/api/v1/users/:userId/card", async (request) => {

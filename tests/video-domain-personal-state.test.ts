@@ -46,7 +46,7 @@ describe("Wave 2 Video Domain Models & Personal State", () => {
       await ctx.db.insert(schema.users).values({
         id,
         email,
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "7028",
         profileHandle: username,
         displayName: username,

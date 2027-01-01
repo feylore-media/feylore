@@ -45,7 +45,7 @@ describe("demo initialization", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "owner@example.test",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2028",
       profileHandle: "owner",
       displayName: "Owner",
@@ -87,7 +87,7 @@ describe("demo initialization", () => {
       await db.insert(schema.users).values({
         id: userId,
         email: "demo@example.test",
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "2029",
         profileHandle: "demoowner",
         displayName: "Owner",

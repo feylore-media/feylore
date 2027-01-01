@@ -209,7 +209,7 @@ describe("OIDC authentication", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "linked@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2062",
       profileHandle: "linkeduser",
       displayName: "Linked User",
@@ -281,7 +281,7 @@ describe("OIDC authentication", () => {
     await db.insert(schema.users).values({
       id: otherId,
       email: "other@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2063",
       profileHandle: "otheruser",
       displayName: "Other User",
@@ -343,7 +343,7 @@ describe("OIDC authentication", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "recovery@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2064",
       profileHandle: "recoveryuser",
       displayName: "Recovery User",

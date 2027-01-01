@@ -169,7 +169,7 @@ describe("profile platform API", () => {
     await db.insert(schema.users).values({
       id: userAId,
       email: "plat-a@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2079",
       profileHandle: "plat_alice",
       displayName: "Plat Alice",
@@ -180,7 +180,7 @@ describe("profile platform API", () => {
     await db.insert(schema.users).values({
       id: userBId,
       email: "plat-b@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2080",
       profileHandle: "plat_bob",
       displayName: "Plat Bob",
@@ -188,6 +188,13 @@ describe("profile platform API", () => {
       profileVisibility: PROFILE_VISIBILITY.APP,
     });
     await db.insert(schema.userPreferences).values({ userId: userBId });
+    await db
+      .insert(schema.profileHandleClaims)
+      .values([
+        { handle: "plat_alice", claimantUserId: userAId, isActive: true },
+        { handle: "plat_bob", claimantUserId: userBId, isActive: true },
+      ])
+      .onConflictDoNothing();
 
     const memberRole = await db.query.roles.findFirst({
       where: eq(schema.roles.name, "member"),
@@ -293,14 +300,14 @@ describe("profile platform API", () => {
     });
     const self = await app.inject({
       method: "POST",
-      url: "/api/v1/profiles/plat_alice/follow",
+      url: `/api/v1/social/follows/${userAId}`,
       headers: noBodyHeaders(cookieA),
     });
     expect([400, 422].includes(self.statusCode)).toBe(true);
 
     const follow1 = await app.inject({
       method: "POST",
-      url: "/api/v1/profiles/plat_bob/follow",
+      url: `/api/v1/social/follows/${userBId}`,
       headers: noBodyHeaders(cookieA),
     });
     expect(follow1.statusCode).toBe(200);
@@ -308,16 +315,16 @@ describe("profile platform API", () => {
 
     const follow2 = await app.inject({
       method: "POST",
-      url: "/api/v1/profiles/plat_bob/follow",
+      url: `/api/v1/social/follows/${userBId}`,
       headers: noBodyHeaders(cookieA),
     });
     expect(follow2.statusCode).toBe(200);
     expect(follow2.json().data.isFollowing).toBe(true);
-    expect(follow2.json().data.followers).toBe(1);
+    expect(follow2.json().data.followersCount).toBe(1);
 
     const unfollow = await app.inject({
       method: "DELETE",
-      url: "/api/v1/profiles/plat_bob/follow",
+      url: `/api/v1/social/follows/${userBId}`,
       headers: noBodyHeaders(cookieA),
     });
     expect(unfollow.statusCode).toBe(200);
@@ -326,7 +333,7 @@ describe("profile platform API", () => {
     // Follow again so later tests see a relationship
     await app.inject({
       method: "POST",
-      url: "/api/v1/profiles/plat_bob/follow",
+      url: `/api/v1/social/follows/${userBId}`,
       headers: noBodyHeaders(cookieA),
     });
   });
@@ -375,7 +382,7 @@ describe("profile platform API", () => {
     // Cosmetics travel with the public profile view, not just the extended row.
     const full = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/plat_alice/full",
+      url: "/api/v1/u/plat_alice/full",
       headers: { cookie: cookieB },
     });
     expect(full.statusCode).toBe(200);
@@ -445,7 +452,7 @@ describe("profile platform API", () => {
     // covered implicitly: full profile resolves titles without user state.
     const full = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/plat_alice/full",
+      url: "/api/v1/u/plat_alice/full",
       headers: { cookie: cookieB },
     });
     expect(full.statusCode).toBe(200);
@@ -476,7 +483,7 @@ describe("profile platform API", () => {
 
     const full = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/plat_bob/full",
+      url: "/api/v1/u/plat_bob/full",
       headers: { cookie: cookieA },
     });
     expect(full.statusCode).toBe(200);
@@ -486,32 +493,36 @@ describe("profile platform API", () => {
     expect(ids.includes(artifactId)).toBe(false);
   });
 
-  it("guestbook post/edit/delete permissions hold", async () => {
+  it("profile comments post/edit/delete permissions hold", async () => {
     const posted = await app.inject({
       method: "POST",
-      url: "/api/v1/profiles/plat_bob/guestbook",
+      url: "/api/v1/social/comments",
       headers: jsonHeaders(cookieA),
-      payload: { body: "Hello Bob" },
+      payload: {
+        targetType: "profile",
+        targetId: userBId,
+        body: "Hello Bob",
+      },
     });
     expect(posted.statusCode).toBe(201);
-    const entryId = posted.json().data.id as string;
+    const commentId = posted.json().data.id as string;
 
     // Author can edit
     const edited = await app.inject({
       method: "PATCH",
-      url: `/api/v1/profiles/guestbook/${entryId}`,
+      url: `/api/v1/social/comments/${commentId}`,
       headers: jsonHeaders(cookieA),
       payload: { body: "Hello Bob!" },
     });
     expect(edited.statusCode).toBe(200);
 
-    // Profile owner can delete another user's entry
+    // Profile owner can delete another user's comment
     const deleted = await app.inject({
       method: "DELETE",
-      url: `/api/v1/profiles/guestbook/${entryId}`,
+      url: `/api/v1/social/comments/${commentId}`,
       headers: { cookie: cookieB, origin: "http://localhost:5173" },
     });
-    expect(deleted.statusCode).toBe(204);
+    expect(deleted.statusCode).toBe(200);
   });
 
   it("private profiles stay hidden at the data boundary", async () => {
@@ -523,7 +534,7 @@ describe("profile platform API", () => {
     });
     const hidden = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/plat_bob/full",
+      url: "/api/v1/u/plat_bob/full",
       headers: { cookie: cookieA },
     });
     expect(hidden.statusCode).toBe(404);
@@ -532,7 +543,7 @@ describe("profile platform API", () => {
       method: "PATCH",
       url: "/api/v1/settings/privacy",
       headers: jsonHeaders(cookieB),
-      payload: { profileVisibility: "public" },
+      payload: { profileVisibility: "app" },
     });
   });
 
@@ -568,9 +579,10 @@ describe("profile platform API", () => {
 
     const full = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/plat_bob/full",
+      url: "/api/v1/u/plat_bob/full",
       headers: { cookie: cookieA },
     });
+    expect(full.statusCode).toBe(200);
     const preview = (
       full.json().data.artifacts as Array<{
         artifactType: string;

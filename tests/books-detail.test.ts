@@ -47,7 +47,7 @@ describe("Books detail enrichment", () => {
       .values({
         id: userId,
         email: "books-detail@test.local",
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "4001",
         profileHandle: "booksdetail",
         displayName: "Books Detail User",

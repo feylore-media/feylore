@@ -55,7 +55,7 @@ describe("Playback API", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "playback@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2070",
       profileHandle: "playbackuser",
       displayName: "Playback",
@@ -164,7 +164,7 @@ describe("Playback API", () => {
     await ctx.db.insert(schema.users).values({
       id: outsiderId,
       email: "playback-outsider@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2071",
       profileHandle: "playbackoutsider",
       displayName: "Outsider",

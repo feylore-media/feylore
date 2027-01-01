@@ -14,8 +14,10 @@ export interface OwnerDisclosureSettings {
 }
 
 function normalizeAudience(raw: unknown): AudienceVisibility {
-  if (raw === "public") return "public";
-  if (raw === "members" || raw === "friends") return "members";
+  if (raw === "app" || raw === "public") return "app";
+  if (raw === "followers" || raw === "members" || raw === "friends") {
+    return "followers";
+  }
   return "private";
 }
 
@@ -45,7 +47,7 @@ export async function canAccessAudience(
   if (!viewerId) return false;
   if (viewerId === ownerId) return true;
   if (audience === "private") return false;
-  if (audience === "public") return true;
+  if (audience === "app") return true;
   const key = `${viewerId}:${ownerId}`;
   const cached = sharedClubCache?.get(key);
   if (cached !== undefined) return cached;

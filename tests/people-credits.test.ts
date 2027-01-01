@@ -54,7 +54,7 @@ describe("Creative identity credit sync", () => {
     await db2.insert(schema.users).values({
       id: adminId,
       email: "admin@people.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2066",
       profileHandle: "peopleadmin",
       displayName: "People Admin",

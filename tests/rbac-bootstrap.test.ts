@@ -45,7 +45,7 @@ describe("RBAC bootstrap repair", () => {
     await db.insert(schema.users).values({
       id: userId,
       email,
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2081",
       profileHandle: `boot${generateId().slice(0, 8)}`,
       displayName: "Bootstrap User",
@@ -80,7 +80,7 @@ describe("RBAC bootstrap repair", () => {
     await db.insert(schema.users).values({
       id: userId,
       email,
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2082",
       profileHandle: `badmin${generateId().slice(0, 8)}`,
       displayName: "Bootstrap Admin",

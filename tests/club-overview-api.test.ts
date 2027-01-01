@@ -45,7 +45,7 @@ describe("Club overview API", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "overview-owner@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2022",
       profileHandle: "overviewowner",
       displayName: "Overview Owner",

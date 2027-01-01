@@ -83,7 +83,7 @@ describe("Wave C physical registration", () => {
       await db.insert(schema.users).values({
         id,
         email: `${name}@wave-c.test`,
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "2069",
         profileHandle: name,
         displayName: name,

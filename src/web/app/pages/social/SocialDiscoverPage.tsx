@@ -29,9 +29,9 @@ export function SocialDiscoverPage() {
 
   async function toggleFollow(item: SocialUserDiscoveryItem) {
     if (item.isFollowing) {
-      await api(`/social/follow/${item.user.id}`, { method: "DELETE" });
+      await api(`/social/follows/${item.user.id}`, { method: "DELETE" });
     } else {
-      await api(`/social/follow/${item.user.id}`, { method: "POST" });
+      await api(`/social/follows/${item.user.id}`, { method: "POST" });
     }
     await load(query);
   }

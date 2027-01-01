@@ -47,7 +47,7 @@ describe("Music playlists", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "music-playlists@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2056",
       profileHandle: "musicplaylists",
       displayName: "Music Playlists",

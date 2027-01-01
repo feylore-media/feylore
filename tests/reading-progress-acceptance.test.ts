@@ -60,7 +60,7 @@ describe("Shared reading and listening progress acceptance", () => {
       {
         id: userAId,
         email: "prog-a@test.local",
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "2084",
         profileHandle: "proga",
         displayName: "Progress User A",
@@ -69,7 +69,7 @@ describe("Shared reading and listening progress acceptance", () => {
       {
         id: userBId,
         email: "prog-b@test.local",
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "2085",
         profileHandle: "progb",
         displayName: "Progress User B",

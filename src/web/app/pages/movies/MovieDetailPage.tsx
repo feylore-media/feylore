@@ -16,6 +16,7 @@ import { useMovieDetail } from "../../../hooks/movies/useMovieDetail";
 import { MovieCover } from "../../../components/movies/MovieCover";
 import { ManualProgressControl } from "../../../components/journal/ManualProgressControl";
 import { WorkJournalSection } from "../../../components/journal/WorkJournalSection";
+import { WorkSocialContextSection } from "../../../components/social/WorkSocialContextSection";
 import { Button, Input, Select } from "../../../components/primitives";
 import { ErrorState, LoadingState } from "../../../components/states";
 import { StatusIndicator } from "../../../components/ui";
@@ -865,6 +866,7 @@ export function MovieDetailPage() {
         workId={movie.id}
         workTitle={movie.title}
       />
+      <WorkSocialContextSection workType="movie" workId={movie.id} />
     </div>
   );
 }

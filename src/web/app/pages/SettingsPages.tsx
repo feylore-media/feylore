@@ -781,11 +781,11 @@ export function SettingsPrivacyPage() {
   const { t } = useTranslation("settings");
   const queryClient = useQueryClient();
   type ActivityLevel = "private" | "friends" | "public";
-  type AudienceLevel = "public" | "members" | "private";
+  type AudienceLevel = "app" | "followers" | "private";
   const [activityVisibility, setActivityVisibility] =
     useState<ActivityLevel>("private");
   const [profileVisibility, setProfileVisibility] =
-    useState<AudienceLevel>("public");
+    useState<AudienceLevel>("app");
   const [statsVisibility, setStatsVisibility] =
     useState<AudienceLevel>("private");
   const [ratingsVisibility, setRatingsVisibility] =
@@ -944,14 +944,14 @@ export function SettingsPrivacyPage() {
               );
             }}
           >
-            <option value="public">
+            <option value="app">
               {t("audienceInstanceMembers", {
                 defaultValue: "Instance members",
               })}
             </option>
-            <option value="members">
-              {t("audienceSharedClubs", {
-                defaultValue: "Shared club members",
+            <option value="followers">
+              {t("audienceFollowers", {
+                defaultValue: "Followers",
               })}
             </option>
             <option value="private">
@@ -978,14 +978,14 @@ export function SettingsPrivacyPage() {
               );
             }}
           >
-            <option value="public">
+            <option value="app">
               {t("audienceInstanceMembers", {
                 defaultValue: "Instance members",
               })}
             </option>
-            <option value="members">
-              {t("audienceSharedClubs", {
-                defaultValue: "Shared club members",
+            <option value="followers">
+              {t("audienceFollowers", {
+                defaultValue: "Followers",
               })}
             </option>
             <option value="private">
@@ -1012,14 +1012,14 @@ export function SettingsPrivacyPage() {
               );
             }}
           >
-            <option value="public">
+            <option value="app">
               {t("audienceInstanceMembers", {
                 defaultValue: "Instance members",
               })}
             </option>
-            <option value="members">
-              {t("audienceSharedClubs", {
-                defaultValue: "Shared club members",
+            <option value="followers">
+              {t("audienceFollowers", {
+                defaultValue: "Followers",
               })}
             </option>
             <option value="private">
@@ -1047,14 +1047,14 @@ export function SettingsPrivacyPage() {
               );
             }}
           >
-            <option value="public">
+            <option value="app">
               {t("audienceInstanceMembers", {
                 defaultValue: "Instance members",
               })}
             </option>
-            <option value="members">
-              {t("audienceSharedClubs", {
-                defaultValue: "Shared club members",
+            <option value="followers">
+              {t("audienceFollowers", {
+                defaultValue: "Followers",
               })}
             </option>
             <option value="private">

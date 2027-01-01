@@ -38,7 +38,7 @@ describe("home layout persistence", () => {
     await db.insert(schema.users).values({
       id: userId,
       email,
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2041",
       profileHandle: `home${userId.replaceAll("-", "").slice(0, 12)}`,
       displayName: "Home Layout",

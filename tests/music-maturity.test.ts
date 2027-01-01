@@ -55,7 +55,7 @@ describe("Music Module Maturity (Waves 1-4)", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "music-maturity@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2053",
       profileHandle: "musicmature",
       displayName: "Music Maturity",
@@ -480,7 +480,7 @@ describe("Music Module Maturity (Waves 1-4)", () => {
     await ctx.db.insert(schema.users).values({
       id: otherUserId,
       email: "music-other@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2054",
       profileHandle: "musicother",
       displayName: "Other User",

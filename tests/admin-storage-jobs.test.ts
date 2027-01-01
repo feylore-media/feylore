@@ -74,7 +74,7 @@ describe("Admin storage and jobs APIs", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: userEmail,
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "7000",
       profileHandle: username,
       displayName: "Storage Admin",

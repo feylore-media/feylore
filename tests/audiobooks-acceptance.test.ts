@@ -58,7 +58,7 @@ describe("Audiobooks acceptance & 500-track / 2000-marker workload", () => {
       {
         id: userId,
         email: "ab-accept@test.local",
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "2008",
         profileHandle: "abaccept",
         displayName: "AB Accept",
@@ -67,7 +67,7 @@ describe("Audiobooks acceptance & 500-track / 2000-marker workload", () => {
       {
         id: otherUserId,
         email: "ab-accept-other@test.local",
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "2009",
         profileHandle: "abacceptother",
         displayName: "AB Accept Other",

@@ -82,7 +82,7 @@ describe("Stats API", () => {
     await db.insert(schema.users).values({
       id: ownerId,
       email: OWNER_EMAIL,
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2091",
       profileHandle: OWNER_USERNAME,
       displayName: "Stats Owner",
@@ -91,7 +91,7 @@ describe("Stats API", () => {
     await db.insert(schema.users).values({
       id: viewerId,
       email: VIEWER_EMAIL,
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2092",
       profileHandle: VIEWER_USERNAME,
       displayName: "Stats Viewer",
@@ -154,7 +154,7 @@ describe("Stats API", () => {
   it("requires authentication", async () => {
     const res = await app.inject({
       method: "GET",
-      url: `/api/v1/profiles/${OWNER_USERNAME}/stats${RANGE_QUERY}`,
+      url: `/api/v1/users/${ownerId}/stats${RANGE_QUERY}`,
     });
     expect(res.statusCode).toBe(401);
   });
@@ -162,7 +162,7 @@ describe("Stats API", () => {
   it("rejects unknown stats domains", async () => {
     const res = await app.inject({
       method: "GET",
-      url: `/api/v1/profiles/${OWNER_USERNAME}/stats/nope${RANGE_QUERY.replace("?", "&")}`,
+      url: `/api/v1/users/${ownerId}/stats/nope${RANGE_QUERY.replace("?", "&")}`,
       headers: { cookie: ownerCookie },
     });
     expect(res.statusCode).toBe(422);
@@ -171,12 +171,12 @@ describe("Stats API", () => {
   it("records a book rating as a stats fact", async () => {
     const res = await app.inject({
       method: "GET",
-      url: `/api/v1/profiles/${OWNER_USERNAME}/stats${RANGE_QUERY}`,
+      url: `/api/v1/users/${ownerId}/stats${RANGE_QUERY}`,
       headers: { cookie: ownerCookie },
     });
     expect(res.statusCode).toBe(200);
     const data = res.json().data;
-    expect(data.profile.username).toBe(OWNER_USERNAME);
+    expect(data.profile.profileHandle).toBe(OWNER_USERNAME);
     expect(data.rating.count).toBe(1);
     expect(data.rating.avg).toBe(5);
     expect(data.highlights).toHaveLength(1);
@@ -188,7 +188,7 @@ describe("Stats API", () => {
   it("filters facts by domain", async () => {
     const books = await app.inject({
       method: "GET",
-      url: `/api/v1/profiles/${OWNER_USERNAME}/stats/books${RANGE_QUERY}`,
+      url: `/api/v1/users/${ownerId}/stats/books${RANGE_QUERY}`,
       headers: { cookie: ownerCookie },
     });
     expect(books.statusCode).toBe(200);
@@ -196,7 +196,7 @@ describe("Stats API", () => {
 
     const movies = await app.inject({
       method: "GET",
-      url: `/api/v1/profiles/${OWNER_USERNAME}/stats/movies${RANGE_QUERY}`,
+      url: `/api/v1/users/${ownerId}/stats/movies${RANGE_QUERY}`,
       headers: { cookie: ownerCookie },
     });
     expect(movies.statusCode).toBe(200);
@@ -207,12 +207,12 @@ describe("Stats API", () => {
   it("hides private facts from other viewers", async () => {
     const res = await app.inject({
       method: "GET",
-      url: `/api/v1/profiles/${OWNER_USERNAME}/stats${RANGE_QUERY}`,
+      url: `/api/v1/users/${ownerId}/stats${RANGE_QUERY}`,
       headers: { cookie: viewerCookie },
     });
     expect(res.statusCode).toBe(200);
     const data = res.json().data;
-    expect(data.profile.username).toBe(OWNER_USERNAME);
+    expect(data.profile.profileHandle).toBe(OWNER_USERNAME);
     expect(data.rating.count).toBe(0);
     expect(data.highlights).toEqual([]);
   });
@@ -226,14 +226,14 @@ describe("Stats API", () => {
     try {
       const denied = await app.inject({
         method: "GET",
-        url: `/api/v1/profiles/${OWNER_USERNAME}/stats${RANGE_QUERY}`,
+        url: `/api/v1/users/${ownerId}/stats${RANGE_QUERY}`,
         headers: { cookie: viewerCookie },
       });
       expect(denied.statusCode).toBe(404);
 
       const own = await app.inject({
         method: "GET",
-        url: `/api/v1/profiles/${OWNER_USERNAME}/stats${RANGE_QUERY}`,
+        url: `/api/v1/users/${ownerId}/stats${RANGE_QUERY}`,
         headers: { cookie: ownerCookie },
       });
       expect(own.statusCode).toBe(200);
@@ -241,7 +241,7 @@ describe("Stats API", () => {
     } finally {
       await ctx.db
         .update(schema.users)
-        .set({ profileVisibility: "public" })
+        .set({ profileVisibility: "app" })
         .where(eq(schema.users.id, ownerId));
     }
   });
@@ -289,7 +289,7 @@ describe("Stats API", () => {
 
     const res = await app.inject({
       method: "GET",
-      url: `/api/v1/profiles/${OWNER_USERNAME}/stats${RANGE_QUERY}`,
+      url: `/api/v1/users/${ownerId}/stats${RANGE_QUERY}`,
       headers: { cookie: ownerCookie },
     });
     expect(res.statusCode).toBe(200);

@@ -38,7 +38,7 @@ describe("user preference JSON atomicity", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: `prefs-atomic-${userId}@example.invalid`,
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2098",
       profileHandle: `prefs${userId.replaceAll("-", "").slice(0, 12)}`,
       displayName: "Prefs Atomic",

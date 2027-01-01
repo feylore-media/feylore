@@ -331,7 +331,7 @@ export const GOAL_TEMPLATES = [
 
 export type GoalTemplateId = (typeof GOAL_TEMPLATES)[number]["id"];
 
-export const GOAL_VISIBILITY_VALUES = ["private", "public"] as const;
+export const GOAL_VISIBILITY_VALUES = ["private", "followers", "app"] as const;
 export type GoalVisibility = (typeof GOAL_VISIBILITY_VALUES)[number];
 export type GoalActivity = "finish" | "consume" | "progress";
 export type GoalActivityBasis = "completed" | "consumed";

@@ -91,7 +91,7 @@ describe("Downloads API", () => {
       .values({
         id: userId,
         email: "downloads@test.local",
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "4003",
         profileHandle: "downloads",
         displayName: "Downloads User",

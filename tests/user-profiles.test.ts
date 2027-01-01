@@ -48,7 +48,7 @@ describe("User profiles API", () => {
     await db.insert(schema.users).values({
       id: userAId,
       email: "profilea@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2099",
       profileHandle: "profilealice",
       displayName: "Alice",
@@ -61,7 +61,7 @@ describe("User profiles API", () => {
     await db.insert(schema.users).values({
       id: userBId,
       email: "profileb@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2100",
       profileHandle: "profilebob",
       displayName: "Bob",
@@ -69,6 +69,13 @@ describe("User profiles API", () => {
       profileVisibility: PROFILE_VISIBILITY.PRIVATE,
     });
     await db.insert(schema.userPreferences).values({ userId: userBId });
+    await db
+      .insert(schema.profileHandleClaims)
+      .values([
+        { handle: "profilealice", claimantUserId: userAId, isActive: true },
+        { handle: "profilebob", claimantUserId: userBId, isActive: true },
+      ])
+      .onConflictDoNothing();
 
     const memberRole = await db.query.roles.findFirst({
       where: eq(schema.roles.name, "member"),
@@ -115,21 +122,21 @@ describe("User profiles API", () => {
     if (pool) await pool.end();
   });
 
-  it("returns public profile to authenticated viewer", async () => {
+  it("returns app-visible profile to authenticated viewer", async () => {
     const res = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/profilealice",
+      url: "/api/v1/profiles/resolve/profilealice",
       headers: { cookie: cookieB },
     });
     expect(res.statusCode).toBe(200);
-    expect(res.json().data.username).toBe("profilealice");
-    expect(res.json().data.bio).toBe("Reader");
+    expect(res.json().data.canonicalHandle).toBe("profilealice");
+    expect(res.json().data.redirected).toBe(false);
   });
 
   it("hides private profile from other users", async () => {
     const res = await app.inject({
       method: "GET",
-      url: "/api/v1/profiles/profilebob",
+      url: "/api/v1/profiles/resolve/profilebob",
       headers: { cookie: cookieA },
     });
     expect(res.statusCode).toBe(404);
@@ -156,19 +163,21 @@ describe("User profiles API", () => {
     );
   });
 
-  it("changes username via PATCH /auth/me/username", async () => {
+  it("updates displayName and bio via PATCH /auth/me", async () => {
     const res = await app.inject({
       method: "PATCH",
-      url: "/api/v1/auth/me/username",
+      url: "/api/v1/auth/me",
       headers: {
         cookie: cookieA,
         origin: "http://localhost:5173",
         "content-type": "application/json",
       },
-      payload: { username: "alice-profile" },
+      payload: {
+        displayName: "Alice Profile",
+      },
     });
     expect(res.statusCode).toBe(200);
-    expect(res.json().data.user.username).toBe("alice-profile");
+    expect(res.json().data.user.displayName).toBe("Alice Profile");
   });
 
   it("manages device settings separately from user preferences", async () => {

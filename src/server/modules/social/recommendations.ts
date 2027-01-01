@@ -164,6 +164,23 @@ export class RecommendationService {
         ),
       );
 
+    if (
+      input.state === "added_to_wishlist" &&
+      existing.targetType === "work" &&
+      existing.workType
+    ) {
+      await this.db
+        .insert(schema.userPlannedItems)
+        .values({
+          id: generateId(),
+          userId: viewer.id,
+          subjectType: existing.workType,
+          subjectId: existing.targetId,
+          intent: "acquisition_wishlist",
+        })
+        .onConflictDoNothing();
+    }
+
     return { id: recommendationId, state: input.state };
   }
 }

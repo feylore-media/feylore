@@ -53,7 +53,7 @@ describe("Cross-domain related media", () => {
       {
         id: adminId,
         email: "cross-rel-admin@test.local",
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "2026",
         profileHandle: "crossreladmin",
         displayName: "Cross Rel Admin",
@@ -62,7 +62,7 @@ describe("Cross-domain related media", () => {
       {
         id: restrictedId,
         email: "cross-rel-user@test.local",
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "2027",
         profileHandle: "crossreluser",
         displayName: "Cross Rel User",

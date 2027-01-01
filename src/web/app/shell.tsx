@@ -53,6 +53,7 @@ const SECONDARY_NAV: NavItem[] = [
   { to: "/people", key: "people", icon: "people" },
   { to: "/calendar", key: "calendar", icon: "calendar" },
   { to: "/journal", key: "journal", icon: "journal" },
+  { to: "/social", key: "social", icon: "people" },
   { to: "/clubs", key: "clubs", icon: "clubs" },
   { to: "/activity", key: "activity", icon: "activity" },
   { to: "/downloads", key: "downloads", icon: "downloads" },

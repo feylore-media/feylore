@@ -14,6 +14,7 @@ import { api } from "../../api";
 import { ItemTags } from "../ItemTags";
 import { ManualProgressControl } from "../../../components/journal/ManualProgressControl";
 import { WorkJournalSection } from "../../../components/journal/WorkJournalSection";
+import { WorkSocialContextSection } from "../../../components/social/WorkSocialContextSection";
 import { PodcastDescription } from "../../../components/podcasts/PodcastDescription";
 import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
 import { SubjectRatingControl } from "../../../components/ratings/SubjectRatingControl";
@@ -771,6 +772,10 @@ export function PodcastEpisodePage() {
         workType="podcast_episode"
         workId={episode.id}
         workTitle={episode.title}
+      />
+      <WorkSocialContextSection
+        workType="podcast_episode"
+        workId={episode.id}
       />
     </div>
   );

@@ -47,7 +47,7 @@ describe("Audiobooks search", () => {
       await db.insert(schema.users).values({
         id: userId,
         email,
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "7002",
         profileHandle: username,
         displayName: username,

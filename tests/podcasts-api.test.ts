@@ -72,7 +72,7 @@ describe("Podcasts API", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "podcasts@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2072",
       profileHandle: "podcastuser",
       displayName: "Podcast User",

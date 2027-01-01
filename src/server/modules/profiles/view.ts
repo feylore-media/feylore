@@ -917,7 +917,7 @@ async function resolveRecentActivity(
           deps.profiles,
           ownerId,
           viewerId,
-          "members",
+          "followers",
           sharedClubCache,
         ))
       ) {

@@ -166,7 +166,7 @@ describe("Podcasts Maturity — Parser, Security, Domain State, gPodder & Cross-
       {
         id: userAId,
         email: "pod-a@test.local",
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "2073",
         profileHandle: "podusera",
         displayName: "Pod User A",
@@ -175,7 +175,7 @@ describe("Podcasts Maturity — Parser, Security, Domain State, gPodder & Cross-
       {
         id: userBId,
         email: "pod-b@test.local",
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "2074",
         profileHandle: "poduserb",
         displayName: "Pod User B",
@@ -184,7 +184,7 @@ describe("Podcasts Maturity — Parser, Security, Domain State, gPodder & Cross-
       {
         id: userNoAddId,
         email: "pod-no-add@test.local",
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "2075",
         profileHandle: "podusernoadd",
         displayName: "Podcast Follow Only",

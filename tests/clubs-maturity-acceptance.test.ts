@@ -56,8 +56,8 @@ describe("Clubs maturity: universal mentions, watch parties, and federation read
     await db.insert(schema.users).values({
       id: userId,
       email,
-      displayNameNormalized: "test user",
-      discriminator: "7011",
+      displayNameNormalized: username.toLowerCase(),
+      discriminator: String(Math.floor(1000 + Math.random() * 9000)),
       profileHandle: username,
       displayName: username,
       passwordHash: await hash("password123!"),
@@ -130,8 +130,10 @@ describe("Clubs maturity: universal mentions, watch parties, and federation read
     });
     expect(candRes.statusCode).toBe(200);
     const candUsernames = (
-      candRes.json() as { data: Array<{ username: string }> }
-    ).data.map((c) => c.username);
+      candRes.json() as {
+        data: Array<{ profileHandle?: string; displayName?: string }>;
+      }
+    ).data.map((c) => c.profileHandle ?? c.displayName);
     expect(candUsernames).toContain("bob_m");
     expect(candUsernames).not.toContain("carol_m");
 
@@ -143,7 +145,7 @@ describe("Clubs maturity: universal mentions, watch parties, and federation read
       payload: {
         kind: "discussion",
         title: "Secret Spoiler Chapter 99",
-        body: "Hey @bob_m and @unknown_user and @dave@remote.org! ||spoiler text||",
+        body: `Hey @{user:${bob.userId}} and @unknown_user and @dave@remote.org! ||spoiler text||`,
       },
     });
     if (topicRes.statusCode !== 201) {

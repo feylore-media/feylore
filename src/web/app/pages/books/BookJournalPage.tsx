@@ -21,6 +21,7 @@ import {
 } from "../../../components/ui";
 import { useBookDetailContext } from "./detail/BookDetailContext";
 import { WorkJournalSection } from "../../../components/journal/WorkJournalSection";
+import { WorkSocialContextSection } from "../../../components/social/WorkSocialContextSection";
 import {
   formatLocatorExcerpt,
   formatLocatorLabel,
@@ -509,11 +510,14 @@ export function BookJournalPage() {
         </TabPanel>
       </Tabs>
       {book ? (
-        <WorkJournalSection
-          workType="book"
-          workId={book.id}
-          workTitle={book.title}
-        />
+        <>
+          <WorkJournalSection
+            workType="book"
+            workId={book.id}
+            workTitle={book.title}
+          />
+          <WorkSocialContextSection workType="book" workId={book.id} />
+        </>
       ) : null}
     </div>
   );

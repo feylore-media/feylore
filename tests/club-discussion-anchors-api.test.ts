@@ -47,7 +47,7 @@ describe("Club discussion anchors API", () => {
       await db.insert(schema.users).values({
         id: userId,
         email,
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "7007",
         profileHandle: username,
         displayName: username,
@@ -105,7 +105,7 @@ describe("Club discussion anchors API", () => {
         origin: "http://localhost:5173",
         "content-type": "application/json",
       },
-      payload: { username: "anchorsmember" },
+      payload: { profileHandle: "anchorsmember" },
     });
     const token = (
       await db.query.clubInvites.findFirst({

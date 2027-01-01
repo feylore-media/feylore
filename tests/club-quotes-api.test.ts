@@ -63,7 +63,7 @@ describe("Club quotes API", () => {
       {
         id: ownerId,
         email: `quoteowner${suffix}@test.local`,
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "2023",
         profileHandle: `quoteowner${suffix}`,
         displayName: "Quote Owner",
@@ -72,7 +72,7 @@ describe("Club quotes API", () => {
       {
         id: memberId,
         email: `quotemember${suffix}@test.local`,
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "2024",
         profileHandle: `quotemember${suffix}`,
         displayName: "Quote Member",
@@ -81,7 +81,7 @@ describe("Club quotes API", () => {
       {
         id: otherId,
         email: `quoteother${suffix}@test.local`,
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "2025",
         profileHandle: `quoteother${suffix}`,
         displayName: "Quote Other",

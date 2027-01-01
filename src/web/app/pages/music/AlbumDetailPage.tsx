@@ -19,6 +19,7 @@ import { SubjectRatingControl } from "../../../components/ratings/SubjectRatingC
 import { ItemTags } from "../ItemTags";
 import { ManualProgressControl } from "../../../components/journal/ManualProgressControl";
 import { WorkJournalSection } from "../../../components/journal/WorkJournalSection";
+import { WorkSocialContextSection } from "../../../components/social/WorkSocialContextSection";
 import { Button, Input, Select } from "../../../components/primitives";
 import { Icon } from "../../../components/icons/Icon";
 import {
@@ -931,6 +932,7 @@ export function AlbumDetailPage() {
         workId={album.id}
         workTitle={album.title}
       />
+      <WorkSocialContextSection workType="album" workId={album.id} />
     </div>
   );
 }

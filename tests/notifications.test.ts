@@ -73,7 +73,7 @@ describe("Notifications API", () => {
       await db.insert(schema.users).values({
         id: userId,
         email,
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "7020",
         profileHandle: username,
         displayName: username,
@@ -135,7 +135,7 @@ describe("Notifications API", () => {
     await db.insert(schema.users).values({
       id: generateId(),
       email: "notif-bird@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2059",
       profileHandle: "notifbird",
       displayName: "Notif Bird",
@@ -814,7 +814,7 @@ describe("Notifications API", () => {
     await db.insert(schema.users).values({
       id: userId,
       email,
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2060",
       profileHandle: "notifchannel",
       displayName: "Notif Channel",
@@ -931,7 +931,7 @@ describe("Notifications API", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "notif-pause@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2061",
       profileHandle: "notifpause",
       displayName: "Notif Pause",

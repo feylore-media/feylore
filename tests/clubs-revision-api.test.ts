@@ -59,7 +59,7 @@ describe("Clubs revision PostgreSQL API", () => {
       await built.ctx.db.insert(schema.users).values({
         id,
         email: `${username}@example.test`,
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "7012",
         profileHandle: username,
         displayName: name,

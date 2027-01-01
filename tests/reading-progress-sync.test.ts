@@ -49,7 +49,7 @@ describe("Reading progress sync preference", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "reading-sync@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2088",
       profileHandle: "readingsync",
       displayName: "Reading Sync",
@@ -174,7 +174,7 @@ describe("Reading progress idempotency", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "reading-idem@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2089",
       profileHandle: "readingidem",
       displayName: "Reading Idem",

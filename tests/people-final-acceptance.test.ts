@@ -35,7 +35,7 @@ describe("People final acceptance: jobs, following/calendar, and populated pre-0
     await db.insert(schema.users).values({
       id,
       email,
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "7021",
       profileHandle: username,
       displayName: username,

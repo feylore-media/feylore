@@ -88,7 +88,7 @@ describe("Home API", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "home@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2034",
       profileHandle: "homeuser",
       displayName: "Home User",
@@ -146,7 +146,7 @@ describe("Home API", () => {
     await db.insert(schema.users).values({
       id: emptyUserId,
       email: "home-empty@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2035",
       profileHandle: "homeempty",
       displayName: "Empty User",
@@ -186,7 +186,7 @@ describe("Home API", () => {
     await db.insert(schema.users).values({
       id: orphanUserId,
       email: "home-orphan@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2036",
       profileHandle: "homeorphan",
       displayName: "Orphan User",
@@ -236,7 +236,7 @@ describe("Home API", () => {
     await db.insert(schema.users).values({
       id: user2Id,
       email: "home-continue@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2037",
       profileHandle: "homecontinue",
       displayName: "Continue User",
@@ -341,7 +341,7 @@ describe("Home API", () => {
     await db.insert(schema.users).values({
       id: user3Id,
       email: "home-finished@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2038",
       profileHandle: "homefinished",
       displayName: "Finished User",
@@ -416,7 +416,7 @@ describe("Home API", () => {
     await db.insert(schema.users).values({
       id: user4Id,
       email: "home-recent@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2039",
       profileHandle: "homerecent",
       displayName: "Recent User",
@@ -465,7 +465,7 @@ describe("Home API", () => {
     await db.insert(schema.users).values({
       id: user5Id,
       email: "home-limits@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2040",
       profileHandle: "homelimits",
       displayName: "Limits User",

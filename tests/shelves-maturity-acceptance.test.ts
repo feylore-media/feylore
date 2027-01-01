@@ -66,7 +66,7 @@ describe("Shelves Maturity Acceptance", () => {
       await database.insert(schema.users).values({
         id: userId,
         email,
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "7024",
         profileHandle: username,
         displayName: username,

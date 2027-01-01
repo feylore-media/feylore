@@ -90,7 +90,7 @@ describe("User lifecycle API", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "lifecycle@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2095",
       profileHandle: "lifecycleuser",
       displayName: "Lifecycle User",
@@ -105,7 +105,7 @@ describe("User lifecycle API", () => {
     await db.insert(schema.users).values({
       id: otherUserId,
       email: "lifecycle-other@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2096",
       profileHandle: "lifecycleother",
       displayName: "Other User",
@@ -262,7 +262,7 @@ describe("PasswordResetService", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "reset@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2097",
       profileHandle: "resetuser",
       displayName: "Reset User",

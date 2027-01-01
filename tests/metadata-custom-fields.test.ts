@@ -23,7 +23,7 @@ describe("metadata custom fields", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: `cf_test_${userId.slice(0, 8)}@example.com`,
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2050",
       profileHandle: `cf_test_${userId.slice(0, 8)}`,
       displayName: "CF Test",

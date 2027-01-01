@@ -19,6 +19,7 @@ describe("Club discussion API", () => {
   let pool: Awaited<ReturnType<typeof buildApp>>["pool"];
   let db: ReturnType<typeof createDb>;
   let ownerCookie = "";
+  let ownerId = "";
   let memberCookie = "";
   let outsiderCookie = "";
   let memberId = "";
@@ -67,6 +68,7 @@ describe("Club discussion API", () => {
     }
 
     const owner = await setupUser("discussion-owner@test.local", "discowner");
+    ownerId = owner.userId;
     ownerCookie = owner.cookie;
 
     const member = await setupUser(
@@ -106,7 +108,7 @@ describe("Club discussion API", () => {
         origin: "http://localhost:5173",
         "content-type": "application/json",
       },
-      payload: { username: "discmember" },
+      payload: { profileHandle: "discmember" },
     });
 
     const invite = await db.query.clubInvites.findFirst({
@@ -138,7 +140,7 @@ describe("Club discussion API", () => {
       payload: {
         kind: "discussion",
         title: "Welcome",
-        body: "Hello @discmember",
+        body: `Hello @{user:${memberId}}`,
       },
     });
     expect(res.statusCode).toBe(201);
@@ -186,7 +188,7 @@ describe("Club discussion API", () => {
         origin: "http://localhost:5173",
         "content-type": "application/json",
       },
-      payload: { body: "Thanks @discowner!" },
+      payload: { body: `Thanks @{user:${ownerId}}!` },
     });
     expect(res.statusCode).toBe(201);
     postId = res.json().data.id;
@@ -202,13 +204,15 @@ describe("Club discussion API", () => {
     const data = res.json().data;
     expect(
       data.topic.mentions.some(
-        (m: { username: string }) => m.username === "discmember",
+        (m: { profileHandle?: string; displayName?: string }) =>
+          (m.profileHandle ?? m.displayName) === "discmember",
       ),
     ).toBe(true);
     expect(data.posts).toHaveLength(1);
     expect(
       data.posts[0].mentions.some(
-        (m: { username: string }) => m.username === "discowner",
+        (m: { profileHandle?: string; displayName?: string }) =>
+          (m.profileHandle ?? m.displayName) === "discowner",
       ),
     ).toBe(true);
     expect(data.canReply).toBe(true);

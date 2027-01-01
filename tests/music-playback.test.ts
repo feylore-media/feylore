@@ -48,7 +48,7 @@ describe("Music playback progress", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "music-progress@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2055",
       profileHandle: "musicprogress",
       displayName: "Music Progress",

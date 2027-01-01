@@ -653,7 +653,7 @@ it("requires live administration permission for explicit cache bypass", async ()
   const userId = randomUUID();
   await db.insert(schema.users).values({
     id: userId,
-    displayNameNormalized: "test user",
+    displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
     discriminator: "2051",
     profileHandle: `cache-${userId}`,
     email: `${userId}@test.local`,

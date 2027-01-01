@@ -56,7 +56,7 @@ describe("admin users and roles", () => {
     await db2.insert(schema.users).values({
       id: adminId,
       email: "admin-users@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2003",
       profileHandle: "adminusers",
       displayName: "Admin Users",
@@ -78,7 +78,7 @@ describe("admin users and roles", () => {
     await db2.insert(schema.users).values({
       id: memberId,
       email: "member-users@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2004",
       profileHandle: "memberusers",
       displayName: "Member Users",

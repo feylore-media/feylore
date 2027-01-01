@@ -63,7 +63,7 @@ describe("Shared Orders API", () => {
       await db.insert(schema.users).values({
         id: userId,
         email,
-        displayNameNormalized: "test user",
+        displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
         discriminator: "2065",
         profileHandle: `${username}${suffix}`,
         displayName: `${username}${suffix}`,

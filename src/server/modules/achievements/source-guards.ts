@@ -87,7 +87,7 @@ export function createGoalAchievementGuard(
       if (!goal) return false;
       if (goal.userId === viewer.id) return true;
       return (
-        goal.visibility === "public" &&
+        goal.visibility === "app" &&
         viewer.permissions.has(PERMISSIONS.GOALS_READ)
       );
     },

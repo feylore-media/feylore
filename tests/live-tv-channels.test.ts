@@ -92,7 +92,7 @@ describe("Live TV & Feylore Channels behavioral integration guarantees", () => {
     await db.insert(schema.users).values({
       id: curatorId,
       email: "curator-ch@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2048",
       profileHandle: "curator_ch",
       displayName: "Channel Curator",
@@ -107,7 +107,7 @@ describe("Live TV & Feylore Channels behavioral integration guarantees", () => {
     await db.insert(schema.users).values({
       id: memberId,
       email: "viewer-ch@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2049",
       profileHandle: "viewer_ch",
       displayName: "Channel Viewer",

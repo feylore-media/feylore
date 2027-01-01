@@ -178,6 +178,29 @@ export class InvitationService {
       })
       .where(eq(schema.socialInvitations.id, invitationId));
 
+    if (nextState === "accepted") {
+      if (existing.kind === "conversation") {
+        await this.db
+          .insert(schema.conversationParticipants)
+          .values({
+            conversationId: existing.targetId,
+            userId: viewer.id,
+            role: "member",
+            membershipState: "active",
+          })
+          .onConflictDoNothing();
+      } else if (existing.kind === "club") {
+        await this.db
+          .insert(schema.clubMembers)
+          .values({
+            clubId: existing.targetId,
+            userId: viewer.id,
+            role: "member",
+          })
+          .onConflictDoNothing();
+      }
+    }
+
     return { id: invitationId, state: nextState };
   }
 }

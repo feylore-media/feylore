@@ -331,8 +331,10 @@ export class SettingsService {
     return this.getAppearanceSettings(userId);
   }
 
-  private normalizeAudience(raw: unknown): "public" | "members" | "private" {
-    return raw === "public" || raw === "members" ? raw : "private";
+  private normalizeAudience(raw: unknown): "app" | "followers" | "private" {
+    if (raw === "app" || raw === "public") return "app";
+    if (raw === "followers" || raw === "members") return "followers";
+    return "private";
   }
 
   async getPrivacySettings(userId: string): Promise<PrivacySettings> {
@@ -349,9 +351,9 @@ export class SettingsService {
       v === "friends" || v === "public" ? v : "private";
     const visibility = user?.profileVisibility;
     const profileVisibility =
-      visibility === "members" || visibility === "private"
+      visibility === "followers" || visibility === "private"
         ? visibility
-        : "public";
+        : "app";
     const json = prefs?.settingsJson ?? {};
     return {
       activityVisibility,

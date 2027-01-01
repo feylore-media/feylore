@@ -50,7 +50,7 @@ describe("Books metadata editor API", () => {
         .values({
           id: userId,
           email: "books-editor@test.local",
-          displayNameNormalized: "test user",
+          displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
           discriminator: "4002",
           profileHandle: "bookseditor",
           displayName: "Books Editor User",

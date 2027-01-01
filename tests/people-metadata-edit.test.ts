@@ -81,7 +81,7 @@ describe("People metadata editing", () => {
     await db2.insert(schema.users).values({
       id: adminId,
       email: "admin@people-edit.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2067",
       profileHandle: "peditadmin",
       displayName: "Pedit Admin",
@@ -90,7 +90,7 @@ describe("People metadata editing", () => {
     await db2.insert(schema.users).values({
       id: memberId,
       email: "member@people-edit.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2068",
       profileHandle: "peditmember",
       displayName: "Pedit Member",

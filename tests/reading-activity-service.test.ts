@@ -58,7 +58,7 @@ describe("ReadingActivityService", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "reading-activity@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2083",
       profileHandle: "readingactivity",
       displayName: "Reading Activity",

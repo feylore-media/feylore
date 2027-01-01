@@ -28,21 +28,31 @@ export async function ensureTestUser(
   }
 
   const userId = generateId();
-  const identity = await db.transaction((tx) =>
-    allocateUserIdentity(tx, {
+  const displayName = options?.displayName ?? "Test User";
+  const passwordHash = await hash("password123");
+  await db.transaction(async (tx) => {
+    await tx.insert(schema.users).values({
+      id: userId,
+      email,
+      displayName,
+      displayNameNormalized: `pending-${userId}`,
+      discriminator: "0000",
+      profileHandle: `pending-${userId}`,
+      passwordHash,
+    });
+    const identity = await allocateUserIdentity(tx, {
       userId,
-      displayName: options?.displayName ?? "Test User",
-    }),
-  );
-
-  await db.insert(schema.users).values({
-    id: userId,
-    email,
-    displayName: identity.displayName,
-    displayNameNormalized: identity.displayNameNormalized,
-    discriminator: identity.discriminator,
-    profileHandle: identity.profileHandle,
-    passwordHash: await hash("password123"),
+      displayName,
+    });
+    await tx
+      .update(schema.users)
+      .set({
+        displayName: identity.displayName,
+        displayNameNormalized: identity.displayNameNormalized,
+        discriminator: identity.discriminator,
+        profileHandle: identity.profileHandle,
+      })
+      .where(eq(schema.users.id, userId));
   });
 
   if (options?.roleId) {

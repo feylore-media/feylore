@@ -55,7 +55,7 @@ describePg("Universes maturity acceptance (Module 12)", () => {
     await ctx.db.insert(schema.users).values({
       id,
       email,
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "7026",
       profileHandle: username,
       displayName,

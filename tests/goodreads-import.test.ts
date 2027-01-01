@@ -82,7 +82,7 @@ describe("Goodreads import service", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: `${username}@test.local`,
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "7016",
       profileHandle: username,
       displayName: username,

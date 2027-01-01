@@ -67,7 +67,7 @@ describe("Books import", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "import@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2017",
       profileHandle: "importuser",
       displayName: "Import User",

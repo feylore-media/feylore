@@ -470,7 +470,7 @@ describe("achievements service", () => {
     ).not.toBeNull();
 
     // Public goal grants are visible to viewers with goals read access.
-    await goals.update(privateOwner, privateGoal.id, { visibility: "public" });
+    await goals.update(privateOwner, privateGoal.id, { visibility: "app" });
     expect(
       await achievements.getUserGrantForDefinition({
         ...context,

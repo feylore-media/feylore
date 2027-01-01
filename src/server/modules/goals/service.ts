@@ -156,7 +156,7 @@ export class GoalService {
       ? await this.db
           .select()
           .from(schema.goals)
-          .where(eq(schema.goals.visibility, "public"))
+          .where(eq(schema.goals.visibility, "app"))
       : [];
 
     const map = new Map<string, GoalRow>();
@@ -176,7 +176,7 @@ export class GoalService {
           ? eq(schema.goals.userId, userId)
           : and(
               eq(schema.goals.userId, userId),
-              eq(schema.goals.visibility, "public"),
+              eq(schema.goals.visibility, "app"),
             ),
       );
     return Promise.all(
@@ -223,8 +223,7 @@ export class GoalService {
   async canView(user: AuthUser, goal: GoalRow): Promise<boolean> {
     if (goal.userId === user.id) return true;
     return (
-      goal.visibility === "public" &&
-      user.permissions.has(PERMISSIONS.GOALS_READ)
+      goal.visibility === "app" && user.permissions.has(PERMISSIONS.GOALS_READ)
     );
   }
 

@@ -48,7 +48,7 @@ describe("Audiobook relationships", () => {
     await db.insert(schema.users).values({
       id: userId,
       email: "ab-rel@test.local",
-      displayNameNormalized: "test user",
+      displayNameNormalized: `test-${Math.random().toString(36).slice(2, 10)}`,
       discriminator: "2014",
       profileHandle: "abrel",
       displayName: "AB Rel",
