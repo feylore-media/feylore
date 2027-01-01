@@ -5,22 +5,28 @@ import type {
   ConversationMessagePublic,
   ConversationSummaryPublic,
 } from "@shared/messaging";
+import type { SocialUserDiscoveryItem } from "@shared/social";
 import { api } from "../api";
 import { useAuth } from "../auth-context";
 import { useRealtimeOptional } from "../../realtime/RealtimeProvider";
-import { Button, Input } from "../../components/primitives";
+import { Button, Checkbox, Input } from "../../components/primitives";
 import { EmptyState } from "../../components/states";
 import {
   Badge,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   EmojiPickerPopover,
-  SplitView,
   Tab,
   TabList,
   Tabs,
 } from "../../components/ui";
 import { MentionText, MentionTextArea } from "../../components/mentions";
 import { UserIdentity } from "../../components/users";
-import styles from "./pages.module.css";
+import socialStyles from "./social/social.module.css";
 
 export function MessagesPage() {
   const { t } = useTranslation("common");
@@ -38,6 +44,20 @@ export function MessagesPage() {
   const [spoiler, setSpoiler] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [sending, setSending] = useState(false);
+  const [replyTo, setReplyTo] = useState<ConversationMessagePublic | null>(
+    null,
+  );
+
+  // New conversation / group dialog
+  const [newOpen, setNewOpen] = useState(false);
+  const [peopleQuery, setPeopleQuery] = useState("");
+  const [people, setPeople] = useState<SocialUserDiscoveryItem[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [groupTitle, setGroupTitle] = useState("");
+  const [creating, setCreating] = useState(false);
+
+  // Expand to Club state
+  const [expanding, setExpanding] = useState(false);
 
   const loadConversations = useCallback(async () => {
     const res = await api<{ data: ConversationSummaryPublic[] }>(
@@ -52,6 +72,21 @@ export function MessagesPage() {
       : `/conversations/${encodeURIComponent(cid)}/messages?limit=50`;
     const res = await api<{ data: ConversationMessagePublic[] }>(path);
     setMessages(res.data);
+    if (!q?.trim() && res.data.length > 0) {
+      const latestId = res.data[res.data.length - 1]?.id;
+      if (latestId) {
+        void api(`/conversations/${encodeURIComponent(cid)}/read`, {
+          method: "POST",
+          body: JSON.stringify({ messageId: latestId }),
+        })
+          .then(() => {
+            setConversations((prev) =>
+              prev.map((c) => (c.id === cid ? { ...c, unreadCount: 0 } : c)),
+            );
+          })
+          .catch(() => {});
+      }
+    }
   }, []);
 
   useEffect(() => {
@@ -61,6 +96,7 @@ export function MessagesPage() {
   useEffect(() => {
     if (!conversationId) {
       setMessages([]);
+      setReplyTo(null);
       return;
     }
     void loadMessages(conversationId, searchQuery);
@@ -76,6 +112,23 @@ export function MessagesPage() {
     });
   }, [realtime, conversationId, searchQuery, loadConversations, loadMessages]);
 
+  useEffect(() => {
+    if (!newOpen) return;
+    let live = true;
+    void api<{ data: SocialUserDiscoveryItem[] }>(
+      `/social/discover?q=${encodeURIComponent(peopleQuery)}&limit=20`,
+    )
+      .then((res) => {
+        if (live) setPeople(res.data);
+      })
+      .catch(() => {
+        if (live) setPeople([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [newOpen, peopleQuery]);
+
   const activeConv = conversations.find((c) => c.id === conversationId) ?? null;
 
   async function handleSend(e: React.FormEvent) {
@@ -90,12 +143,14 @@ export function MessagesPage() {
           body: JSON.stringify({
             body: draft.trim(),
             spoilerProtected: spoiler,
+            replyToMessageId: replyTo?.id,
           }),
         },
       );
       setMessages((prev) => [...prev, res.data]);
       setDraft("");
       setSpoiler(false);
+      setReplyTo(null);
       await loadConversations();
     } finally {
       setSending(false);
@@ -120,6 +175,73 @@ export function MessagesPage() {
     if (accept) navigate(`/social/messages/${cid}`);
   }
 
+  async function handleCreateConversation(e: React.FormEvent) {
+    e.preventDefault();
+    if (selectedIds.length === 0 || creating) return;
+    setCreating(true);
+    try {
+      if (selectedIds.length === 1 && !groupTitle.trim()) {
+        const res = await api<{ data: { id: string } }>(
+          "/conversations/direct",
+          {
+            method: "POST",
+            body: JSON.stringify({ targetUserId: selectedIds[0] }),
+          },
+        );
+        setNewOpen(false);
+        setSelectedIds([]);
+        setGroupTitle("");
+        await loadConversations();
+        navigate(`/social/messages/${res.data.id}`);
+      } else {
+        const res = await api<{ data: { id: string } }>(
+          "/conversations/group",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              title: groupTitle.trim() || "Group Conversation",
+              participantUserIds: selectedIds,
+            }),
+          },
+        );
+        setNewOpen(false);
+        setSelectedIds([]);
+        setGroupTitle("");
+        await loadConversations();
+        navigate(`/social/messages/${res.data.id}`);
+      }
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function handleExpandToClub() {
+    if (!activeConv || expanding) return;
+    setExpanding(true);
+    try {
+      const clubRes = await api<{ data: { id: string } }>("/clubs", {
+        method: "POST",
+        body: JSON.stringify({
+          name: activeConv.title || "Shared Reading Club",
+          visibility: "private",
+        }),
+      });
+      await api(
+        `/conversations/${encodeURIComponent(activeConv.id)}/experiences`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            experienceKind: "club",
+            experienceId: clubRes.data.id,
+          }),
+        },
+      );
+      navigate(`/clubs/${clubRes.data.id}`);
+    } finally {
+      setExpanding(false);
+    }
+  }
+
   function conversationLabel(conv: ConversationSummaryPublic): string {
     if (conv.title) return conv.title;
     const others = conv.participants.filter((p) => p.userId !== user?.id);
@@ -128,42 +250,66 @@ export function MessagesPage() {
   }
 
   return (
-    <div className={styles.page}>
-      <header className={styles.pageHeader}>
-        <h1>{t("messages", { defaultValue: "Messages" })}</h1>
+    <main className={socialStyles.messagesWorkspace}>
+      <header className={socialStyles.header}>
+        <div>
+          <h1 className={socialStyles.title}>
+            {t("messages", { defaultValue: "Messages" })}
+          </h1>
+          <p className={socialStyles.subtitle}>
+            {t("messagesSubtitle", {
+              defaultValue:
+                "Direct conversations, group chats, polls, and shared Club planning.",
+            })}
+          </p>
+        </div>
+        <div className={socialStyles.headerActions}>
+          <Button variant="primary" onPress={() => setNewOpen(true)}>
+            {t("newConversation", { defaultValue: "+ New Conversation" })}
+          </Button>
+        </div>
       </header>
 
-      <SplitView
-        primary={
-          <div style={{ display: "grid", gap: "var(--space-3)" }}>
-            <Tabs
-              selectedKey={tab}
-              onSelectionChange={(k) =>
-                setTab(k === "requests" ? "requests" : "inbox")
-              }
-            >
-              <TabList aria-label={t("messages", { defaultValue: "Messages" })}>
-                <Tab id="inbox">{t("inbox", { defaultValue: "Inbox" })}</Tab>
-                <Tab id="requests">
-                  {t("requests", { defaultValue: "Requests" })}
-                </Tab>
-              </TabList>
-            </Tabs>
+      <div className={socialStyles.messagesShell}>
+        <aside
+          className={`${socialStyles.convSidebar} ${conversationId ? socialStyles.hideOnMobile : ""}`}
+        >
+          <Tabs
+            selectedKey={tab}
+            onSelectionChange={(k) =>
+              setTab(k === "requests" ? "requests" : "inbox")
+            }
+          >
+            <TabList aria-label={t("messages", { defaultValue: "Messages" })}>
+              <Tab id="inbox">{t("inbox", { defaultValue: "Inbox" })}</Tab>
+              <Tab id="requests">
+                {t("requests", { defaultValue: "Requests" })}
+              </Tab>
+            </TabList>
+          </Tabs>
 
-            {conversations.length === 0 ? (
-              <EmptyState
-                title={
-                  tab === "requests"
-                    ? t("noRequests", { defaultValue: "No message requests" })
-                    : t("noConversations", {
-                        defaultValue: "No conversations yet",
-                      })
-                }
-              />
-            ) : (
-              <ul className={styles.list}>
-                {conversations.map((conv) => (
-                  <li key={conv.id} className={styles.listItem}>
+          {conversations.length === 0 ? (
+            <EmptyState
+              title={
+                tab === "requests"
+                  ? t("noRequests", { defaultValue: "No message requests" })
+                  : t("noConversations", {
+                      defaultValue: "No conversations yet",
+                    })
+              }
+            />
+          ) : (
+            <ul className={socialStyles.convList}>
+              {conversations.map((conv) => (
+                <li key={conv.id}>
+                  <Link
+                    to={`/social/messages/${conv.id}`}
+                    className={`${socialStyles.convItem} ${
+                      conv.id === conversationId
+                        ? socialStyles.convItemActive
+                        : ""
+                    }`}
+                  >
                     <div
                       style={{
                         display: "flex",
@@ -172,84 +318,114 @@ export function MessagesPage() {
                         gap: "var(--space-2)",
                       }}
                     >
-                      <Link to={`/social/messages/${conv.id}`}>
-                        <strong>{conversationLabel(conv)}</strong>
-                      </Link>
+                      <strong>{conversationLabel(conv)}</strong>
                       {conv.unreadCount > 0 && (
                         <Badge>{conv.unreadCount}</Badge>
                       )}
                     </div>
                     {conv.lastMessagePreview && (
-                      <p className={styles.lead} style={{ margin: 0 }}>
+                      <span className={socialStyles.railItemSub}>
                         {conv.lastMessagePreview}
-                      </p>
+                      </span>
                     )}
-                    {tab === "requests" && (
-                      <div
-                        style={{
-                          display: "flex",
-                          gap: "var(--space-2)",
-                          marginTop: "var(--space-2)",
-                        }}
+                  </Link>
+                  {tab === "requests" && (
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: "var(--space-2)",
+                        marginTop: "var(--space-1)",
+                      }}
+                    >
+                      <Button
+                        variant="primary"
+                        onPress={() =>
+                          void handleRequestResponse(conv.id, true)
+                        }
                       >
-                        <Button
-                          variant="primary"
-                          onClick={() =>
-                            void handleRequestResponse(conv.id, true)
-                          }
-                        >
-                          {t("accept", { defaultValue: "Accept" })}
-                        </Button>
-                        <Button
-                          onClick={() =>
-                            void handleRequestResponse(conv.id, false)
-                          }
-                        >
-                          {t("decline", { defaultValue: "Decline" })}
-                        </Button>
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        }
-        secondary={
-          !conversationId || !activeConv ? (
+                        {t("accept", { defaultValue: "Accept" })}
+                      </Button>
+                      <Button
+                        onPress={() =>
+                          void handleRequestResponse(conv.id, false)
+                        }
+                      >
+                        {t("decline", { defaultValue: "Decline" })}
+                      </Button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </aside>
+
+        <section
+          className={`${socialStyles.threadPane} ${!conversationId ? socialStyles.hideOnMobile : ""}`}
+        >
+          {!conversationId || !activeConv ? (
             <EmptyState
               title={t("selectConversation", {
                 defaultValue: "Select a conversation",
               })}
+              detail={t("selectConversationHint", {
+                defaultValue:
+                  "Choose a conversation from the sidebar or start a new chat.",
+              })}
             />
           ) : (
-            <div style={{ display: "grid", gap: "var(--space-3)" }}>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: "var(--space-2)",
-                  flexWrap: "wrap",
-                }}
-              >
-                <h2 style={{ margin: 0 }}>{conversationLabel(activeConv)}</h2>
-                <Input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={t("searchMessages", {
-                    defaultValue: "Search messages…",
-                  })}
-                  aria-label={t("searchMessages", {
-                    defaultValue: "Search messages",
-                  })}
-                />
+            <>
+              <div className={socialStyles.threadHeader}>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "var(--space-2)",
+                  }}
+                >
+                  <Button
+                    variant="subtle"
+                    className={socialStyles.mobileBackBtn}
+                    onPress={() => navigate("/social/messages")}
+                  >
+                    ← {t("back", { defaultValue: "Back" })}
+                  </Button>
+                  <h2 style={{ margin: 0 }}>{conversationLabel(activeConv)}</h2>
+                </div>
+                <div
+                  style={{
+                    display: "flex",
+                    gap: "var(--space-2)",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                  }}
+                >
+                  {activeConv.kind === "group" && (
+                    <Button
+                      variant="default"
+                      disabled={expanding}
+                      onPress={() => void handleExpandToClub()}
+                    >
+                      {t("expandToClub", { defaultValue: "Expand to Club" })}
+                    </Button>
+                  )}
+                  <Input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={t("searchMessages", {
+                      defaultValue: "Search messages…",
+                    })}
+                    aria-label={t("searchMessages", {
+                      defaultValue: "Search messages",
+                    })}
+                  />
+                </div>
               </div>
 
-              <ul className={styles.list}>
+              <ul className={socialStyles.messageList}>
                 {messages.map((m) => (
-                  <li key={m.id} className={styles.listItem}>
+                  <li key={m.id} className={socialStyles.messageCard}>
                     <div
                       style={{
                         display: "flex",
@@ -269,18 +445,20 @@ export function MessagesPage() {
                         }}
                         variant="compact"
                       />
-                      <span className={styles.lead}>
+                      <span className={socialStyles.timestamp}>
                         {new Date(m.createdAt).toLocaleTimeString([], {
                           hour: "2-digit",
                           minute: "2-digit",
                         })}
                       </span>
                     </div>
-                    <div style={{ marginBlock: "var(--space-1)" }}>
+                    <div>
                       {m.deletedAt ? (
-                        <em className={styles.lead}>Message deleted</em>
+                        <em className={socialStyles.subtitle}>
+                          Message deleted
+                        </em>
                       ) : m.blockedByViewer ? (
-                        <em className={styles.lead}>
+                        <em className={socialStyles.subtitle}>
                           Message from blocked user hidden
                         </em>
                       ) : (
@@ -299,7 +477,8 @@ export function MessagesPage() {
                         {m.reactions.map((rx) => (
                           <Button
                             key={rx.emoji}
-                            onClick={() => void handleReact(m.id, rx.emoji)}
+                            variant="subtle"
+                            onPress={() => void handleReact(m.id, rx.emoji)}
                           >
                             {rx.emoji} {rx.count}
                           </Button>
@@ -309,6 +488,9 @@ export function MessagesPage() {
                           ariaLabel="Add reaction"
                           onSelect={(emoji) => void handleReact(m.id, emoji)}
                         />
+                        <Button variant="subtle" onPress={() => setReplyTo(m)}>
+                          {t("reply", { defaultValue: "Reply" })}
+                        </Button>
                       </div>
                     )}
                   </li>
@@ -317,8 +499,27 @@ export function MessagesPage() {
 
               <form
                 onSubmit={(e) => void handleSend(e)}
-                className={styles.form}
+                className={socialStyles.composerForm}
               >
+                {replyTo && (
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      fontSize: "var(--font-size-xs)",
+                      color: "var(--color-text-muted)",
+                    }}
+                  >
+                    <span>
+                      Replying to {replyTo.senderDisplayName}:{" "}
+                      {replyTo.body.slice(0, 60)}
+                    </span>
+                    <Button variant="subtle" onPress={() => setReplyTo(null)}>
+                      ×
+                    </Button>
+                  </div>
+                )}
                 <MentionTextArea
                   contextType="conversation"
                   contextId={conversationId}
@@ -336,25 +537,89 @@ export function MessagesPage() {
                     alignItems: "center",
                   }}
                 >
-                  <label
-                    style={{ display: "inline-flex", gap: "var(--space-1)" }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={spoiler}
-                      onChange={(e) => setSpoiler(e.target.checked)}
-                    />
-                    <span>{t("markSpoiler", { defaultValue: "Spoiler" })}</span>
-                  </label>
+                  <Checkbox isSelected={spoiler} onChange={setSpoiler}>
+                    {t("markSpoiler", { defaultValue: "Spoiler" })}
+                  </Checkbox>
                   <Button type="submit" variant="primary" disabled={sending}>
                     {t("send", { defaultValue: "Send" })}
                   </Button>
                 </div>
               </form>
-            </div>
-          )
-        }
-      />
-    </div>
+            </>
+          )}
+        </section>
+      </div>
+
+      <Dialog open={newOpen} onOpenChange={setNewOpen}>
+        <DialogContent>
+          <form onSubmit={(e) => void handleCreateConversation(e)}>
+            <DialogHeader>
+              <DialogTitle>
+                {t("newConversationTitle", {
+                  defaultValue: "Start a conversation",
+                })}
+              </DialogTitle>
+            </DialogHeader>
+            <DialogBody>
+              <div style={{ display: "grid", gap: "var(--space-3)" }}>
+                <Input
+                  type="search"
+                  value={peopleQuery}
+                  onChange={(e) => setPeopleQuery(e.target.value)}
+                  placeholder={t("searchPeople", {
+                    defaultValue: "Search people…",
+                  })}
+                />
+                {selectedIds.length > 1 && (
+                  <Input
+                    value={groupTitle}
+                    onChange={(e) => setGroupTitle(e.target.value)}
+                    placeholder={t("groupTitlePlaceholder", {
+                      defaultValue: "Group name (e.g. Sci-Fi Buddy Read)",
+                    })}
+                  />
+                )}
+                <ul className={socialStyles.railList}>
+                  {people.map((p) => {
+                    const checked = selectedIds.includes(p.user.id);
+                    return (
+                      <li key={p.user.id} className={socialStyles.railItem}>
+                        <UserIdentity user={p.user} variant="compact" />
+                        <Checkbox
+                          isSelected={checked}
+                          onChange={(next) =>
+                            setSelectedIds((prev) =>
+                              next
+                                ? [...prev, p.user.id]
+                                : prev.filter((id) => id !== p.user.id),
+                            )
+                          }
+                        >
+                          {checked ? "Selected" : "Select"}
+                        </Checkbox>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            </DialogBody>
+            <DialogFooter>
+              <Button variant="default" onPress={() => setNewOpen(false)}>
+                {t("cancel", { defaultValue: "Cancel" })}
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={selectedIds.length === 0 || creating}
+              >
+                {selectedIds.length > 1
+                  ? t("createGroup", { defaultValue: "Create Group" })
+                  : t("startChat", { defaultValue: "Start Chat" })}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </main>
   );
 }

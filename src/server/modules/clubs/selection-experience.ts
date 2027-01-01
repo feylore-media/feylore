@@ -424,7 +424,12 @@ export class ClubSelectionExperienceService {
     }
 
     const hits = (
-      await this.searchIndex.query({ q: query, types: allowedTypes, limit: 20 })
+      await this.searchIndex.query({
+        q: query,
+        types: allowedTypes,
+        limit: 20,
+        userId: user.id,
+      })
     ).results;
     if (!hits.length) return [];
 

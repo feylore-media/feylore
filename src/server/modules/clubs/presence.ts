@@ -137,8 +137,8 @@ export class ClubPresenceService {
       members: members.map((member) => {
         const visible =
           member.userId === user.id ||
-          member.visibility === "public" ||
-          (member.visibility === "members" && !!viewerMembership);
+          member.visibility === "app" ||
+          (member.visibility === "followers" && !!viewerMembership);
         const row = visible ? current.get(member.userId) : undefined;
         const locator = row?.locator ?? {};
         const percent = row ? extractPercentFromLocator(locator) : null;

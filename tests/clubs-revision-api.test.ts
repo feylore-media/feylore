@@ -350,6 +350,7 @@ describe("Clubs revision PostgreSQL API", () => {
       },
     });
     const bookId = book.json().data.id;
+    await built.ctx.libraryMembership.add(memberId, "book", bookId);
     await built.ctx.db
       .insert(schema.bookGenres)
       .values({ id: generateId(), bookId, name: "Speculative" });

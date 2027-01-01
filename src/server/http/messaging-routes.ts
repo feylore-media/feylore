@@ -17,12 +17,16 @@ export function registerMessagingRoutes(app: FastifyInstance, ctx: AppContext) {
     };
   });
 
+  const queryBool = z
+    .union([z.boolean(), z.enum(["true", "false", "1", "0"])])
+    .transform((v) => v === true || v === "true" || v === "1");
+
   app.get("/api/v1/conversations", async (request) => {
     const user = requireAuth(request);
     const query = z
       .object({
-        includeArchived: z.coerce.boolean().default(false),
-        requestsOnly: z.coerce.boolean().default(false),
+        includeArchived: queryBool.default(false),
+        requestsOnly: queryBool.default(false),
       })
       .parse(request.query ?? {});
     return {

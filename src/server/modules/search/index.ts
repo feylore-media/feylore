@@ -360,9 +360,9 @@ export class PostgresSearchIndex implements SearchIndex {
             AND ${doc.entityType} IN ('book','audiobook','album','track','movie','show','tv_episode','comic'))
           OR (${doc.entityType} IN ('book','comic') AND EXISTS (SELECT 1 FROM physical_holdings ph
             WHERE ph.user_id=${query.userId}::uuid AND ph.work_type=${doc.entityType} AND ph.work_id=${doc.entityId}))
-          OR (${doc.entityType}='artist' AND EXISTS (SELECT 1 FROM albums al
-            INNER JOIN library_memberships lm ON lm.user_id=${query.userId}::uuid AND lm.target_type='album' AND lm.target_id=al.id::text
-            WHERE al.artist_id::text=${doc.entityId}))
+          OR (${doc.entityType}='artist' AND EXISTS (SELECT 1 FROM album_artists aa
+            INNER JOIN library_memberships lm ON lm.user_id=${query.userId}::uuid AND lm.target_type='album' AND lm.target_id=aa.album_id::text
+            WHERE aa.artist_id::text=${doc.entityId}))
         )`
       : sql`false`;
 

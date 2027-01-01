@@ -29,6 +29,7 @@ export interface ProfileHeaderLink {
 export interface ProfileHeaderProps {
   displayName?: string | null;
   discriminator?: string | null;
+  showDiscriminator?: boolean;
   pronouns?: string | null;
   bio?: string | null;
   avatarUrl?: string;
@@ -53,6 +54,7 @@ export interface ProfileHeaderProps {
 export function ProfileHeader({
   displayName,
   discriminator,
+  showDiscriminator = false,
   pronouns,
   bio,
   avatarUrl,
@@ -72,7 +74,8 @@ export function ProfileHeader({
   const identity = {
     primary: profileDisplayName,
     secondary: pronouns?.trim() || undefined,
-    discriminator: discriminator ? `#${discriminator}` : undefined,
+    discriminator:
+      showDiscriminator && discriminator ? `#${discriminator}` : undefined,
   };
   const Heading = headingTag;
 

@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import {
@@ -1272,6 +1272,107 @@ export class PresenceService implements PresenceSnapshotResolver {
         snapshot,
       },
     };
+  }
+
+  async resolveSnapshotsForFriends(
+    friendIds: string[],
+    viewerId: string,
+  ): Promise<Map<string, PresenceSnapshot | null>> {
+    const result = new Map<string, PresenceSnapshot | null>();
+    if (friendIds.length === 0) return result;
+
+    const policy = await this.getPolicy();
+    if (!policy.enabled) {
+      for (const fid of friendIds) {
+        result.set(fid, {
+          userId: fid,
+          availability: "offline",
+          customStatus: null,
+          primary: null,
+          activities: [],
+        });
+      }
+      return result;
+    }
+
+    const [prefsRows, stateRows, sessionRows] = await Promise.all([
+      this.db
+        .select({
+          userId: schema.userPreferences.userId,
+          settingsJson: schema.userPreferences.settingsJson,
+        })
+        .from(schema.userPreferences)
+        .where(inArray(schema.userPreferences.userId, friendIds)),
+      this.db
+        .select({
+          userId: schema.userPresenceState.userId,
+          availabilityMode: schema.userPresenceState.availabilityMode,
+          customStatusText: schema.userPresenceState.customStatusText,
+          lastSeenAt: schema.userPresenceState.lastSeenAt,
+        })
+        .from(schema.userPresenceState)
+        .where(inArray(schema.userPresenceState.userId, friendIds)),
+      this.db
+        .select({ userId: schema.presenceSessions.userId })
+        .from(schema.presenceSessions)
+        .where(
+          and(
+            inArray(schema.presenceSessions.userId, friendIds),
+            isNull(schema.presenceSessions.endedAt),
+          ),
+        ),
+    ]);
+
+    const prefsMap = new Map(
+      prefsRows.map((r) => [
+        r.userId,
+        (r.settingsJson as Record<string, unknown> | null)?.presence as
+          | { enabled?: boolean; visibility?: string }
+          | undefined,
+      ]),
+    );
+    const stateMap = new Map(stateRows.map((r) => [r.userId, r]));
+    const activeSessionUsers = new Set(sessionRows.map((r) => r.userId));
+    const recentCutoff = Date.now() - 5 * 60_000;
+
+    const needFullResolve: string[] = [];
+    for (const fid of friendIds) {
+      const p = prefsMap.get(fid);
+      const vis = p?.visibility ?? DEFAULT_PRESENCE_PREFERENCES.visibility;
+      const enabled = p?.enabled ?? DEFAULT_PRESENCE_PREFERENCES.enabled;
+      const st = stateMap.get(fid);
+      const hasActivity =
+        activeSessionUsers.has(fid) ||
+        Boolean(st?.customStatusText) ||
+        (st?.availabilityMode && st.availabilityMode !== "auto") ||
+        (st?.lastSeenAt && st.lastSeenAt.getTime() >= recentCutoff);
+
+      if (!enabled || vis === "private" || !hasActivity) {
+        result.set(fid, {
+          userId: fid,
+          availability: "offline",
+          customStatus: null,
+          primary: null,
+          activities: [],
+        });
+      } else {
+        needFullResolve.push(fid);
+      }
+    }
+
+    if (needFullResolve.length > 0) {
+      const resolved = await Promise.all(
+        needFullResolve.map(async (fid) => ({
+          fid,
+          snap: await this.resolveSnapshotForViewer(fid, viewerId),
+        })),
+      );
+      for (const { fid, snap } of resolved) {
+        result.set(fid, snap);
+      }
+    }
+
+    return result;
   }
 
   /**

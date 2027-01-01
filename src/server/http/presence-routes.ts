@@ -251,20 +251,19 @@ export function registerPresenceRoutes(app: FastifyInstance, ctx: AppContext) {
     const friends = await ctx.socialRelationships.listFriends(user.id, {
       limit: 100,
     });
-    const items = await Promise.all(
-      friends.map(async (f) => ({
-        userId: f.userId,
-        displayName: f.displayName,
-        discriminator: f.discriminator,
-        profileHandle: f.profileHandle,
-        avatarUrl: f.avatarUrl,
-        cosmetics: f.cosmetics,
-        snapshot: await ctx.presence.resolveSnapshotForViewer(
-          f.userId,
-          user.id,
-        ),
-      })),
+    const snapshots = await ctx.presence.resolveSnapshotsForFriends(
+      friends.map((f) => f.userId),
+      user.id,
     );
+    const items = friends.map((f) => ({
+      userId: f.userId,
+      displayName: f.displayName,
+      discriminator: f.discriminator,
+      profileHandle: f.profileHandle,
+      avatarUrl: f.avatarUrl,
+      cosmetics: f.cosmetics,
+      snapshot: snapshots.get(f.userId) ?? null,
+    }));
     return { data: items };
   });
 

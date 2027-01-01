@@ -292,7 +292,7 @@ export function UserHoverCardAnchor({
 export function UserHoverCardBody({
   userId,
   displayName,
-  discriminator,
+  discriminator: _discriminator,
   profileHandle,
   card,
   loading,
@@ -318,9 +318,7 @@ export function UserHoverCardBody({
     return (
       <span className={styles.hoverCardHeader}>
         <span>
-          <span className={styles.hoverCardName}>
-            {formatDisplayTag(displayName, discriminator)}
-          </span>
+          <span className={styles.hoverCardName}>{displayName}</span>
           <span className={styles.hoverCardMeta}>
             {" "}
             <a
@@ -352,7 +350,6 @@ export function UserHoverCardBody({
               size="sm"
             />
           </span>
-          <span className={styles.hoverCardHandle}> #{card.discriminator}</span>
           {card.pronouns && (
             <span className={styles.hoverCardPronouns}> · {card.pronouns}</span>
           )}

@@ -1,15 +1,37 @@
 import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { SocialUserDiscoveryItem } from "@shared/social";
 import { api } from "../../api";
 import { Button, Input } from "../../../components/primitives";
 import { UserIdentity } from "../../../components/users";
+import styles from "./social.module.css";
+
+function buildDiscoveryReasons(item: SocialUserDiscoveryItem): string | null {
+  const parts: string[] = [];
+  if (item.mutualFriendsCount > 0) {
+    parts.push(
+      `${item.mutualFriendsCount} mutual friend${item.mutualFriendsCount === 1 ? "" : "s"}`,
+    );
+  }
+  if (item.sharedClubsCount > 0) {
+    parts.push(
+      `${item.sharedClubsCount} shared club${item.sharedClubsCount === 1 ? "" : "s"}`,
+    );
+  }
+  if (item.tasteCompatibility > 0) {
+    parts.push(`${item.tasteCompatibility}% taste match`);
+  }
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
 
 export function SocialDiscoverPage() {
   const { t } = useTranslation("common");
+  const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<SocialUserDiscoveryItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async (q: string) => {
     setLoading(true);
@@ -28,39 +50,46 @@ export function SocialDiscoverPage() {
   }, [load]);
 
   async function toggleFollow(item: SocialUserDiscoveryItem) {
-    if (item.isFollowing) {
-      await api(`/social/follows/${item.user.id}`, { method: "DELETE" });
-    } else {
-      await api(`/social/follows/${item.user.id}`, { method: "POST" });
+    setBusyId(item.user.id);
+    try {
+      if (item.isFollowing) {
+        await api(`/social/follows/${item.user.id}`, { method: "DELETE" });
+      } else {
+        await api(`/social/follows/${item.user.id}`, { method: "POST" });
+      }
+      await load(query);
+    } finally {
+      setBusyId(null);
     }
-    await load(query);
+  }
+
+  async function startMessage(userId: string) {
+    setBusyId(userId);
+    try {
+      const res = await api<{ data: { id: string } }>("/conversations/direct", {
+        method: "POST",
+        body: JSON.stringify({ targetUserId: userId }),
+      });
+      navigate(`/social/messages/${res.data.id}`);
+    } finally {
+      setBusyId(null);
+    }
   }
 
   return (
-    <main
-      style={{
-        maxWidth: "900px",
-        margin: "0 auto",
-        padding: "var(--space-6) var(--space-4)",
-        display: "grid",
-        gap: "var(--space-4)",
-      }}
-    >
-      <header>
-        <h1 style={{ margin: 0 }}>
-          {t("social.discoverTitle", { defaultValue: "Discover People" })}
-        </h1>
-        <p
-          style={{
-            margin: "var(--space-1) 0 0",
-            color: "var(--color-text-muted)",
-          }}
-        >
-          {t("social.discoverSubtitle", {
-            defaultValue:
-              "Find readers, listeners, and watchers through mutual friends, shared Clubs, and authorized tastes.",
-          })}
-        </p>
+    <main className={styles.page}>
+      <header className={styles.header}>
+        <div>
+          <h1 className={styles.title}>
+            {t("social.discoverTitle", { defaultValue: "Discover People" })}
+          </h1>
+          <p className={styles.subtitle}>
+            {t("social.discoverSubtitle", {
+              defaultValue:
+                "Find readers, listeners, and watchers through mutual friends, shared Clubs, and authorized tastes.",
+            })}
+          </p>
+        </div>
       </header>
 
       <form
@@ -68,7 +97,7 @@ export function SocialDiscoverPage() {
           e.preventDefault();
           void load(query);
         }}
-        style={{ display: "flex", gap: "var(--space-2)" }}
+        className={styles.headerActions}
       >
         <Input
           aria-label={t("social.searchUsers", {
@@ -77,7 +106,7 @@ export function SocialDiscoverPage() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t("social.searchUsersPlaceholder", {
-            defaultValue: "Search by display name or handle...",
+            defaultValue: "Search by display name or handle…",
           })}
         />
         <Button type="submit" variant="primary">
@@ -86,54 +115,53 @@ export function SocialDiscoverPage() {
       </form>
 
       {loading ? (
-        <p>{t("loading", { defaultValue: "Loading..." })}</p>
+        <p>{t("loading", { defaultValue: "Loading…" })}</p>
       ) : items.length === 0 ? (
-        <p style={{ color: "var(--color-text-muted)" }}>
-          {t("social.discoverEmpty", {
-            defaultValue: "No matching users found.",
-          })}
-        </p>
+        <div className={styles.card}>
+          <strong>
+            {t("social.discoverEmptyTitle", {
+              defaultValue: "No matching people found",
+            })}
+          </strong>
+          <p className={styles.subtitle}>
+            {t("social.discoverEmpty", {
+              defaultValue:
+                "Try a different name or check back as more friends join this instance.",
+            })}
+          </p>
+        </div>
       ) : (
-        <div style={{ display: "grid", gap: "var(--space-3)" }}>
-          {items.map((item) => (
-            <article
-              key={item.user.id}
-              style={{
-                padding: "var(--space-4)",
-                borderRadius: "var(--radius-md)",
-                background: "var(--color-surface-elevated)",
-                border: "1px solid var(--color-border-subtle)",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: "var(--space-3)",
-                flexWrap: "wrap",
-              }}
-            >
-              <div style={{ display: "grid", gap: "var(--space-1)" }}>
-                <UserIdentity user={item.user} variant="full" />
-                {item.bio && (
-                  <p style={{ margin: 0, color: "var(--color-text-muted)" }}>
-                    {item.bio}
-                  </p>
-                )}
-                <small style={{ color: "var(--color-text-muted)" }}>
-                  {item.mutualFriendsCount} mutual · {item.sharedClubsCount}{" "}
-                  shared clubs · {item.tasteCompatibility}% taste match
-                </small>
-              </div>
-              <Button
-                variant={item.isFollowing ? "default" : "primary"}
-                onPress={() => void toggleFollow(item)}
-              >
-                {item.isFollowing
-                  ? item.isFriend
-                    ? t("social.friends", { defaultValue: "Friends" })
-                    : t("social.following", { defaultValue: "Following" })
-                  : t("social.follow", { defaultValue: "Follow" })}
-              </Button>
-            </article>
-          ))}
+        <div className={styles.discoverGrid}>
+          {items.map((item) => {
+            const reasons = buildDiscoveryReasons(item);
+            return (
+              <article key={item.user.id} className={styles.card}>
+                <UserIdentity user={item.user} variant="rich" />
+                {item.bio && <p style={{ margin: 0 }}>{item.bio}</p>}
+                {reasons && <p className={styles.subtitle}>{reasons}</p>}
+                <div className={styles.workActions}>
+                  <Button
+                    variant={item.isFollowing ? "default" : "primary"}
+                    disabled={busyId === item.user.id}
+                    onPress={() => void toggleFollow(item)}
+                  >
+                    {item.isFollowing
+                      ? item.isFriend
+                        ? t("social.friends", { defaultValue: "Friends" })
+                        : t("social.following", { defaultValue: "Following" })
+                      : t("social.follow", { defaultValue: "Follow" })}
+                  </Button>
+                  <Button
+                    variant="default"
+                    disabled={busyId === item.user.id}
+                    onPress={() => void startMessage(item.user.id)}
+                  >
+                    {t("social.message", { defaultValue: "Message" })}
+                  </Button>
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
     </main>

@@ -409,12 +409,11 @@ export class SocialActivityProjectionService {
 
     let activeFriendsCount = 0;
     const sample = friends.slice(0, 30);
-    const snaps = await Promise.all(
-      sample.map((f) =>
-        this.presence.resolveSnapshotForViewer(f.userId, viewer.id),
-      ),
+    const snapMap = await this.presence.resolveSnapshotsForFriends(
+      sample.map((f) => f.userId),
+      viewer.id,
     );
-    for (const s of snaps) {
+    for (const s of snapMap.values()) {
       if (s && s.availability !== "offline") activeFriendsCount += 1;
     }
 
