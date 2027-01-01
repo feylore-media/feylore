@@ -64,7 +64,6 @@ describe("Module 17 — Goals API, Evaluation & Integration", () => {
         discriminator: "0001",
         profileHandle: handle,
         passwordHash: await hash("Password123!"),
-        mustChangePassword: false,
       });
       await db.insert(schema.userPreferences).values({ userId: id });
       const role = await db.query.roles.findFirst({
@@ -136,7 +135,6 @@ describe("Module 17 — Goals API, Evaluation & Integration", () => {
         userId: ownerId,
         workType: "book",
         workId: "gbk001",
-        mediaType: "books",
         status: "completed",
         isRepeat: false,
         provenance: "observed",
@@ -148,7 +146,6 @@ describe("Module 17 — Goals API, Evaluation & Integration", () => {
         userId: ownerId,
         workType: "book",
         workId: "gbk001",
-        mediaType: "books",
         status: "completed",
         isRepeat: true,
         provenance: "manual",
@@ -160,13 +157,37 @@ describe("Module 17 — Goals API, Evaluation & Integration", () => {
         userId: ownerId,
         workType: "book",
         workId: "gbk002",
-        mediaType: "books",
         status: "completed",
         isRepeat: false,
         provenance: "observed",
         startedAt: now,
         completedAt: now,
         dismissedAt: now,
+      },
+    ]);
+
+    // Legacy representationProgress rows for the active book (gbk001) and dismissed book (gbk002)
+    // must neither duplicate gbk001 nor resurrect dismissed gbk002.
+    await db.insert(schema.representationProgress).values([
+      {
+        id: generateId(),
+        userId: ownerId,
+        workType: "book",
+        workId: "gbk001",
+        representationId: null,
+        isFilelessManual: true,
+        locatorJson: { completed: true },
+        completedAt: now,
+      },
+      {
+        id: generateId(),
+        userId: ownerId,
+        workType: "book",
+        workId: "gbk002",
+        representationId: null,
+        isFilelessManual: true,
+        locatorJson: { completed: true },
+        completedAt: now,
       },
     ]);
 
@@ -413,7 +434,6 @@ describe("Module 17 — Goals API, Evaluation & Integration", () => {
       userId: followerId,
       workType: "book",
       workId: "gbk003",
-      mediaType: "books",
       status: "completed",
       isRepeat: false,
       provenance: "observed",

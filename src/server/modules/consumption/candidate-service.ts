@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import type { GoalCandidate } from "../../../shared/goal-evaluation.js";
@@ -70,49 +70,53 @@ export class ConsumptionCandidateService {
     const domainSet = new Set(domains);
     const wants = (d: string) => includeAll || domainSet.has(d);
 
-    const [occurrences, sessions, progressRows, shelfRows] = await Promise.all([
-      this.db
-        .select()
-        .from(schema.consumptionOccurrences)
-        .where(
-          and(
-            eq(schema.consumptionOccurrences.userId, userId),
-            isNull(schema.consumptionOccurrences.dismissedAt),
-          ),
-        ),
-      this.db
-        .select()
-        .from(schema.consumptionSessions)
-        .where(
-          and(
-            eq(schema.consumptionSessions.userId, userId),
-            isNull(schema.consumptionSessions.dismissedAt),
-          ),
-        ),
-      this.db
-        .select()
-        .from(schema.representationProgress)
-        .where(eq(schema.representationProgress.userId, userId)),
-      this.db
-        .select({
-          shelfId: schema.shelfItems.shelfId,
-          subjectType: schema.shelfItems.subjectType,
-          subjectId: schema.shelfItems.subjectId,
-        })
-        .from(schema.shelfItems)
-        .innerJoin(
-          schema.shelves,
-          eq(schema.shelves.id, schema.shelfItems.shelfId),
-        )
-        .where(eq(schema.shelves.ownerUserId, userId)),
-    ]);
+    const [allOccurrences, allSessions, progressRows, shelfRows, universeRows] =
+      await Promise.all([
+        this.db
+          .select()
+          .from(schema.consumptionOccurrences)
+          .where(eq(schema.consumptionOccurrences.userId, userId)),
+        this.db
+          .select()
+          .from(schema.consumptionSessions)
+          .where(eq(schema.consumptionSessions.userId, userId)),
+        this.db
+          .select()
+          .from(schema.representationProgress)
+          .where(eq(schema.representationProgress.userId, userId)),
+        this.db
+          .select({
+            shelfId: schema.shelfItems.shelfId,
+            subjectType: schema.shelfItems.subjectType,
+            subjectId: schema.shelfItems.subjectId,
+          })
+          .from(schema.shelfItems)
+          .innerJoin(
+            schema.shelves,
+            eq(schema.shelves.id, schema.shelfItems.shelfId),
+          )
+          .where(eq(schema.shelves.ownerUserId, userId)),
+        this.db
+          .select({ shelfId: schema.universeProfiles.shelfId })
+          .from(schema.universeProfiles),
+      ]);
+
+    const occurrences = allOccurrences.filter((o) => o.dismissedAt === null);
+    const sessions = allSessions.filter((s) => s.dismissedAt === null);
+    const universeSet = new Set(universeRows.map((u) => u.shelfId));
 
     const shelvesBySubject = new Map<string, string[]>();
+    const universesBySubject = new Map<string, string[]>();
     for (const s of shelfRows) {
       const key = `${s.subjectType}:${s.subjectId}`;
       const list = shelvesBySubject.get(key) ?? [];
       list.push(s.shelfId);
       shelvesBySubject.set(key, list);
+      if (universeSet.has(s.shelfId)) {
+        const uList = universesBySubject.get(key) ?? [];
+        uList.push(s.shelfId);
+        universesBySubject.set(key, uList);
+      }
     }
 
     const candidates: GoalCandidate[] = [];
@@ -259,11 +263,16 @@ export class ConsumptionCandidateService {
       bookGenresMap.set(bg.bookId, list);
     }
 
-    // Track works that have canonical consumptionOccurrences so legacy fallback
-    // never double-counts or overrides canonical occurrence state.
+    // Track works that have ANY canonical occurrence or session (including dismissed
+    // ones) so legacy representationProgress fallback never duplicates canonical
+    // history or resurrects dismissed/corrected consumption records.
     const worksWithOccurrences = new Set<string>();
-    for (const occ of occurrences) {
+    for (const occ of allOccurrences) {
       worksWithOccurrences.add(`${occ.workType}:${occ.workId}`);
+    }
+    const worksWithSessions = new Set<string>();
+    for (const sess of allSessions) {
+      worksWithSessions.add(`${sess.workType}:${sess.workId}`);
     }
 
     // Sum session durations per occurrenceId and per work for active non-dismissed sessions
@@ -313,15 +322,21 @@ export class ConsumptionCandidateService {
                 ? (bookAuthorsMap.get(occ.workId) ?? [])
                 : [],
             shelf: shelvesBySubject.get(`${occ.workType}:${occ.workId}`) ?? [],
+            universe: universesBySubject.get(`${occ.workType}:${occ.workId}`) ?? [],
             consumedDurationMinutes: mins && mins > 0 ? mins : null,
           },
         });
       }
 
-      // Legacy/direct representationProgress fallback when no canonical occurrence exists
+      // Legacy/direct representationProgress fallback when no canonical occurrence or session exists
       for (const row of progressRows) {
         if (row.workType === "comic") continue;
-        if (worksWithOccurrences.has(`${row.workType}:${row.workId}`)) continue;
+        if (
+          worksWithOccurrences.has(`${row.workType}:${row.workId}`) ||
+          worksWithSessions.has(`${row.workType}:${row.workId}`)
+        ) {
+          continue;
+        }
         const domain = workDomainAlias(row.workType);
         if (!wants(domain)) continue;
         const prov = row.nativeProvenanceJson as {
@@ -365,6 +380,7 @@ export class ConsumptionCandidateService {
                 ? (bookAuthorsMap.get(row.workId) ?? [])
                 : [],
             shelf: shelvesBySubject.get(`${row.workType}:${row.workId}`) ?? [],
+            universe: universesBySubject.get(`${row.workType}:${row.workId}`) ?? [],
             consumedDurationMinutes:
               durationSeconds && durationSeconds > 0
                 ? durationSeconds / 60
@@ -414,6 +430,7 @@ export class ConsumptionCandidateService {
               ? (bookAuthorsMap.get(sess.workId) ?? [])
               : [],
           shelf: shelvesBySubject.get(`${sess.workType}:${sess.workId}`) ?? [],
+          universe: universesBySubject.get(`${sess.workType}:${sess.workId}`) ?? [],
           consumedDurationMinutes: mins,
         },
       });
