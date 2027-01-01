@@ -17,12 +17,61 @@ export interface AllocatedUserIdentity {
   profileHandle: string;
 }
 
+export async function persistProfileHandleClaim(
+  db: Pick<Database, "insert" | "update">,
+  input: {
+    userId: string;
+    profileHandle: string;
+    currentProfileHandle?: string | null;
+  },
+): Promise<void> {
+  // Retire previous active claim if handle changed
+  if (
+    input.currentProfileHandle &&
+    input.currentProfileHandle !== input.profileHandle
+  ) {
+    await db
+      .update(schema.profileHandleClaims)
+      .set({ isActive: false, retiredAt: new Date() })
+      .where(
+        and(
+          eq(schema.profileHandleClaims.handle, input.currentProfileHandle),
+          eq(schema.profileHandleClaims.claimantUserId, input.userId),
+        ),
+      );
+  }
+
+  // Upsert active claim for this user
+  const now = new Date();
+  await db
+    .insert(schema.profileHandleClaims)
+    .values({
+      handle: input.profileHandle,
+      claimantUserId: input.userId,
+      isActive: true,
+      claimedAt: now,
+      retiredAt: null,
+    })
+    .onConflictDoUpdate({
+      target: schema.profileHandleClaims.handle,
+      set: {
+        claimantUserId: input.userId,
+        isActive: true,
+        retiredAt: null,
+      },
+    });
+}
+
 /**
  * Deterministically allocates a display name's normalized form, collision-free
  * 4-digit discriminator, and hijack-proof `profile_handle` inside `profile_handle_claims`.
  *
  * Must be called inside a transaction or acquires a transaction-scoped advisory
  * lock per `baseSlug` + `displayNameNormalized`.
+ *
+ * When creating a new user row, pass `deferClaim: true` and call
+ * `persistProfileHandleClaim` inside the same transaction after inserting into
+ * `users` so `profile_handle_claims_claimant_user_id_fkey` is satisfied.
  */
 export async function allocateUserIdentity(
   db: Pick<Database, "execute" | "select" | "insert" | "update" | "delete">,
@@ -31,6 +80,7 @@ export async function allocateUserIdentity(
     displayName: string;
     currentDiscriminator?: string | null;
     currentProfileHandle?: string | null;
+    deferClaim?: boolean;
   },
 ): Promise<AllocatedUserIdentity> {
   const checked = validateDisplayName(input.displayName);
@@ -118,41 +168,13 @@ export async function allocateUserIdentity(
     ? baseSlug
     : `${baseSlug}-${discriminator}`;
 
-  // 3. Retire previous active claim if handle changed
-  if (
-    input.currentProfileHandle &&
-    input.currentProfileHandle !== profileHandle
-  ) {
-    await db
-      .update(schema.profileHandleClaims)
-      .set({ isActive: false, retiredAt: new Date() })
-      .where(
-        and(
-          eq(schema.profileHandleClaims.handle, input.currentProfileHandle),
-          eq(schema.profileHandleClaims.claimantUserId, input.userId),
-        ),
-      );
-  }
-
-  // 4. Upsert active claim for this user
-  const now = new Date();
-  await db
-    .insert(schema.profileHandleClaims)
-    .values({
-      handle: profileHandle,
-      claimantUserId: input.userId,
-      isActive: true,
-      claimedAt: now,
-      retiredAt: null,
-    })
-    .onConflictDoUpdate({
-      target: schema.profileHandleClaims.handle,
-      set: {
-        claimantUserId: input.userId,
-        isActive: true,
-        retiredAt: null,
-      },
+  if (!input.deferClaim) {
+    await persistProfileHandleClaim(db, {
+      userId: input.userId,
+      profileHandle,
+      currentProfileHandle: input.currentProfileHandle,
     });
+  }
 
   return {
     displayName,

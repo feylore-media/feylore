@@ -17,7 +17,10 @@ import type { DeviceService } from "../downloads/service.js";
 import { ROLE_NAMES } from "../../../shared/permissions.js";
 import { bootstrapRbac } from "../../db/bootstrap.js";
 import { initializeDemoData } from "../../db/demo-seed.js";
-import { allocateUserIdentity } from "../users/identity-allocation.js";
+import {
+  allocateUserIdentity,
+  persistProfileHandleClaim,
+} from "../users/identity-allocation.js";
 
 const SESSION_COOKIE = "feylore_session";
 const SESSION_DAYS = 30;
@@ -55,6 +58,7 @@ export class AuthService {
       const ident = await allocateUserIdentity(tx, {
         userId,
         displayName: input.displayName,
+        deferClaim: true,
       });
 
       await tx.insert(schema.users).values({
@@ -66,6 +70,11 @@ export class AuthService {
         profileHandle: ident.profileHandle,
         passwordHash,
         locale: input.locale ?? "en",
+      });
+
+      await persistProfileHandleClaim(tx, {
+        userId,
+        profileHandle: ident.profileHandle,
       });
 
       await tx.insert(schema.userPreferences).values({ userId });

@@ -28,7 +28,10 @@ import {
 import { AuthorizationService } from "../authorization/service.js";
 import type { ProfileService } from "./profile-service.js";
 import type { ApplicationConfigService } from "../settings/application-config-service.js";
-import { allocateUserIdentity } from "./identity-allocation.js";
+import {
+  allocateUserIdentity,
+  persistProfileHandleClaim,
+} from "./identity-allocation.js";
 
 export interface AdminUserSummary {
   id: string;
@@ -254,22 +257,29 @@ export class UserAdminService {
 
     const userId = generateId();
     const passwordHash = input.password ? await hash(input.password) : null;
-    const ident = await allocateUserIdentity(this.db, {
-      userId,
-      displayName: input.displayName,
-    });
+    await this.db.transaction(async (tx) => {
+      const ident = await allocateUserIdentity(tx, {
+        userId,
+        displayName: input.displayName,
+        deferClaim: true,
+      });
 
-    await this.db.insert(schema.users).values({
-      id: userId,
-      email,
-      displayName: ident.displayName,
-      displayNameNormalized: ident.displayNameNormalized,
-      discriminator: ident.discriminator,
-      profileHandle: ident.profileHandle,
-      passwordHash,
-      locale,
+      await tx.insert(schema.users).values({
+        id: userId,
+        email,
+        displayName: ident.displayName,
+        displayNameNormalized: ident.displayNameNormalized,
+        discriminator: ident.discriminator,
+        profileHandle: ident.profileHandle,
+        passwordHash,
+        locale,
+      });
+      await persistProfileHandleClaim(tx, {
+        userId,
+        profileHandle: ident.profileHandle,
+      });
+      await tx.insert(schema.userPreferences).values({ userId });
     });
-    await this.db.insert(schema.userPreferences).values({ userId });
     await this.assignRoles(userId, roleNames);
     await this.db
       .update(schema.users)

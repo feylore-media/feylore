@@ -31,7 +31,10 @@ import type { AuthService } from "../service.js";
 import type { AuthorizationService } from "../../authorization/service.js";
 import { ROLE_NAMES } from "../../../../shared/permissions.js";
 import { issuerBoundFetch } from "./issuer-fetch.js";
-import { allocateUserIdentity } from "../../users/identity-allocation.js";
+import {
+  allocateUserIdentity,
+  persistProfileHandleClaim,
+} from "../../users/identity-allocation.js";
 
 const STATE_TTL_MS = 10 * 60 * 1000;
 const DISCOVERY_TTL_MS = 60 * 60 * 1000;
@@ -362,6 +365,7 @@ export class OidcService {
       const ident = await allocateUserIdentity(tx, {
         userId,
         displayName: rawName,
+        deferClaim: true,
       });
 
       await tx.insert(schema.users).values({
@@ -373,6 +377,10 @@ export class OidcService {
         profileHandle: ident.profileHandle,
         passwordHash: null,
         locale: defaultLocale,
+      });
+      await persistProfileHandleClaim(tx, {
+        userId,
+        profileHandle: ident.profileHandle,
       });
       await tx.insert(schema.userPreferences).values({ userId });
 
