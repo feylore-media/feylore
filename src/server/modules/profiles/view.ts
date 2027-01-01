@@ -1520,11 +1520,137 @@ async function resolveFavoritePerson(
   return { person: null };
 }
 
+async function resolveFeaturedFriends(
+  db: Database,
+  deps: {
+    profiles: ProfileService;
+    socialRelationships?: SocialRelationshipService;
+  },
+  viewerId: string,
+  ownerId: string,
+  config: Record<string, unknown>,
+) {
+  const configuredIds = Array.isArray(config.userIds)
+    ? config.userIds.filter((id): id is string => typeof id === "string" && id.length > 0).slice(0, 8)
+    : [];
+  const limit =
+    typeof config.limit === "number"
+      ? Math.min(Math.max(config.limit, 1), 8)
+      : 8;
+
+  let candidateIds = configuredIds;
+  if (candidateIds.length === 0 && deps.socialRelationships) {
+    const friendIds = await deps.socialRelationships.getFriendIds(ownerId);
+    candidateIds = friendIds.slice(0, limit);
+  }
+  if (candidateIds.length === 0) return { items: [] };
+
+  const rows = await db
+    .select({
+      user: schema.users,
+      cosmetics: schema.userProfiles.cosmetics,
+    })
+    .from(schema.users)
+    .leftJoin(
+      schema.userProfiles,
+      eq(schema.userProfiles.userId, schema.users.id),
+    )
+    .where(inArray(schema.users.id, candidateIds));
+
+  const byId = new Map(rows.map((r) => [r.user.id, r]));
+  const items: Array<{
+    userId: string;
+    displayName: string;
+    discriminator: string;
+    profileHandle: string;
+    avatarUrl?: string;
+    cosmetics: ReturnType<typeof normalizeProfileCosmetics>;
+  }> = [];
+
+  for (const id of candidateIds) {
+    if (items.length >= limit) break;
+    const row = byId.get(id);
+    if (!row || row.user.disabledAt) continue;
+    const canView = await deps.profiles.canViewProfileAsync(row.user, viewerId);
+    if (!canView) continue;
+    items.push({
+      userId: row.user.id,
+      displayName: row.user.displayName,
+      discriminator: row.user.discriminator,
+      profileHandle: row.user.profileHandle,
+      avatarUrl: deps.profiles.avatarUrl(row.user.avatarFileId, row.user.id),
+      cosmetics: normalizeProfileCosmetics(row.cosmetics),
+    });
+  }
+  return { items };
+}
+
+async function resolveSoundtrack(
+  db: Database,
+  deps: DisclosureDeps,
+  viewerId: string,
+  ownerId: string,
+  config: Record<string, unknown>,
+) {
+  const trackId =
+    typeof config.trackId === "string" && config.trackId.trim()
+      ? config.trackId.trim()
+      : null;
+  const caption =
+    typeof config.caption === "string" && config.caption.trim()
+      ? config.caption.trim().slice(0, 140)
+      : null;
+  if (!trackId) return { track: null, caption };
+
+  const allowed = await isSubjectDisclosedToViewer(
+    db,
+    viewerId,
+    ownerId,
+    "track",
+    trackId,
+    deps,
+  );
+  if (!allowed) return { track: null, caption: null };
+
+  const track = await db.query.musicTracks.findFirst({
+    where: eq(schema.musicTracks.id, trackId),
+  });
+  if (!track) return { track: null, caption: null };
+
+  const album = await db.query.albums.findFirst({
+    where: eq(schema.albums.id, track.albumId),
+  });
+  const artistRows = album
+    ? await db
+        .select({ name: schema.musicArtists.name })
+        .from(schema.albumArtists)
+        .innerJoin(
+          schema.musicArtists,
+          eq(schema.albumArtists.artistId, schema.musicArtists.id),
+        )
+        .where(eq(schema.albumArtists.albumId, album.id))
+    : [];
+
+  return {
+    track: {
+      id: track.id,
+      title: track.title,
+      albumTitle: album?.title ?? null,
+      albumHref: album ? `/music/albums/${album.slug}` : null,
+      artist: artistRows.map((a) => a.name).join(", ") || null,
+      coverFileId: album?.coverFileId ?? null,
+      streamUrl: `/api/v1/music/tracks/${encodeURIComponent(track.id)}/stream`,
+    },
+    caption,
+  };
+}
+
 export async function resolveArtifactData(
   db: Database,
   deps: {
     profiles: ProfileService;
     audiencePolicy?: ContentAudiencePolicyService;
+    socialRelationships?: SocialRelationshipService;
   } & DisclosureDeps,
   viewerId: string,
   ownerId: string,
@@ -1596,6 +1722,21 @@ export async function resolveArtifactData(
           ownerId,
           limit,
         ),
+      };
+    case "featured-friends":
+      return resolveFeaturedFriends(db, deps, viewerId, ownerId, config);
+    case "soundtrack":
+      return resolveSoundtrack(db, deps, viewerId, ownerId, config);
+    case "custom-note":
+      return {
+        title:
+          typeof config.title === "string" && config.title.trim()
+            ? config.title.trim().slice(0, 80)
+            : null,
+        body:
+          typeof config.body === "string" && config.body.trim()
+            ? config.body.trim().slice(0, 600)
+            : null,
       };
     case "stats":
       return resolveStats(
@@ -1673,7 +1814,7 @@ export async function buildViewerProfileView(
     if (!isOwner && !row.isVisible) continue;
     const data = await resolveArtifactData(
       db,
-      { profiles, audiencePolicy, ...disclosureDeps },
+      { profiles, audiencePolicy, socialRelationships, ...disclosureDeps },
       viewerId,
       user.id,
       row.artifactType,
@@ -1762,7 +1903,6 @@ export async function buildViewerProfileView(
       cardStyle: extended.cardStyle ?? null,
       heroTreatment: extended.heroTreatment ?? null,
       surfaceTreatment: extended.surfaceTreatment ?? null,
-      customCss: extended.customCss ?? null,
       cosmetics: normalizeProfileCosmetics(extended.cosmetics),
     },
     memberSince: user.createdAt ? user.createdAt.toISOString() : null,

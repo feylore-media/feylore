@@ -478,4 +478,81 @@ describe("Module 15 Social — PG16 End-to-End Acceptance & HTTP Benchmarks", ()
     );
     expect(p95Ms).toBeLessThan(200);
   });
+
+  it("prevents concurrent duplicate pending recommendations and resolves real media targets without BOOK fallback", async () => {
+    const bookRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/books",
+      headers: jsonHeaders(aliceCookie),
+      payload: { title: "The Starless Sea" },
+    });
+    expect(bookRes.statusCode).toBe(201);
+    const bookId = bookRes.json().data.id as string;
+    const bookSlug = bookRes.json().data.slug as string;
+
+    await ctx.libraryMembership.add(aliceId, "book", bookId);
+    await ctx.libraryMembership.add(bobId, "book", bookId);
+
+    // Fire 3 concurrent recommendation requests for the same target
+    const [r1, r2, r3] = await Promise.all([
+      app.inject({
+        method: "POST",
+        url: "/api/v1/social/recommendations",
+        headers: jsonHeaders(aliceCookie),
+        payload: {
+          recipientUserId: bobId,
+          targetType: "work",
+          workType: "book",
+          targetId: bookId,
+          note: "Must read!",
+        },
+      }),
+      app.inject({
+        method: "POST",
+        url: "/api/v1/social/recommendations",
+        headers: jsonHeaders(aliceCookie),
+        payload: {
+          recipientUserId: bobId,
+          targetType: "work",
+          workType: "book",
+          targetId: bookId,
+          note: "Must read!",
+        },
+      }),
+      app.inject({
+        method: "POST",
+        url: "/api/v1/social/recommendations",
+        headers: jsonHeaders(aliceCookie),
+        payload: {
+          recipientUserId: bobId,
+          targetType: "work",
+          workType: "book",
+          targetId: bookId,
+          note: "Must read!",
+        },
+      }),
+    ]);
+
+    for (const res of [r1, r2, r3]) {
+      expect([200, 201]).toContain(res.statusCode);
+    }
+
+    const receivedRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/social/recommendations?direction=received&state=pending",
+      headers: { cookie: bobCookie },
+    });
+    expect(receivedRes.statusCode).toBe(200);
+    const matching = (
+      receivedRes.json().data as Array<{
+        targetId: string;
+        target: { title: string; subtitle: string | null; href: string | null } | null;
+      }>
+    ).filter((r) => r.targetId === bookId);
+
+    expect(matching).toHaveLength(1);
+    expect(matching[0]?.target?.title).toBe("The Starless Sea");
+    expect(matching[0]?.target?.href).toBe(`/books/${bookSlug}`);
+    expect(matching[0]?.target?.title).not.toBe("BOOK");
+  });
 });

@@ -3,17 +3,16 @@ import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { api, formatApiError } from "../api";
 import { useAuth } from "../auth-context";
-import { useInstance } from "../instance-context";
 import {
   Button,
   ButtonLink,
   Input,
   Select,
-  TextArea,
 } from "../../components/primitives";
 import {
+  ChoiceCardGroup,
   ColorSwatchPicker,
-  Disclosure,
+  ConfirmDialog,
   FileTriggerButton,
   FormField,
   FormSection,
@@ -43,6 +42,10 @@ import {
   SettingsPageShell,
 } from "../../components/settings/SettingsScaffold";
 import {
+  PROFILE_AVATAR_FRAMES,
+  PROFILE_BACKGROUND_PATTERNS,
+  PROFILE_BACKGROUND_TONES,
+  PROFILE_THEMES,
   PROFILE_USERNAME_ACCENT_STYLES,
   PROFILE_USERNAME_PALETTE,
   PROFILE_USERNAME_STYLES,
@@ -50,7 +53,11 @@ import {
   type ProfileArtifactSize,
   type ProfileArtifactType,
   type ProfileArtifactView,
+  type ProfileAvatarFrame,
+  type ProfileBackgroundPattern,
+  type ProfileBackgroundTone,
   type ProfileCosmetics,
+  type ProfileThemePreset,
   type ProfileUsernameStyle,
   type ViewerProfileView,
 } from "@shared/profile-platform";
@@ -72,7 +79,6 @@ interface ExtendedRow {
   cardStyle: string | null;
   heroTreatment: string | null;
   surfaceTreatment: string | null;
-  customCss: string | null;
   cosmetics: ProfileCosmetics;
 }
 
@@ -94,7 +100,6 @@ interface LinkRow {
 
 export function SettingsProfilePage() {
   const { t } = useTranslation("settings");
-  const { customCssEnabled } = useInstance().profiles;
   const [searchParams, setSearchParams] = useSearchParams();
   const [section, setSection] = useState<Section>(() => {
     const next = searchParams.get("section");
@@ -177,7 +182,6 @@ export function SettingsProfilePage() {
       if ("surfaceTreatment" in patch) {
         payload.surfaceTreatment = patch.surfaceTreatment;
       }
-      if ("customCss" in patch) payload.customCss = patch.customCss;
       if ("cosmetics" in patch) payload.cosmetics = patch.cosmetics;
 
       const res = await api<{ data: ExtendedRow }>("/profiles/me", {
@@ -194,6 +198,36 @@ export function SettingsProfilePage() {
         text: formatApiError(
           err,
           t("profileSaveError", { defaultValue: "Could not save profile." }),
+        ),
+        isError: true,
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function resetProfile(mode: "appearance" | "layout" | "all") {
+    setFeedback(null);
+    setSaving(true);
+    try {
+      await api("/profiles/me/reset", {
+        method: "POST",
+        body: JSON.stringify({ mode }),
+      });
+      await load();
+      setFeedback({
+        text: t("profileResetSuccess", {
+          defaultValue: "Profile appearance and layout reset to defaults.",
+        }),
+        isError: false,
+      });
+    } catch (err) {
+      setFeedback({
+        text: formatApiError(
+          err,
+          t("profileResetError", {
+            defaultValue: "Could not reset profile.",
+          }),
         ),
         isError: true,
       });
@@ -270,13 +304,14 @@ export function SettingsProfilePage() {
                   extended={extended}
                   saving={saving}
                   onSave={saveExtended}
-                  customCssEnabled={customCssEnabled}
+                  onReset={() => void resetProfile("appearance")}
                 />
               </TabPanel>
               <TabPanel id="customize">
                 <CustomizeSection
                   artifacts={artifacts}
                   onReload={() => void load()}
+                  onResetLayout={() => void resetProfile("layout")}
                   onFeedback={setFeedback}
                 />
               </TabPanel>
@@ -649,16 +684,19 @@ function ProfileSection({
 function CustomizeSection({
   artifacts,
   onReload,
+  onResetLayout,
   onFeedback,
 }: {
   artifacts: ArtifactRow[];
   onReload: () => void;
+  onResetLayout: () => void;
   onFeedback: (msg: { text: string; isError: boolean } | null) => void;
 }) {
   const { t } = useTranslation("settings");
   const [newType, setNewType] = useState<ProfileArtifactType>("favorites");
   const [newSize, setNewSize] = useState<ProfileArtifactSize>("medium");
   const [busy, setBusy] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
   async function runArtifactAction(
     action: () => Promise<void>,
@@ -809,9 +847,35 @@ function CustomizeSection({
           disabled={busy}
           onClick={() => void addArtifact()}
         >
-          {t("addArtifact", { defaultValue: "Add artifact" })}
+          {t("addArtifact", { defaultValue: "Add showcase" })}
+        </Button>
+        <Button
+          type="button"
+          variant="subtle"
+          disabled={busy}
+          onClick={() => setConfirmResetOpen(true)}
+        >
+          {t("resetLayout", { defaultValue: "Reset layout" })}
         </Button>
       </div>
+      <ConfirmDialog
+        open={confirmResetOpen}
+        onOpenChange={setConfirmResetOpen}
+        title={t("confirmResetLayoutTitle", {
+          defaultValue: "Reset profile layout?",
+        })}
+        description={t("confirmResetLayoutDesc", {
+          defaultValue:
+            "This restores the default showcase order and removes custom widget configurations.",
+        })}
+        confirmLabel={t("resetLayout", { defaultValue: "Reset layout" })}
+        tone="danger"
+        busy={busy}
+        onConfirm={() => {
+          setConfirmResetOpen(false);
+          onResetLayout();
+        }}
+      />
       <div
         className={profileStyles.profileComposerGrid}
         aria-label={t("artifactPreviewAria", {
@@ -907,6 +971,12 @@ function defaultConfigFor(type: ProfileArtifactType): Record<string, unknown> {
       return {};
     case "favorite-person":
       return {};
+    case "featured-friends":
+      return { limit: 8 };
+    case "soundtrack":
+      return { trackId: "", caption: "" };
+    case "custom-note":
+      return { title: "", body: "" };
     default:
       return {};
   }
@@ -916,12 +986,12 @@ function AppearanceSection({
   extended,
   saving,
   onSave,
-  customCssEnabled,
+  onReset,
 }: {
   extended: ExtendedRow;
   saving: boolean;
   onSave: (patch: Partial<ExtendedRow>) => void;
-  customCssEnabled: boolean;
+  onReset: () => void;
 }) {
   const { t } = useTranslation("settings");
   const { user, profile } = useAuth();
@@ -930,6 +1000,10 @@ function AppearanceSection({
     usernameStyle: extended.cosmetics.usernameStyle,
     usernameColor: extended.cosmetics.usernameColor ?? null,
     usernameAccentColor: extended.cosmetics.usernameAccentColor ?? null,
+    profileTheme: extended.cosmetics.profileTheme ?? "default",
+    avatarFrame: extended.cosmetics.avatarFrame ?? "none",
+    backgroundPattern: extended.cosmetics.backgroundPattern ?? "none",
+    backgroundTone: extended.cosmetics.backgroundTone ?? "default",
   }));
   const [accent, setAccent] = useState(extended.accent ?? "");
   const [cardStyle, setCardStyle] = useState(extended.cardStyle ?? "flat");
@@ -939,19 +1013,22 @@ function AppearanceSection({
   const [surfaceTreatment, setSurfaceTreatment] = useState(
     extended.surfaceTreatment ?? "default",
   );
-  const [customCss, setCustomCss] = useState(extended.customCss ?? "");
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
   useEffect(() => {
     setCosmetics({
       usernameStyle: extended.cosmetics.usernameStyle,
       usernameColor: extended.cosmetics.usernameColor ?? null,
       usernameAccentColor: extended.cosmetics.usernameAccentColor ?? null,
+      profileTheme: extended.cosmetics.profileTheme ?? "default",
+      avatarFrame: extended.cosmetics.avatarFrame ?? "none",
+      backgroundPattern: extended.cosmetics.backgroundPattern ?? "none",
+      backgroundTone: extended.cosmetics.backgroundTone ?? "default",
     });
     setAccent(extended.accent ?? "");
     setCardStyle(extended.cardStyle ?? "flat");
     setHeroTreatment(extended.heroTreatment ?? "banner");
     setSurfaceTreatment(extended.surfaceTreatment ?? "default");
-    setCustomCss(extended.customCss ?? "");
   }, [extended]);
 
   return (
@@ -959,7 +1036,7 @@ function AppearanceSection({
       <p className={styles.lead}>
         {t("profileAppearanceLead", {
           defaultValue:
-            "Accent, card style, hero, and surface use theme tokens. Advanced CSS is scoped to the profile content root and sanitized.",
+            "Choose a registered profile theme, avatar frame, background pattern, accent, and layout treatments. Profile appearance stays independent of your visitor's application theme.",
         })}
       </p>
       <NameStylePreview
@@ -978,6 +1055,90 @@ function AppearanceSection({
         onChange={setCosmetics}
         onSave={onSave}
       />
+      <FormField
+        label={t("profileThemePreset", { defaultValue: "Profile theme" })}
+      >
+        <ChoiceCardGroup
+          name="profile-theme-preset"
+          aria-label={t("profileThemePreset", { defaultValue: "Profile theme" })}
+          value={cosmetics.profileTheme}
+          onChange={(v) =>
+            setCosmetics({ ...cosmetics, profileTheme: v as ProfileThemePreset })
+          }
+          options={PROFILE_THEMES.map((themeKey) => ({
+            value: themeKey,
+            label:
+              themeKey === "warm-paper"
+                ? "Warm Paper"
+                : themeKey.charAt(0).toUpperCase() + themeKey.slice(1),
+          }))}
+        />
+      </FormField>
+      <FormField
+        label={t("profileAvatarFrame", { defaultValue: "Avatar frame" })}
+        htmlFor="profile-avatar-frame"
+      >
+        <Select
+          id="profile-avatar-frame"
+          value={cosmetics.avatarFrame}
+          onChange={(e) =>
+            setCosmetics({
+              ...cosmetics,
+              avatarFrame: e.target.value as ProfileAvatarFrame,
+            })
+          }
+        >
+          {PROFILE_AVATAR_FRAMES.map((frame) => (
+            <option key={frame} value={frame}>
+              {frame === "soft-glow"
+                ? "Soft glow"
+                : frame.charAt(0).toUpperCase() + frame.slice(1)}
+            </option>
+          ))}
+        </Select>
+      </FormField>
+      <FormField
+        label={t("profileBgPattern", { defaultValue: "Background pattern" })}
+        htmlFor="profile-bg-pattern"
+      >
+        <Select
+          id="profile-bg-pattern"
+          value={cosmetics.backgroundPattern}
+          onChange={(e) =>
+            setCosmetics({
+              ...cosmetics,
+              backgroundPattern: e.target.value as ProfileBackgroundPattern,
+            })
+          }
+        >
+          {PROFILE_BACKGROUND_PATTERNS.map((pat) => (
+            <option key={pat} value={pat}>
+              {pat.charAt(0).toUpperCase() + pat.slice(1)}
+            </option>
+          ))}
+        </Select>
+      </FormField>
+      <FormField
+        label={t("profileBgTone", { defaultValue: "Background tone" })}
+        htmlFor="profile-bg-tone"
+      >
+        <Select
+          id="profile-bg-tone"
+          value={cosmetics.backgroundTone}
+          onChange={(e) =>
+            setCosmetics({
+              ...cosmetics,
+              backgroundTone: e.target.value as ProfileBackgroundTone,
+            })
+          }
+        >
+          {PROFILE_BACKGROUND_TONES.map((tone) => (
+            <option key={tone} value={tone}>
+              {tone.charAt(0).toUpperCase() + tone.slice(1)}
+            </option>
+          ))}
+        </Select>
+      </FormField>
       <div className={styles.settingsField}>
         <label htmlFor="profile-accent">
           {t("profileAccent", { defaultValue: "Accent" })}
@@ -1056,6 +1217,7 @@ function AppearanceSection({
               cardStyle,
               heroTreatment,
               surfaceTreatment,
+              cosmetics,
             })
           }
         >
@@ -1064,74 +1226,29 @@ function AppearanceSection({
         <Button
           type="button"
           disabled={saving}
-          onClick={() => {
-            setAccent("");
-            setCardStyle("flat");
-            setHeroTreatment("banner");
-            setSurfaceTreatment("default");
-            onSave({
-              accent: null,
-              cardStyle: "flat",
-              heroTreatment: "banner",
-              surfaceTreatment: "default",
-            });
-          }}
+          onClick={() => setConfirmResetOpen(true)}
         >
           {t("resetAppearance", { defaultValue: "Reset appearance" })}
         </Button>
       </div>
-      {customCssEnabled && (
-        <Disclosure
-          title={t("profileAdvancedCss", {
-            defaultValue: "Advanced CSS (scoped to .profile)",
-          })}
-          className={styles.settingsFieldSpacing}
-        >
-          <FormField
-            label={t("profileAdvancedCss", {
-              defaultValue: "Advanced CSS (scoped to .profile)",
-            })}
-            htmlFor="profile-css"
-            description={t("profileCssHint", {
-              defaultValue:
-                "Allowed selectors: .profile, .profile-hero, .profile-identity, .profile-links, .profile-artifacts, .profile-artifact, .profile-artifact--obsessions, .profile-artifact--quote, .profile-artifact--favorites. External resources, fixed overlays, and app internals are stripped.",
-            })}
-          >
-            <TextArea
-              id="profile-css"
-              rows={8}
-              value={customCss}
-              onChange={(e) => setCustomCss(e.target.value)}
-              className={styles.settingsMonoTextarea}
-              placeholder={
-                ".profile {}\n.profile-hero {}\n.profile-artifact {}"
-              }
-            />
-          </FormField>
-          <div className={styles.settingsActionsRow}>
-            <Button
-              type="button"
-              variant="primary"
-              disabled={saving}
-              onClick={() => onSave({ customCss: customCss.trim() || null })}
-            >
-              {t("saveCss", { defaultValue: "Save CSS" })}
-            </Button>
-            {customCss.trim() && (
-              <Button
-                type="button"
-                disabled={saving}
-                onClick={() => {
-                  setCustomCss("");
-                  onSave({ customCss: null });
-                }}
-              >
-                {t("resetCss", { defaultValue: "Reset CSS" })}
-              </Button>
-            )}
-          </div>
-        </Disclosure>
-      )}
+      <ConfirmDialog
+        open={confirmResetOpen}
+        onOpenChange={setConfirmResetOpen}
+        title={t("confirmResetAppearanceTitle", {
+          defaultValue: "Reset profile appearance?",
+        })}
+        description={t("confirmResetAppearanceDesc", {
+          defaultValue:
+            "This restores the default theme, accent, avatar frame, background pattern, and surface styling.",
+        })}
+        confirmLabel={t("resetAppearance", { defaultValue: "Reset appearance" })}
+        tone="danger"
+        busy={saving}
+        onConfirm={() => {
+          setConfirmResetOpen(false);
+          onReset();
+        }}
+      />
     </div>
   );
 }

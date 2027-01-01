@@ -6508,7 +6508,6 @@ export const userProfiles = pgTable("user_profiles", {
   cardStyle: text("card_style"),
   heroTreatment: text("hero_treatment"),
   surfaceTreatment: text("surface_treatment"),
-  customCss: text("custom_css"),
   cosmetics: jsonb("cosmetics")
     .$type<ProfileCosmetics>()
     .notNull()

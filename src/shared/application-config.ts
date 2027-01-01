@@ -38,13 +38,11 @@ export const applicationAppearanceSchema = z.object({
 export type ApplicationAppearance = z.infer<typeof applicationAppearanceSchema>;
 
 /**
- * Profile presentation policy. `customCssEnabled` gates the experimental
- * custom-CSS editor; stored CSS keeps applying so disabling never destroys a
- * user's existing customization.
+ * Profile presentation policy. Raw custom CSS has been retired in favor of
+ * structured visual customization (registered themes, avatar frames,
+ * background patterns, and contrast-validated accents).
  */
-export const applicationProfilesSchema = z.object({
-  customCssEnabled: z.boolean(),
-});
+export const applicationProfilesSchema = z.object({});
 
 export type ApplicationProfiles = z.infer<typeof applicationProfilesSchema>;
 
@@ -73,9 +71,7 @@ export const DEFAULT_APPLICATION_APPEARANCE: ApplicationAppearance = {
   animationsEnabled: true,
 };
 
-export const DEFAULT_APPLICATION_PROFILES: ApplicationProfiles = {
-  customCssEnabled: false,
-};
+export const DEFAULT_APPLICATION_PROFILES: ApplicationProfiles = {};
 
 export const DEFAULT_APPLICATION_CONFIG: ApplicationConfig = {
   general: DEFAULT_APPLICATION_GENERAL,
@@ -103,11 +99,7 @@ export type ApplicationAppearanceUpdate = z.infer<
   typeof applicationAppearanceUpdateSchema
 >;
 
-export const applicationProfilesUpdateSchema = applicationProfilesSchema
-  .partial()
-  .refine((value) => Object.keys(value).length > 0, {
-    message: "At least one field is required",
-  });
+export const applicationProfilesUpdateSchema = applicationProfilesSchema;
 
 export type ApplicationProfilesUpdate = z.infer<
   typeof applicationProfilesUpdateSchema
@@ -126,9 +118,7 @@ export const publicInstanceSchema = z.object({
   animationsEnabled: z.boolean().default(true),
   logoUrl: z.string().nullable(),
   faviconUrl: z.string().nullable(),
-  profiles: z.object({
-    customCssEnabled: z.boolean(),
-  }),
+  profiles: z.object({}).default({}),
 });
 
 export type PublicInstance = z.infer<typeof publicInstanceSchema>;
@@ -145,7 +135,7 @@ export const DEFAULT_PUBLIC_INSTANCE: PublicInstance = {
   animationsEnabled: DEFAULT_APPLICATION_APPEARANCE.animationsEnabled,
   logoUrl: null,
   faviconUrl: null,
-  profiles: { customCssEnabled: DEFAULT_APPLICATION_PROFILES.customCssEnabled },
+  profiles: {},
 };
 
 export function normalizeApplicationConfig(raw: unknown): ApplicationConfig {

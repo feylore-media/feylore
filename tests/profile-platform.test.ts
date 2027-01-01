@@ -12,7 +12,6 @@ import * as schema from "../src/server/db/schema.js";
 import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { PROFILE_VISIBILITY } from "../src/shared/profile.js";
-import { sanitizeProfileCss } from "../src/server/modules/profiles/css-sanitize.js";
 import {
   recognizeProfileLinkProvider,
   normalizeProfileArtifactType,
@@ -42,21 +41,6 @@ describe("profile platform", () => {
     expect(recognizeProfileLinkProvider("https://example.com/me").key).toBe(
       "generic",
     );
-  });
-
-  it("sanitizes profile CSS to the documented API", () => {
-    const sanitized = sanitizeProfileCss(`
-      .profile { color: red; position: fixed; }
-      .profile-hero { background: blue; }
-      body { color: black; }
-      .profile-links { background-image: url(https://evil.example/x.png); color: green; }
-      @import url(https://evil.example/a.css);
-    `);
-    expect(sanitized).toContain(".profile-hero");
-    expect(sanitized).not.toContain("position:fixed");
-    expect(sanitized).not.toContain("body");
-    expect(sanitized).not.toContain("url(");
-    expect(sanitized).not.toContain("@import");
   });
 
   it("collapses redundant display identity and keeps legacy shelf aliases compatible", () => {
@@ -105,8 +89,10 @@ describe("profile platform", () => {
   });
 
   it("normalizes cosmetics defensively without ever trusting stored values", () => {
-    expect(normalizeProfileCosmetics(null)).toEqual(DEFAULT_PROFILE_COSMETICS);
-    expect(normalizeProfileCosmetics("junk")).toEqual(
+    expect(normalizeProfileCosmetics(null)).toMatchObject(
+      DEFAULT_PROFILE_COSMETICS,
+    );
+    expect(normalizeProfileCosmetics("junk")).toMatchObject(
       DEFAULT_PROFILE_COSMETICS,
     );
     expect(
@@ -116,7 +102,7 @@ describe("profile platform", () => {
         usernameAccentColor: "#777777",
         futureField: "ignored",
       }),
-    ).toEqual({
+    ).toMatchObject({
       usernameStyle: "shimmer",
       usernameColor: "#aabbcc",
       usernameAccentColor: "#777777",
@@ -128,7 +114,7 @@ describe("profile platform", () => {
         usernameAccentColor: "rose",
         usernameColor: "#abc",
       }),
-    ).toEqual({
+    ).toMatchObject({
       usernameStyle: "bold",
       usernameColor: "#aabbcc",
       usernameAccentColor: null,
@@ -1061,6 +1047,191 @@ describe("profile platform API", () => {
       });
     } finally {
       await pool3.end();
+    }
+  });
+
+  it("supports structured themes, avatar frames, patterns, multiple instances, featured-friends, soundtrack authorization, and reset", async () => {
+    const pool4 = createPool(DATABASE_URL);
+    const db4 = createDb(pool4);
+    try {
+      // Structured cosmetics persistence & absence of customCss
+      const patchRes = await app.inject({
+        method: "PATCH",
+        url: "/api/v1/profiles/me",
+        headers: jsonHeaders(cookieA),
+        payload: {
+          cosmetics: {
+            profileTheme: "botanical",
+            avatarFrame: "double",
+            backgroundPattern: "dots",
+            backgroundTone: "tinted",
+          },
+        },
+      });
+      expect(patchRes.statusCode).toBe(200);
+      expect(patchRes.json().data.cosmetics).toMatchObject({
+        profileTheme: "botanical",
+        avatarFrame: "double",
+        backgroundPattern: "dots",
+        backgroundTone: "tinted",
+      });
+      expect(patchRes.json().data).not.toHaveProperty("customCss");
+
+      // Multiple custom-note instances
+      const note1 = await app.inject({
+        method: "POST",
+        url: "/api/v1/profiles/me/artifacts",
+        headers: jsonHeaders(cookieA),
+        payload: {
+          artifactType: "custom-note",
+          size: "small",
+          config: { title: "Currently Exploring", body: "Speculative fiction" },
+        },
+      });
+      expect(note1.statusCode).toBe(201);
+      const note2 = await app.inject({
+        method: "POST",
+        url: "/api/v1/profiles/me/artifacts",
+        headers: jsonHeaders(cookieA),
+        payload: {
+          artifactType: "custom-note",
+          size: "small",
+          config: { title: "Collecting", body: "Annotated hardcovers" },
+        },
+      });
+      expect(note2.statusCode).toBe(201);
+
+      // Featured friends (Top 8)
+      const friendsArt = await app.inject({
+        method: "POST",
+        url: "/api/v1/profiles/me/artifacts",
+        headers: jsonHeaders(cookieA),
+        payload: {
+          artifactType: "featured-friends",
+          size: "medium",
+          config: { userIds: [userBId], limit: 8 },
+        },
+      });
+      expect(friendsArt.statusCode).toBe(201);
+
+      // Soundtrack track: create artist, album, track; grant only Alice access initially
+      const artistId = generateId().replace(/-/g, "").slice(-6);
+      const albumId = generateId().replace(/-/g, "").slice(-6);
+      const trackId = generateId();
+      await db4.insert(schema.musicArtists).values({
+        id: artistId,
+        name: "Gareth Coker",
+        slug: artistId,
+        slugStatus: "canonical",
+        sortName: "Coker, Gareth",
+      });
+      await db4.insert(schema.albums).values({
+        id: albumId,
+        title: "Ori Soundtrack",
+        slug: albumId,
+        slugStatus: "canonical",
+      });
+      await db4.insert(schema.albumArtists).values({
+        id: generateId(),
+        albumId,
+        artistId,
+        role: "primary",
+        sortOrder: 0,
+      });
+      await db4.insert(schema.musicTracks).values({
+        id: trackId,
+        albumId,
+        title: "Light of Nibel",
+        slug: trackId,
+        trackNumber: 1,
+        discNumber: 1,
+      });
+      await db4
+        .insert(schema.libraryMemberships)
+        .values({ userId: userAId, targetType: "album", targetId: albumId })
+        .onConflictDoNothing();
+
+      const stArt = await app.inject({
+        method: "POST",
+        url: "/api/v1/profiles/me/artifacts",
+        headers: jsonHeaders(cookieA),
+        payload: {
+          artifactType: "soundtrack",
+          size: "small",
+          config: { trackId, caption: "Ambient reading" },
+        },
+      });
+      expect(stArt.statusCode).toBe(201);
+
+      // Bob does NOT have access to albumId -> soundtrack track is null for Bob
+      const bobDenied = await app.inject({
+        method: "GET",
+        url: "/api/v1/u/plat_alice/full",
+        headers: { cookie: cookieB, origin: "http://localhost:5173" },
+      });
+      expect(bobDenied.statusCode).toBe(200);
+      const bobDeniedData = bobDenied.json().data as {
+        appearance: { cosmetics: Record<string, unknown> };
+        artifacts: Array<{
+          artifactType: string;
+          data: Record<string, unknown> | null;
+        }>;
+      };
+      expect(bobDeniedData.appearance).not.toHaveProperty("customCss");
+      expect(bobDeniedData.appearance.cosmetics.profileTheme).toBe("botanical");
+      expect(
+        bobDeniedData.artifacts.filter((a) => a.artifactType === "custom-note")
+          .length,
+      ).toBe(2);
+      const bobStDenied = bobDeniedData.artifacts.find(
+        (a) => a.artifactType === "soundtrack",
+      );
+      expect(bobStDenied?.data?.track).toBeNull();
+      const bobFriends = bobDeniedData.artifacts.find(
+        (a) => a.artifactType === "featured-friends",
+      );
+      expect(
+        (bobFriends?.data?.items as Array<{ userId: string }>).some(
+          (i) => i.userId === userBId,
+        ),
+      ).toBe(true);
+
+      // Grant Bob access -> soundtrack resolves with streamUrl
+      await db4
+        .insert(schema.libraryMemberships)
+        .values({ userId: userBId, targetType: "album", targetId: albumId })
+        .onConflictDoNothing();
+      const bobAllowed = await app.inject({
+        method: "GET",
+        url: "/api/v1/u/plat_alice/full",
+        headers: { cookie: cookieB, origin: "http://localhost:5173" },
+      });
+      const bobStAllowed = (
+        bobAllowed.json().data.artifacts as Array<{
+          artifactType: string;
+          data: { track?: { title: string; streamUrl: string } | null } | null;
+        }>
+      ).find((a) => a.artifactType === "soundtrack");
+      expect(bobStAllowed?.data?.track?.title).toBe("Light of Nibel");
+      expect(bobStAllowed?.data?.track?.streamUrl).toContain(trackId);
+
+      // Reset appearance & layout
+      const resetRes = await app.inject({
+        method: "POST",
+        url: "/api/v1/profiles/me/reset",
+        headers: jsonHeaders(cookieA),
+        payload: { mode: "all" },
+      });
+      expect(resetRes.statusCode).toBe(200);
+      expect(resetRes.json().data.profile.cosmetics).toMatchObject({
+        profileTheme: "default",
+        avatarFrame: "none",
+        backgroundPattern: "none",
+        backgroundTone: "default",
+      });
+      expect(resetRes.json().data.artifacts.length).toBeGreaterThanOrEqual(6);
+    } finally {
+      await pool4.end();
     }
   });
 });

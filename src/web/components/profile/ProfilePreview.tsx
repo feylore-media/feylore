@@ -124,6 +124,9 @@ export function ProfilePreview({
         data-surface={surfaceTreatment ?? "default"}
         data-cards={cardStyle ?? "flat"}
         data-hero={heroTreatment ?? "banner"}
+        data-profile-theme={cosmetics?.profileTheme ?? "default"}
+        data-pattern={cosmetics?.backgroundPattern ?? "none"}
+        data-bg-tone={cosmetics?.backgroundTone ?? "default"}
         style={{
           width: viewport === "mobile" ? "20rem" : "100%",
           maxWidth: "100%",
@@ -156,7 +159,7 @@ export function ProfilePreview({
 
         {previewArtifacts.length > 0 ? (
           <div
-            className={`profile-artifacts ${styles.artifacts}`}
+            className={`profile-artifacts ${styles.profileArtifacts}`}
             style={{
               marginTop: "var(--space-4)",
               paddingTop: "var(--space-3)",
@@ -164,16 +167,22 @@ export function ProfilePreview({
               gridTemplateColumns: viewport === "mobile" ? "1fr" : undefined,
             }}
           >
-            {previewArtifacts.map(({ artifact, def, body }) => (
-              <section
-                key={artifact.id}
-                className={`profile-artifact profile-artifact--${artifact.artifactType} ${styles.artifact}`}
-                data-size={viewport === "mobile" ? "small" : artifact.size}
-              >
-                <h3 className={styles.artifactLabel}>{def.label}</h3>
-                {body}
-              </section>
-            ))}
+            {previewArtifacts.map(({ artifact, def, body }) => {
+              const sizeClass =
+                artifact.artifactType === "obsessions"
+                  ? styles["profileArtifact--obsessions"]
+                  : styles[`profileArtifact--${viewport === "mobile" ? "wide" : artifact.size}`];
+              return (
+                <section
+                  key={artifact.id}
+                  className={`profile-artifact profile-artifact--${artifact.artifactType} ${styles.profileArtifact} ${sizeClass ?? ""}`}
+                  data-size={viewport === "mobile" ? "small" : artifact.size}
+                >
+                  <h3 className={styles.profileArtifactTitle}>{def.label}</h3>
+                  {body}
+                </section>
+              );
+            })}
           </div>
         ) : visibleArtifactLabels.length > 0 ? (
           <div

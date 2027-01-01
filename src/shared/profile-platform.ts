@@ -25,7 +25,6 @@ export * from "./profile-cosmetics.js";
  */
 
 export const PROFILE_PRONOUNS_MAX = 64;
-export const PROFILE_CUSTOM_CSS_MAX = 8000;
 export const PROFILE_LINK_LABEL_MAX = 60;
 export const PROFILE_LINK_URL_MAX = 2048;
 export const PROFILE_OBSESSION_MAX = 3;
@@ -47,6 +46,9 @@ export const profileArtifactTypes = [
   "club",
   "recent-activity",
   "journal-highlights",
+  "featured-friends",
+  "soundtrack",
+  "custom-note",
   "stats",
 ] as const;
 export type ProfileArtifactType = (typeof profileArtifactTypes)[number];
@@ -166,6 +168,9 @@ export const PROFILE_ARTIFACT_ALLOWED_SIZES: Record<
   club: ["small", "medium"],
   "recent-activity": ["medium", "wide"],
   "journal-highlights": ["medium", "wide"],
+  "featured-friends": ["small", "medium", "wide"],
+  soundtrack: ["small", "medium"],
+  "custom-note": ["small", "medium", "wide"],
   stats: ["small", "medium"],
 };
 
@@ -247,24 +252,10 @@ export const extendedProfileUpdateSchema = z.object({
     .enum(["default", "paper", "contrast"])
     .nullable()
     .optional(),
-  customCss: z.string().max(PROFILE_CUSTOM_CSS_MAX).nullable().optional(),
   cosmetics: cosmeticsUpdateSchema.optional(),
 });
 
 export type ExtendedProfileUpdate = z.infer<typeof extendedProfileUpdateSchema>;
-
-/** Documented profile CSS customization API. Only these selectors are stable. */
-export const PROFILE_CSS_SELECTORS = [
-  ".profile",
-  ".profile-hero",
-  ".profile-identity",
-  ".profile-links",
-  ".profile-artifacts",
-  ".profile-artifact",
-  ".profile-artifact--obsessions",
-  ".profile-artifact--quote",
-  ".profile-artifact--favorites",
-] as const;
 
 /** Known link providers recognized at presentation time only. */
 export const PROFILE_LINK_PROVIDERS = [
@@ -449,7 +440,6 @@ export interface ViewerProfileView {
     cardStyle: string | null;
     heroTreatment: string | null;
     surfaceTreatment: string | null;
-    customCss: string | null;
     cosmetics: ProfileCosmetics;
   };
   /** ISO timestamp of account creation; used for sparse-profile empty states. */

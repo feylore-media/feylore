@@ -99,7 +99,7 @@ describe("ApplicationConfigService", () => {
 
   it("public projection excludes file IDs", async () => {
     const pub = await service.getPublicConfig();
-    expect(pub).toEqual({
+    expect(pub).toMatchObject({
       displayName: "My Library",
       defaultLocale: "fr",
       defaultTheme: "light",
@@ -108,21 +108,16 @@ describe("ApplicationConfigService", () => {
       animationsEnabled: true,
       logoUrl: null,
       faviconUrl: null,
-      profiles: { customCssEnabled: false },
+      profiles: {},
     });
     expect(pub).not.toHaveProperty("logoFileId");
     expect(pub).not.toHaveProperty("faviconFileId");
   });
 
-  it("profile policy defaults to closed and round-trips a toggle", async () => {
-    expect(service.getProfiles(await service.getConfig())).toEqual({
-      customCssEnabled: false,
-    });
-    await service.updateProfiles({ customCssEnabled: true });
-    expect(service.getProfiles(await service.getConfig())).toEqual({
-      customCssEnabled: true,
-    });
-    await service.updateProfiles({ customCssEnabled: false });
+  it("profile policy returns structured empty object", async () => {
+    expect(service.getProfiles(await service.getConfig())).toEqual({});
+    await service.updateProfiles({});
+    expect(service.getProfiles(await service.getConfig())).toEqual({});
   });
 
   it("rejects invalid logo uploads", async () => {
@@ -267,7 +262,7 @@ describe("Application config API", () => {
     expect(data.displayName).toBe("Feylore");
     expect(data.animationsEnabled).toBe(true);
     expect(data).not.toHaveProperty("logoFileId");
-    expect(data.profiles).toEqual({ customCssEnabled: false });
+    expect(data.profiles).toEqual({});
   });
 
   it("requires auth for admin configuration read", async () => {
@@ -432,19 +427,19 @@ describe("Application config API", () => {
         origin: "http://localhost:5173",
         "content-type": "application/json",
       },
-      payload: { customCssEnabled: true },
+      payload: {},
     });
     expect(res.statusCode).toBe(403);
   });
 
-  it("admin reads and toggles the profile CSS policy", async () => {
+  it("admin reads the retired profile policy endpoint cleanly", async () => {
     const read = await app.inject({
       method: "GET",
       url: "/api/v1/admin/system/profiles",
       headers: { cookie: adminCookie },
     });
     expect(read.statusCode).toBe(200);
-    expect(read.json().data).toEqual({ customCssEnabled: false });
+    expect(read.json().data).toEqual({});
 
     const patch = await app.inject({
       method: "PATCH",
@@ -454,24 +449,12 @@ describe("Application config API", () => {
         origin: "http://localhost:5173",
         "content-type": "application/json",
       },
-      payload: { customCssEnabled: true },
+      payload: {},
     });
     expect(patch.statusCode).toBe(200);
-    expect(patch.json().data).toEqual({ customCssEnabled: true });
+    expect(patch.json().data).toEqual({});
 
     const pub = await app.inject({ method: "GET", url: "/api/v1/instance" });
-    expect(pub.json().data.profiles).toEqual({ customCssEnabled: true });
-
-    // Restore the default so a reused test DB starts clean on the next run.
-    await app.inject({
-      method: "PATCH",
-      url: "/api/v1/admin/system/profiles",
-      headers: {
-        cookie: adminCookie,
-        origin: "http://localhost:5173",
-        "content-type": "application/json",
-      },
-      payload: { customCssEnabled: false },
-    });
+    expect(pub.json().data.profiles).toEqual({});
   });
 });

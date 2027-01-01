@@ -20,19 +20,12 @@ interface AppearanceData {
   faviconUrl: string | null;
 }
 
-interface ProfilePolicyData {
-  customCssEnabled: boolean;
-}
-
 export function AdminAppearancePage() {
   const { t } = useTranslation("admin");
   const canRead = usePermission(PERMISSIONS.SYSTEM_SETTINGS_READ);
   const canWrite = usePermission(PERMISSIONS.SYSTEM_SETTINGS_WRITE);
   const refreshInstance = useRefreshInstance();
   const [appearance, setAppearance] = useState<AppearanceData | null>(null);
-  const [profilePolicy, setProfilePolicy] = useState<ProfilePolicyData | null>(
-    null,
-  );
   const [message, setMessage] = useState<string | null>(null);
   const [uploading, setUploading] = useState<"logo" | "favicon" | null>(null);
   const [savingAnimations, setSavingAnimations] = useState(false);
@@ -44,13 +37,6 @@ export function AdminAppearancePage() {
     void api<{ data: AppearanceData }>("/admin/system/appearance")
       .then((res) => setAppearance(res.data))
       .catch(() => setAppearance(null));
-  }, [canRead]);
-
-  useEffect(() => {
-    if (!canRead) return;
-    void api<{ data: ProfilePolicyData }>("/admin/system/profiles")
-      .then((res) => setProfilePolicy(res.data))
-      .catch(() => setProfilePolicy(null));
   }, [canRead]);
 
   async function upload(kind: "logo" | "favicon", file: File) {
@@ -90,24 +76,6 @@ export function AdminAppearancePage() {
       setMessage(t("appearanceSaveFailed"));
     } finally {
       setUploading(null);
-    }
-  }
-
-  async function setProfileCssEnabled(enabled: boolean) {
-    if (!canWrite) return;
-    setMessage(null);
-    try {
-      const res = await api<{ data: ProfilePolicyData }>(
-        "/admin/system/profiles",
-        {
-          method: "PATCH",
-          body: JSON.stringify({ customCssEnabled: enabled }),
-        },
-      );
-      setProfilePolicy(res.data);
-      setMessage(t("profileCssSaved"));
-    } catch {
-      setMessage(t("appearanceSaveFailed"));
     }
   }
 
@@ -268,25 +236,6 @@ export function AdminAppearancePage() {
             className={styles.appearanceLogoPreview}
           />
         </div>
-      </section>
-
-      <section className={styles.settingsSection}>
-        <h3>{t("profileCustomizationTitle")}</h3>
-        <p className={styles.adminPageDescription}>
-          {t("profileCustomizationDescription")}
-        </p>
-        {profilePolicy !== null && (
-          <label className={styles.settingsField}>
-            <input
-              type="checkbox"
-              checked={profilePolicy.customCssEnabled}
-              disabled={!canWrite}
-              onChange={(e) => void setProfileCssEnabled(e.target.checked)}
-            />{" "}
-            {t("profileCssEnabledLabel")}
-          </label>
-        )}
-        <p className={styles.lead}>{t("profileCssToggleNote")}</p>
       </section>
 
       {message && <p role="status">{message}</p>}

@@ -123,6 +123,19 @@ export function registerProfilePlatformRoutes(
     return { data: updated };
   });
 
+  app.post("/api/v1/profiles/me/reset", async (request) => {
+    const viewer = requireAuth(request);
+    const body = z
+      .object({ mode: z.enum(["appearance", "layout", "all"]).default("all") })
+      .parse(request.body ?? {});
+    const updated = await ctx.profilePlatform.resetAppearanceAndLayout(
+      viewer.id,
+      body.mode,
+    );
+    const artifacts = await ctx.profilePlatform.listArtifacts(viewer.id);
+    return { data: { profile: updated, artifacts } };
+  });
+
   // ---- Links ----
   app.get("/api/v1/profiles/me/links", async (request) => {
     const viewer = requireAuth(request);

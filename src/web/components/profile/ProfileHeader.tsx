@@ -99,7 +99,10 @@ export function ProfileHeader({
         </div>
       ) : null}
       <div className="profile-identity">
-        <span className={showBanner ? styles.avatarOverlap : styles.avatarFlat}>
+        <span
+          className={showBanner ? styles.avatarOverlap : styles.avatarFlat}
+          data-avatar-frame={cosmetics?.avatarFrame ?? "none"}
+        >
           <UserAvatar
             displayName={profileDisplayName}
             avatarUrl={avatarUrl}

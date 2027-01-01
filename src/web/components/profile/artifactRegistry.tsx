@@ -2,11 +2,15 @@ import type {
   ProfileArtifactSize,
   ProfileArtifactType,
 } from "@shared/profile-platform";
-import type { ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { UserIdentity } from "../users";
+import { UserAvatar, UserIdentity } from "../users";
+import { Button } from "../primitives";
+import { Icon } from "../icons/Icon";
+import { UiPauseIcon, UiPlayIcon } from "../icons/ui-icons";
 import { AnimatedNumber } from "../../motion";
 import { ProfileCover, ProfilePortrait } from "./ProfileArtwork";
+import { ProfileName } from "./ProfileName";
 import styles from "./profile.module.css";
 
 export interface ArtifactOwner {
@@ -497,6 +501,174 @@ function JournalHighlightsRenderer({ data }: ArtifactRendererProps) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Featured Friends / Top 8                                            */
+/* ------------------------------------------------------------------ */
+
+function FeaturedFriendsRenderer({ data }: ArtifactRendererProps) {
+  const items = asItems(data).slice(0, 8);
+  if (items.length === 0) return null;
+  return (
+    <ol className={styles.friendsGrid}>
+      {items.map((friend, index) => {
+        const handle = str(friend.profileHandle, "");
+        const name = str(friend.displayName, "Member");
+        const avatarUrl =
+          typeof friend.avatarUrl === "string" ? friend.avatarUrl : undefined;
+        const key = str(friend.userId, String(index));
+        const to = handle ? `/u/${encodeURIComponent(handle)}` : null;
+        return (
+          <li key={key} className={styles.friendCard}>
+            {to ? (
+              <Link to={to} className={styles.friendLink}>
+                <UserAvatar
+                  displayName={name}
+                  avatarUrl={avatarUrl}
+                  size="md"
+                />
+                <span className={styles.friendName}>
+                  <ProfileName
+                    user={{
+                      displayName: name,
+                      cosmetics:
+                        (friend.cosmetics as
+                          | Parameters<typeof ProfileName>[0]["user"]["cosmetics"]
+                          | undefined) ?? null,
+                    }}
+                    size="sm"
+                  />
+                </span>
+              </Link>
+            ) : (
+              <div className={styles.friendLink}>
+                <UserAvatar
+                  displayName={name}
+                  avatarUrl={avatarUrl}
+                  size="md"
+                />
+                <span className={styles.friendName}>{name}</span>
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Profile Soundtrack — visitor-initiated playback, NEVER autoplay     */
+/* ------------------------------------------------------------------ */
+
+function SoundtrackCard({
+  track,
+  caption,
+}: {
+  track: Record<string, unknown>;
+  caption: string | null;
+}) {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+
+  const title = str(track.title, "Untitled track");
+  const artist = str(track.artist, "");
+  const albumTitle = str(track.albumTitle, "");
+  const albumHref = href(track.albumHref);
+  const streamUrl =
+    typeof track.streamUrl === "string" ? track.streamUrl : null;
+  const coverId = fileId(track.coverFileId);
+
+  function togglePlay() {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (audio.paused) {
+      void audio.play().then(
+        () => setPlaying(true),
+        () => setPlaying(false),
+      );
+    } else {
+      audio.pause();
+      setPlaying(false);
+    }
+  }
+
+  return (
+    <div className={styles.soundtrackCard}>
+      <div className={styles.soundtrackCover}>
+        <ProfileCover coverFileId={coverId} title={title} />
+      </div>
+      <div className={styles.soundtrackBody}>
+        <p className={styles.soundtrackTitle}>{title}</p>
+        {(artist || albumTitle) && (
+          <p className={styles.artifactMeta}>
+            {artist}
+            {artist && albumTitle ? " · " : ""}
+            {albumHref && albumTitle ? (
+              <Link to={albumHref}>{albumTitle}</Link>
+            ) : (
+              albumTitle
+            )}
+          </p>
+        )}
+        {caption && <p className={styles.soundtrackCaption}>{caption}</p>}
+        {streamUrl && (
+          <div className={styles.soundtrackControls}>
+            <Button
+              type="button"
+              variant={playing ? "tonal" : "primary"}
+              size="sm"
+              onClick={togglePlay}
+              aria-pressed={playing}
+            >
+              <Icon icon={playing ? UiPauseIcon : UiPlayIcon} size="sm" />
+              <span>{playing ? "Pause" : "Play soundtrack"}</span>
+            </Button>
+            <audio
+              ref={audioRef}
+              src={streamUrl}
+              preload="none"
+              onEnded={() => setPlaying(false)}
+              onPause={() => setPlaying(false)}
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SoundtrackRenderer({ data }: ArtifactRendererProps) {
+  const track = data && isRecord(data.track) ? data.track : null;
+  if (!track) return null;
+  const caption =
+    typeof data?.caption === "string" && data.caption.trim()
+      ? data.caption.trim()
+      : null;
+  return <SoundtrackCard track={track} caption={caption} />;
+}
+
+/* ------------------------------------------------------------------ */
+/* Custom Editorial Note — bounded plain text, zero HTML/CSS           */
+/* ------------------------------------------------------------------ */
+
+function CustomNoteRenderer({ data }: ArtifactRendererProps) {
+  const title =
+    data && typeof data.title === "string" && data.title.trim()
+      ? data.title.trim()
+      : null;
+  const body =
+    data && typeof data.body === "string" && data.body.trim()
+      ? data.body.trim()
+      : null;
+  if (!body) return null;
+  return (
+    <div className={styles.customNoteCard}>
+      {title && <h3 className={styles.customNoteTitle}>{title}</h3>}
+      <p className={styles.customNoteBody}>{body}</p>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Stats — numbers, not a dashboard.                                   */
 /* ------------------------------------------------------------------ */
 
@@ -635,6 +807,27 @@ export const ARTIFACT_REGISTRY: Record<
     allowedSizes: ["medium", "wide"],
     render: (props) => JournalHighlightsRenderer(props),
     configHint: "Shows shared journal quotes and notes respecting entry visibility.",
+  },
+  "featured-friends": {
+    type: "featured-friends",
+    label: "Featured friends",
+    allowedSizes: ["small", "medium", "wide"],
+    render: (props) => FeaturedFriendsRenderer(props),
+    configHint: "Up to 8 featured mutual friends or followed members.",
+  },
+  soundtrack: {
+    type: "soundtrack",
+    label: "Profile soundtrack",
+    allowedSizes: ["small", "medium"],
+    render: (props) => SoundtrackRenderer(props),
+    configHint: "Optional visitor-initiated music track (never autoplays).",
+  },
+  "custom-note": {
+    type: "custom-note",
+    label: "Editorial note",
+    allowedSizes: ["small", "medium", "wide"],
+    render: (props) => CustomNoteRenderer(props),
+    configHint: "Short plain-text reading note or library introduction.",
   },
   stats: {
     type: "stats",

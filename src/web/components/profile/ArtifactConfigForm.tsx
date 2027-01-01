@@ -46,6 +46,21 @@ export function ArtifactConfigForm({
   const [personId, setPersonId] = useState(
     typeof initialConfig.personId === "string" ? initialConfig.personId : "",
   );
+  const [trackId, setTrackId] = useState(
+    typeof initialConfig.trackId === "string" ? initialConfig.trackId : "",
+  );
+  const [caption, setCaption] = useState(
+    typeof initialConfig.caption === "string" ? initialConfig.caption : "",
+  );
+  const [noteTitle, setNoteTitle] = useState(
+    typeof initialConfig.title === "string" ? initialConfig.title : "",
+  );
+  const [noteBody, setNoteBody] = useState(
+    typeof initialConfig.body === "string" ? initialConfig.body : "",
+  );
+  const [friendsLimit, setFriendsLimit] = useState<number>(
+    typeof initialConfig.limit === "number" ? initialConfig.limit : 8,
+  );
   const [shelves, setShelves] = useState<Array<{ id: string; name: string }>>(
     [],
   );
@@ -95,6 +110,18 @@ export function ArtifactConfigForm({
       nextConfig = clubId ? { clubId } : {};
     } else if (normalized === "favorite-person") {
       nextConfig = personId.trim() ? { personId: personId.trim() } : {};
+    } else if (normalized === "featured-friends") {
+      nextConfig = { limit: Math.min(Math.max(friendsLimit, 1), 8) };
+    } else if (normalized === "soundtrack") {
+      nextConfig = {
+        ...(trackId.trim() ? { trackId: trackId.trim() } : {}),
+        ...(caption.trim() ? { caption: caption.trim() } : {}),
+      };
+    } else if (normalized === "custom-note") {
+      nextConfig = {
+        ...(noteTitle.trim() ? { title: noteTitle.trim() } : {}),
+        ...(noteBody.trim() ? { body: noteBody.trim() } : {}),
+      };
     }
     try {
       await api(`/profiles/me/artifacts/${artifactId}`, {
@@ -237,6 +264,79 @@ export function ArtifactConfigForm({
             })}
           />
         </FormField>
+      )}
+
+      {normalized === "featured-friends" && (
+        <NumberField
+          label={t("artifactFriendsLimit", {
+            defaultValue: "Maximum friends shown (up to 8)",
+          })}
+          value={friendsLimit}
+          onChange={setFriendsLimit}
+          minValue={1}
+          maxValue={8}
+        />
+      )}
+
+      {normalized === "soundtrack" && (
+        <>
+          <FormField
+            label={t("artifactSoundtrackTrack", {
+              defaultValue: "Track ID",
+            })}
+            htmlFor={`track-${artifactId}`}
+          >
+            <Input
+              id={`track-${artifactId}`}
+              value={trackId}
+              onChange={(e) => setTrackId(e.target.value)}
+              placeholder="Track UUID from your Music library"
+            />
+          </FormField>
+          <FormField
+            label={t("artifactSoundtrackCaption", {
+              defaultValue: "Caption (optional)",
+            })}
+            htmlFor={`caption-${artifactId}`}
+          >
+            <Input
+              id={`caption-${artifactId}`}
+              value={caption}
+              onChange={(e) => setCaption(e.target.value)}
+              placeholder="Late night reading soundtrack"
+            />
+          </FormField>
+        </>
+      )}
+
+      {normalized === "custom-note" && (
+        <>
+          <FormField
+            label={t("artifactNoteTitle", { defaultValue: "Heading (optional)" })}
+            htmlFor={`note-title-${artifactId}`}
+          >
+            <Input
+              id={`note-title-${artifactId}`}
+              value={noteTitle}
+              onChange={(e) => setNoteTitle(e.target.value)}
+              maxLength={80}
+              placeholder="What I'm looking for"
+            />
+          </FormField>
+          <FormField
+            label={t("artifactNoteBody", { defaultValue: "Note" })}
+            htmlFor={`note-body-${artifactId}`}
+          >
+            <TextArea
+              id={`note-body-${artifactId}`}
+              rows={3}
+              value={noteBody}
+              onChange={(e) => setNoteBody(e.target.value)}
+              maxLength={600}
+              placeholder="Share a short reading manifesto or library note..."
+            />
+          </FormField>
+        </>
       )}
 
       <div>

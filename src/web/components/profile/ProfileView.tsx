@@ -384,16 +384,15 @@ export function ProfileView({ handle }: { handle: string }) {
       data-surface={profile.appearance.surfaceTreatment ?? "default"}
       data-cards={profile.appearance.cardStyle ?? "flat"}
       data-hero={heroTreatment}
+      data-profile-theme={profile.appearance.cosmetics.profileTheme ?? "default"}
+      data-pattern={profile.appearance.cosmetics.backgroundPattern ?? "none"}
+      data-bg-tone={profile.appearance.cosmetics.backgroundTone ?? "default"}
       style={
         accent
           ? ({ "--profile-accent": accent } as React.CSSProperties)
           : undefined
       }
     >
-      {profile.appearance.customCss && (
-        <style>{profile.appearance.customCss}</style>
-      )}
-
       {actionFeedback && (
         <div className={styles.feedbackWrap}>
           <Notice tone={actionFeedback.tone} role="status">

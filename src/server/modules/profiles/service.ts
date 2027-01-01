@@ -18,7 +18,6 @@ import {
   type ProfileArtifactType,
   type ProfileArtifactSize,
 } from "../../../shared/profile-platform.js";
-import { sanitizeProfileCss } from "./css-sanitize.js";
 import { generateId } from "../../security/crypto.js";
 import type { SocialRelationshipService } from "../social/relationships.js";
 
@@ -102,11 +101,6 @@ export class ProfilePlatformService {
       updates.heroTreatment = input.heroTreatment;
     if (input.surfaceTreatment !== undefined)
       updates.surfaceTreatment = input.surfaceTreatment;
-    if (input.customCss !== undefined) {
-      updates.customCss = input.customCss
-        ? sanitizeProfileCss(input.customCss)
-        : null;
-    }
     if (input.cosmetics !== undefined) {
       // Merge onto existing cosmetics so future cosmetic classes survive a
       // partial update; unknown/invalid stored values normalize to defaults.
@@ -573,6 +567,32 @@ export class ProfilePlatformService {
         .where(eq(schema.userProfileArtifacts.id, orderedIds[i]!));
     }
     return this.listArtifacts(userId);
+  }
+
+  async resetAppearanceAndLayout(
+    userId: string,
+    mode: "appearance" | "layout" | "all" = "all",
+  ) {
+    if (mode === "appearance" || mode === "all") {
+      await this.db
+        .update(schema.userProfiles)
+        .set({
+          accent: null,
+          cardStyle: "flat",
+          heroTreatment: "banner",
+          surfaceTreatment: "default",
+          cosmetics: normalizeProfileCosmetics(null),
+          updatedAt: new Date(),
+        })
+        .where(eq(schema.userProfiles.userId, userId));
+    }
+    if (mode === "layout" || mode === "all") {
+      await this.db
+        .delete(schema.userProfileArtifacts)
+        .where(eq(schema.userProfileArtifacts.userId, userId));
+      await this.ensureDefaultArtifacts(userId);
+    }
+    return this.getProfileRow(userId);
   }
 
   bannerUrl(

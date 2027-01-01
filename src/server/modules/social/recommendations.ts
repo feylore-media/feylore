@@ -78,16 +78,32 @@ export class RecommendationService {
     }
 
     const id = generateId();
-    await this.db.insert(schema.socialRecommendations).values({
-      id,
-      senderUserId: sender.id,
-      recipientUserId: recipient.id,
-      targetType: input.targetType,
-      targetId: input.targetId,
-      workType: input.workType ?? null,
-      note: input.note ?? null,
-      state: "pending",
-    });
+    try {
+      await this.db.insert(schema.socialRecommendations).values({
+        id,
+        senderUserId: sender.id,
+        recipientUserId: recipient.id,
+        targetType: input.targetType,
+        targetId: input.targetId,
+        workType: input.workType ?? null,
+        note: input.note ?? null,
+        state: "pending",
+      });
+    } catch (error) {
+      const code = (error as { code?: string; cause?: { code?: string } })?.code ??
+        (error as { cause?: { code?: string } })?.cause?.code;
+      if (code === "23505") {
+        const list = await this.listForUser(sender, "sent", "pending", 50);
+        const existing = list.find(
+          (r) =>
+            r.recipient.id === recipient.id &&
+            r.targetType === input.targetType &&
+            r.targetId === input.targetId,
+        );
+        if (existing) return existing;
+      }
+      throw error;
+    }
 
     if (this.realtimeHub) {
       await this.realtimeHub.publishSignal({

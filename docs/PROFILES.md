@@ -19,33 +19,65 @@
 - **Evaluation**: `WidgetGrid` (`react-grid-layout`) persists freeform 2D `(x, y, w, h)` private dashboard coordinates for Home (`user_preferences.settingsJson.homeLayout`). Profile showcases (`user_profile_artifacts`) are viewer-facing editorial compositions where viewer-specific privacy redaction can hide any subset of artifacts per visitor.
 - **Decision**: Retain the ordered 12-column editorial grid (`user_profile_artifacts`) so hidden/empty showcases collapse cleanly without leaving 2D coordinate gaps for visitors. Share the `DESIGN.md` frameless surface grammar, semantic tokens, React Aria primitives (`Tabs`, `Dialog`, `Menu`, `ConfirmDialog`, `SegmentedControl`, `Button`, `EmptyState`, `Badge`, `Tag`), Solar iconography, and `AnimatedNumber` motion primitive centrally across both Home and Profiles.
 
-### 1.3 Guestbook → Shared Comments Capability
-- **Decision**: `profile_guestbook` was retired in Module 15 Social (Wave S4) and replaced by the shared `SocialCommentService` (`social_comments` with `targetType: "profile"`), rendered via `<CommentThread targetType="profile" />` on the profile Comments tab. Stale guestbook copy has been removed from Profile settings; no isolated replacement social system is maintained.
+### 1.3 Guestbook → Shared Comments Capability & Custom CSS Retirement
+- **Comments (`SocialCommentService`)**: `profile_guestbook` was retired in Module 15 Social (Wave S4) and replaced by the shared `SocialCommentService` (`social_comments` with `targetType: "profile"`), rendered via `<CommentThread targetType="profile" />` on the profile Comments tab. Stale guestbook copy has been removed from Profile settings; no isolated replacement social system is maintained.
+- **Custom CSS Retired**: Raw `custom_css` / `customCssEnabled` has been completely removed from `user_profiles`, API contracts, admin settings, and profile rendering (migration `0033`). Replaced with bounded, declarative visual customization: registered profile themes (`default`, `editorial`, `botanical`, `midnight`, `warm-paper`), avatar frames (`none`, `ring`, `double`, `accent`, `soft-glow`), background patterns (`none`, `dots`, `grid`, `linen`) & tones (`default`, `surface`, `recessed`, `tinted`), contrast-validated accents, card/hero/surface treatments, and reset controls (`POST /api/v1/profiles/me/reset`).
 
 ---
 
-## 2. Existing vs. Implemented Capabilities
+## 2. 24-Widget Catalog Reconciliation
+
+| # | Widget / Showcase | Status | Owning / Dependency Notes |
+|---|---|---|---|
+| 1 | `obsessions` ("Currently obsessed with") | **Implemented** | Up to 3 pinned works, people, series, shelves, or clubs with notes |
+| 2 | `favorites` ("Favorites") | **Implemented** | Multi-domain favorites grid (Books, Comics, Audiobooks, Podcasts, Music, Movies, TV) |
+| 3 | `favorite-quote` ("Favorite quote") | **Implemented** | Manual or `journalEntryId`-backed quote; supports multiple instances |
+| 4 | `currently-reading` ("Currently reading") | **Implemented** | Active progress across Books/Comics/media; gated by `historyVisibility` |
+| 5 | `recent-five-star` ("Five-star") | **Implemented** | Recent top-rated works; gated by `ratingsVisibility` |
+| 6 | `favorite-person` ("Favorite person") | **Implemented** | Selected creator or derived from favorite books |
+| 7 | `shelf` (`shelf-preview` alias) | **Implemented** | Featured shelf/universe; supports multiple instances; hides private shelves |
+| 8 | `club` ("Club") | **Implemented** | Featured club or member clubs; hides private clubs from non-members |
+| 9 | `recent-activity` ("Recent activity") | **Implemented** | Viewer-filtered activity stream; gated by `activityVisibility` |
+| 10 | `journal-highlights` ("Shared journal & quotes") | **Implemented** | Public/followers journal quotes, highlights & notes via `ContentAudiencePolicyService` |
+| 11 | `stats` ("Stats") | **Implemented** | Consumption summary (`completed`, `totalMinutes`, `favorites`, `ratings`, `shelves`) via `user_stat_facts` |
+| 12 | `featured-friends` ("Featured friends" / Top 8) | **Implemented** | Up to 8 chosen or mutual friends; enforces `isBlockedBetween` & `canViewProfileAsync` |
+| 13 | `soundtrack` ("Profile soundtrack") | **Implemented** | Visitor-initiated Music track preview (`preload="none"`, **never autoplay**); gated by `LibraryMembershipService` |
+| 14 | `custom-note` ("Editorial note") | **Implemented** | Bounded plain-text reading note/manifesto; supports multiple instances |
+| 15 | `profile-comments` (Comments tab) | **Implemented** | Shared `SocialCommentService` (`CommentThread`, `targetType="profile"`) |
+| 16 | `goals-showcase` (Goals tab) | **Implemented** | `GoalService.listForProfile()` |
+| 17 | `achievements-showcase` | **Implemented** | `AchievementService.recentUserGrants()` (source-visibility filtered) |
+| 18 | `shared-interests` & `mediaPreferences` | **Implemented** | Privacy-filtered "In common" favorites/clubs + top media domains |
+| 19 | `currently-listening` | **Dependency-Deferred** | Depends on Personal History & Music/Podcasts scrobble timeline pass |
+| 20 | `currently-watching` | **Dependency-Deferred** | Depends on Personal History & Movies/TV watch-history pass |
+| 21 | `reading-challenge-bingo` | **Dependency-Deferred** | Depends on Challenges 2.0 / Bingo board pass |
+| 22 | `upcoming-calendar` | **Dependency-Deferred** | Depends on Calendar & Upcoming profile-widget pass |
+| 23 | `wishlist-picks` | **Dependency-Deferred** | Depends on Wishlist & Acquisition profile-widget pass |
+| 24 | `yearly-wrapped-summary` | **Dependency-Deferred** | Depends on Personal Stats annual wrapped pass |
+
+---
+
+## 3. Existing vs. Implemented Capabilities
 
 | Capability | Implemented State |
 |---|---|
 | **Canonical Profile Routes** | `/u/:handle` (canonical handle resolution via `profile_handle_claims`) and `/users/:userId/profile/full` |
 | **Avatar & Banner Upload** | `POST/DELETE/GET /auth/me/avatar`, `GET /users/:userId/avatar`, `POST/DELETE/GET /profiles/me/banner`, `GET /users/:userId/banner`, `validateImageUpload`, `stripRasterImageMetadata`, `AvatarCropDialog`, `BannerCropDialog` |
-| **Profile Customization** | `user_profiles` (`pronouns`, `bannerFileId`, `accent`, `cardStyle`, `heroTreatment`, `surfaceTreatment`, `customCss`, `cosmetics`) edited via structured controls + live responsive `ProfilePreview` (`SegmentedControl` Desktop/Mobile toggle) |
-| **Profile Showcases** | 11 canonical types (`obsessions`, `favorites`, `favorite-quote`, `currently-reading`, `recent-five-star`, `favorite-person`, `shelf`, `club`, `recent-activity`, `journal-highlights`, `stats`) in `artifactRegistry.tsx`, frameless by default, multi-domain resolution (including Comics & Podcasts) |
+| **Profile Customization** | `user_profiles` (`pronouns`, `bannerFileId`, `accent`, `cardStyle`, `heroTreatment`, `surfaceTreatment`, `cosmetics` with `profileTheme`, `avatarFrame`, `backgroundPattern`, `backgroundTone`) edited via structured controls + live responsive `ProfilePreview` (`SegmentedControl` Desktop/Mobile toggle) + `POST /profiles/me/reset` |
+| **Profile Showcases** | 14 showcase widget types in `artifactRegistry.tsx` + 4 integrated profile sections, frameless by default, multiple instances supported, multi-domain resolution (including Comics & Podcasts) |
 | **Own vs. Visitor UX** | Distinct owner action bar (`Edit profile`, `Customize`, `Privacy`, visibility & federation opt-in badges) vs. visitor actions (`Follow`/`Following`, `Friends`/`Follows you` badges, ellipsis `Menu` for copy link, Mute/Unmute, Block with `ConfirmDialog`), plus privacy-filtered `Shared Interests` ("In common") and `Media Preferences` |
 | **Comments** | Shared `SocialCommentService` (`CommentThread`, `targetType="profile"`) replacing legacy Guestbook |
 | **Privacy & Federation Boundaries** | Server-enforced `profileVisibility`, `statsVisibility`, `ratingsVisibility`, `historyVisibility`, `activityVisibility`, bidirectional `user_blocks`, per-viewer `LibraryMembershipService` + module enablement filtering, and default-off `FederationPolicyService` opt-in boundary |
 
 ---
 
-## 3. Acceptance Evidence & Remaining Cross-Module Dependencies
+## 4. Acceptance Evidence & Remaining Cross-Module Dependencies
 
-### Verified Acceptance (2027-01-01)
-- **Typecheck & Lint**: `pnpm typecheck` and `pnpm lint` passed (`0` errors).
-- **Production Build**: `pnpm build` (`build:web` + `build:server`) passed (`0` errors).
+### Verified Acceptance (2027-01-01 — Module 16 Final Acceptance)
+- **Migration & Schema**: Migration `0033_profiles_structured_themes_and_retire_custom_css.sql` (drops `user_profiles.custom_css` and adds `social_recommendations_pending_unique_idx` partial unique index); `pnpm db:check` validated all 34 journal entries.
+- **Typecheck, Lint & Production Build**: `pnpm typecheck`, `pnpm lint`, and `pnpm build` (`build:web` + `build:server`) passed (`0` errors).
 - **Unit Suite**: `pnpm test:unit` passed (`127/127` files, `799/799` tests, `0` skipped).
-- **DB Integration Suites (Disposable PostgreSQL 16)**: `tests/profile-platform.test.ts` (`21/21`), `tests/privacy-disclosure.test.ts` (`4/4`), `tests/user-profiles.test.ts` (`5/5`), `tests/social-acceptance.test.ts` (`7/7`, Social HTTP `p95=17.18ms`), `tests/stats-api.test.ts` (`8/8`) — **`45/45` passed**.
-- **Authenticated Production Browser Acceptance (`scripts/acceptance/profiles-production-acceptance.mjs`)**: Verified in headless Edge against built production server (`dist/server`) across **Feylore Blossom**, **Feylore Dark**, and **Feylore Light** at `1366×900`, `860×1024`, and `390×844` (`0` horizontal overflow, `0` console errors), `Full`/`Reduced`/`Off` motion profiles, own-profile customization reload persistence, visitor Follow + React Aria Followers Dialog, Shared Interests & Journal Highlights privacy filtering (restricted book & private note hidden), private profile `404` empty state, and representative `/api/v1/u/:handle/full` latency (`p95 = 43.4 ms`, own load `875 ms`, visitor load `834 ms`).
+- **DB Integration Suites (Disposable PostgreSQL 16)**: `tests/profile-platform.test.ts` (`21/21`), `tests/privacy-disclosure.test.ts` (`4/4`), `tests/user-profiles.test.ts` (`5/5`), `tests/social-acceptance.test.ts` (`8/8`, including concurrent duplicate recommendation prevention & real target resolution without `BOOK` fallback, Social HTTP `p95=16.99ms`), `tests/stats-api.test.ts` (`8/8`), `tests/application-config.test.ts` (`19/19`) — **`65/65` passed**.
+- **5-Persona Authenticated Production Browser Acceptance (`scripts/acceptance/profiles-production-acceptance.mjs`)**: Verified in headless Edge against built production server (`dist/server`) across **Book library**, **Mixed-media**, **Music + visitor-initiated Soundtrack (never autoplay)**, **Minimal**, and **Private (`404`)** personas; **Feylore Blossom**, **Feylore Dark**, and **Feylore Light** at `1366×900`, `860×1024`, and `390×844` (`0` horizontal overflow, `0` console errors); `Full`/`Reduced`/`Off` motion profiles; `/settings/profile` visual editor (zero `customCss`, zero `guestbook`); and `/api/v1/u/:handle/full` latency **`p95 = 37 ms`** (own load `817 ms`, visitor load `770 ms`).
 
 ### Remaining Cross-Module Dependencies (Tracked in Owning Backlogs)
 - **Stats**: Full time-range interactive SVG charts on `/stats` remain owned by the Personal Stats module pass.

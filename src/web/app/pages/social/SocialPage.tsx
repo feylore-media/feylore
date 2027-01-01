@@ -714,8 +714,7 @@ export function SocialPage() {
                           {rec.target?.href ? (
                             <Link to={rec.target.href}>{rec.target.title}</Link>
                           ) : (
-                            (rec.target?.title ??
-                            (rec.workType ?? rec.targetType).toUpperCase())
+                            (rec.target?.title ?? "Recommended item")
                           )}
                         </span>
                         <span className={styles.workSub}>

@@ -69,16 +69,59 @@ export const PROFILE_COLOR_CONTRAST_THRESHOLD = 3;
  */
 export const PROFILE_COLOR_CONTRAST_SURFACES = ["#141318", "#f4f2f6"] as const;
 
+export const PROFILE_THEMES = [
+  "default",
+  "editorial",
+  "botanical",
+  "midnight",
+  "warm-paper",
+] as const;
+export type ProfileThemePreset = (typeof PROFILE_THEMES)[number];
+
+export const PROFILE_AVATAR_FRAMES = [
+  "none",
+  "ring",
+  "double",
+  "accent",
+  "soft-glow",
+] as const;
+export type ProfileAvatarFrame = (typeof PROFILE_AVATAR_FRAMES)[number];
+
+export const PROFILE_BACKGROUND_PATTERNS = [
+  "none",
+  "dots",
+  "grid",
+  "linen",
+] as const;
+export type ProfileBackgroundPattern =
+  (typeof PROFILE_BACKGROUND_PATTERNS)[number];
+
+export const PROFILE_BACKGROUND_TONES = [
+  "default",
+  "surface",
+  "recessed",
+  "tinted",
+] as const;
+export type ProfileBackgroundTone = (typeof PROFILE_BACKGROUND_TONES)[number];
+
 export interface ProfileCosmetics {
   usernameStyle: ProfileUsernameStyle;
   usernameColor: string | null;
   usernameAccentColor: string | null;
+  profileTheme: ProfileThemePreset;
+  avatarFrame: ProfileAvatarFrame;
+  backgroundPattern: ProfileBackgroundPattern;
+  backgroundTone: ProfileBackgroundTone;
 }
 
 export const DEFAULT_PROFILE_COSMETICS: ProfileCosmetics = {
   usernameStyle: "default",
   usernameColor: null,
   usernameAccentColor: null,
+  profileTheme: "default",
+  avatarFrame: "none",
+  backgroundPattern: "none",
+  backgroundTone: "default",
 };
 
 /** Parse `#rgb` / `#rrggbb` to RGB channels. Returns null for anything else. */
@@ -192,6 +235,10 @@ export const cosmeticsUpdateSchema = z.object({
   usernameStyle: z.enum(PROFILE_USERNAME_STYLES).optional(),
   usernameColor: profileUsernameColorSchema.nullable().optional(),
   usernameAccentColor: profileUsernameColorSchema.nullable().optional(),
+  profileTheme: z.enum(PROFILE_THEMES).optional(),
+  avatarFrame: z.enum(PROFILE_AVATAR_FRAMES).optional(),
+  backgroundPattern: z.enum(PROFILE_BACKGROUND_PATTERNS).optional(),
+  backgroundTone: z.enum(PROFILE_BACKGROUND_TONES).optional(),
 });
 
 export type ProfileCosmeticsUpdate = z.infer<typeof cosmeticsUpdateSchema>;
@@ -200,6 +247,10 @@ export const cosmeticsSchema = z.object({
   usernameStyle: z.enum(PROFILE_USERNAME_STYLES).default("default"),
   usernameColor: profileUsernameColorSchema.nullable().default(null),
   usernameAccentColor: profileUsernameColorSchema.nullable().default(null),
+  profileTheme: z.enum(PROFILE_THEMES).default("default"),
+  avatarFrame: z.enum(PROFILE_AVATAR_FRAMES).default("none"),
+  backgroundPattern: z.enum(PROFILE_BACKGROUND_PATTERNS).default("none"),
+  backgroundTone: z.enum(PROFILE_BACKGROUND_TONES).default("default"),
 });
 
 /**
@@ -222,10 +273,34 @@ export function normalizeProfileCosmetics(raw: unknown): ProfileCosmetics {
   const accent = PROFILE_USERNAME_ACCENT_STYLES.has(style)
     ? normalizeNameColor(record.usernameAccentColor)
     : DEFAULT_PROFILE_COSMETICS.usernameAccentColor;
+  const profileTheme = PROFILE_THEMES.includes(
+    record.profileTheme as ProfileThemePreset,
+  )
+    ? (record.profileTheme as ProfileThemePreset)
+    : "default";
+  const avatarFrame = PROFILE_AVATAR_FRAMES.includes(
+    record.avatarFrame as ProfileAvatarFrame,
+  )
+    ? (record.avatarFrame as ProfileAvatarFrame)
+    : "none";
+  const backgroundPattern = PROFILE_BACKGROUND_PATTERNS.includes(
+    record.backgroundPattern as ProfileBackgroundPattern,
+  )
+    ? (record.backgroundPattern as ProfileBackgroundPattern)
+    : "none";
+  const backgroundTone = PROFILE_BACKGROUND_TONES.includes(
+    record.backgroundTone as ProfileBackgroundTone,
+  )
+    ? (record.backgroundTone as ProfileBackgroundTone)
+    : "default";
   return {
     usernameStyle: style,
     usernameColor: color,
     usernameAccentColor: accent,
+    profileTheme,
+    avatarFrame,
+    backgroundPattern,
+    backgroundTone,
   };
 }
 
