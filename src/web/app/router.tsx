@@ -76,10 +76,18 @@ import {
   ChallengeDetailPage,
 } from "./pages/ChallengePages";
 import { AchievementsPage } from "./pages/AchievementsPage";
-import { CalendarPage } from "./pages/CalendarPage";
-import { UpcomingPage } from "./pages/UpcomingPage";
-import { WishlistPage } from "./pages/WishlistPage";
-import { FollowingPage } from "./pages/FollowingPage";
+const CalendarPage = lazy(() =>
+  import("./pages/CalendarPage").then((m) => ({ default: m.CalendarPage })),
+);
+const UpcomingPage = lazy(() =>
+  import("./pages/UpcomingPage").then((m) => ({ default: m.UpcomingPage })),
+);
+const WishlistPage = lazy(() =>
+  import("./pages/WishlistPage").then((m) => ({ default: m.WishlistPage })),
+);
+const FollowingPage = lazy(() =>
+  import("./pages/FollowingPage").then((m) => ({ default: m.FollowingPage })),
+);
 const JournalPage = lazy(() =>
   import("./pages/JournalPage").then((m) => ({ default: m.JournalPage })),
 );

@@ -40,7 +40,9 @@ export interface FollowedSubjectEntry extends FollowPreferences {
   subjectType: ReleaseTrackSubjectType;
   subjectId: string;
   title: string;
+  subtitle: string | null;
   href: string;
+  artworkFileId: string | null;
   createdAt: string;
 }
 
@@ -266,7 +268,15 @@ export class ReleaseTrackService {
       byType.set(r.subjectType, arr);
     }
 
-    const meta = new Map<string, { title: string; href: string }>();
+    const meta = new Map<
+      string,
+      {
+        title: string;
+        subtitle: string | null;
+        href: string;
+        artworkFileId: string | null;
+      }
+    >();
 
     const personIds = byType.get("person") ?? [];
     if (personIds.length) {
@@ -275,13 +285,16 @@ export class ReleaseTrackService {
           id: schema.people.id,
           name: schema.people.name,
           slug: schema.people.slug,
+          photoFileId: schema.people.photoFileId,
         })
         .from(schema.people)
         .where(inArray(schema.people.id, personIds));
       for (const p of list) {
         meta.set(`person:${p.id}`, {
           title: p.name,
+          subtitle: null,
           href: `/people/${p.slug}`,
+          artworkFileId: p.photoFileId ?? null,
         });
       }
     }
@@ -298,7 +311,28 @@ export class ReleaseTrackService {
       for (const s of list) {
         meta.set(`book_series:${s.id}`, {
           title: s.name,
+          subtitle: null,
           href: `/books?series=${encodeURIComponent(s.id)}`,
+          artworkFileId: null,
+        });
+      }
+    }
+
+    const audiobookSeriesIds = byType.get("audiobook_series") ?? [];
+    if (audiobookSeriesIds.length) {
+      const list = await this.db
+        .select({
+          id: schema.audiobookSeries.id,
+          name: schema.audiobookSeries.name,
+        })
+        .from(schema.audiobookSeries)
+        .where(inArray(schema.audiobookSeries.id, audiobookSeriesIds));
+      for (const s of list) {
+        meta.set(`audiobook_series:${s.id}`, {
+          title: s.name,
+          subtitle: null,
+          href: `/audiobooks?series=${encodeURIComponent(s.id)}`,
+          artworkFileId: null,
         });
       }
     }
@@ -310,13 +344,16 @@ export class ReleaseTrackService {
           id: schema.comicSeries.id,
           title: schema.comicSeries.title,
           slug: schema.comicSeries.slug,
+          coverFileId: schema.comicSeries.coverFileId,
         })
         .from(schema.comicSeries)
         .where(inArray(schema.comicSeries.id, comicSeriesIds));
       for (const s of list) {
         meta.set(`comic_series:${s.id}`, {
           title: s.title,
+          subtitle: null,
           href: `/comics/series/${s.slug}`,
+          artworkFileId: s.coverFileId ?? null,
         });
       }
     }
@@ -328,13 +365,16 @@ export class ReleaseTrackService {
           id: schema.tvShows.id,
           title: schema.tvShows.title,
           slug: schema.tvShows.slug,
+          coverFileId: schema.tvShows.coverFileId,
         })
         .from(schema.tvShows)
         .where(inArray(schema.tvShows.id, tvIds));
       for (const s of list) {
         meta.set(`tv_show:${s.id}`, {
           title: s.title,
+          subtitle: null,
           href: `/tv/shows/${s.slug}`,
+          artworkFileId: s.coverFileId ?? null,
         });
       }
     }
@@ -346,13 +386,16 @@ export class ReleaseTrackService {
           id: schema.musicArtists.id,
           name: schema.musicArtists.name,
           slug: schema.musicArtists.slug,
+          coverFileId: schema.musicArtists.coverFileId,
         })
         .from(schema.musicArtists)
         .where(inArray(schema.musicArtists.id, artistIds));
       for (const a of list) {
         meta.set(`music_artist:${a.id}`, {
           title: a.name,
+          subtitle: null,
           href: `/music/artists/${a.slug}`,
+          artworkFileId: a.coverFileId ?? null,
         });
       }
     }
@@ -364,13 +407,180 @@ export class ReleaseTrackService {
           id: schema.podcastShows.id,
           title: schema.podcastShows.title,
           slug: schema.podcastShows.slug,
+          coverFileId: schema.podcastShows.coverFileId,
         })
         .from(schema.podcastShows)
         .where(inArray(schema.podcastShows.id, podcastIds));
       for (const p of list) {
         meta.set(`podcast_show:${p.id}`, {
           title: p.title,
+          subtitle: null,
           href: `/podcasts/${p.slug}`,
+          artworkFileId: p.coverFileId ?? null,
+        });
+      }
+    }
+
+    const workRefs = byType.get("work") ?? [];
+    if (workRefs.length) {
+      const byDomain = new Map<string, string[]>();
+      for (const ref of workRefs) {
+        const idx = ref.indexOf(":");
+        if (idx <= 0) continue;
+        const domain = ref.slice(0, idx);
+        const wid = ref.slice(idx + 1);
+        const arr = byDomain.get(domain) ?? [];
+        arr.push(wid);
+        byDomain.set(domain, arr);
+      }
+      const bookIds = byDomain.get("book") ?? [];
+      if (bookIds.length) {
+        const list = await this.db
+          .select({
+            id: schema.books.id,
+            title: schema.books.title,
+            slug: schema.books.slug,
+            coverFileId: schema.books.coverFileId,
+          })
+          .from(schema.books)
+          .where(inArray(schema.books.id, bookIds));
+        for (const b of list) {
+          meta.set(`work:book:${b.id}`, {
+            title: b.title,
+            subtitle: "Book",
+            href: `/books/${b.slug}`,
+            artworkFileId: b.coverFileId ?? null,
+          });
+        }
+      }
+      const audiobookIds = byDomain.get("audiobook") ?? [];
+      if (audiobookIds.length) {
+        const list = await this.db
+          .select({
+            id: schema.audiobooks.id,
+            title: schema.audiobooks.title,
+            slug: schema.audiobooks.slug,
+            coverFileId: schema.audiobooks.coverFileId,
+          })
+          .from(schema.audiobooks)
+          .where(inArray(schema.audiobooks.id, audiobookIds));
+        for (const a of list) {
+          meta.set(`work:audiobook:${a.id}`, {
+            title: a.title,
+            subtitle: "Audiobook",
+            href: `/audiobooks/${a.slug}`,
+            artworkFileId: a.coverFileId ?? null,
+          });
+        }
+      }
+      const comicIds = byDomain.get("comic") ?? [];
+      if (comicIds.length) {
+        const list = await this.db
+          .select({
+            id: schema.comics.id,
+            title: schema.comics.title,
+            slug: schema.comics.slug,
+            coverFileId: schema.comics.coverFileId,
+          })
+          .from(schema.comics)
+          .where(inArray(schema.comics.id, comicIds));
+        for (const c of list) {
+          meta.set(`work:comic:${c.id}`, {
+            title: c.title,
+            subtitle: "Comic",
+            href: `/comics/${c.slug}`,
+            artworkFileId: c.coverFileId ?? null,
+          });
+        }
+      }
+      const movieIds = byDomain.get("movie") ?? [];
+      if (movieIds.length) {
+        const list = await this.db
+          .select({
+            id: schema.movies.id,
+            title: schema.movies.title,
+            slug: schema.movies.slug,
+            coverFileId: schema.movies.coverFileId,
+          })
+          .from(schema.movies)
+          .where(inArray(schema.movies.id, movieIds));
+        for (const m of list) {
+          meta.set(`work:movie:${m.id}`, {
+            title: m.title,
+            subtitle: "Movie",
+            href: `/movies/${m.slug}`,
+            artworkFileId: m.coverFileId ?? null,
+          });
+        }
+      }
+    }
+
+    const universeIds = byType.get("universe") ?? [];
+    if (universeIds.length) {
+      const list = await this.db
+        .select({
+          id: schema.shelves.id,
+          name: schema.shelves.name,
+        })
+        .from(schema.shelves)
+        .where(inArray(schema.shelves.id, universeIds));
+      for (const u of list) {
+        meta.set(`universe:${u.id}`, {
+          title: u.name,
+          subtitle: "Universe",
+          href: `/universes/${u.id}`,
+          artworkFileId: null,
+        });
+      }
+    }
+
+    const shelfIds = byType.get("shelf") ?? [];
+    if (shelfIds.length) {
+      const list = await this.db
+        .select({ id: schema.shelves.id, name: schema.shelves.name })
+        .from(schema.shelves)
+        .where(inArray(schema.shelves.id, shelfIds));
+      for (const s of list) {
+        meta.set(`shelf:${s.id}`, {
+          title: s.name,
+          subtitle: null,
+          href: `/shelves/${s.id}`,
+          artworkFileId: null,
+        });
+      }
+    }
+
+    const liveTvIds = byType.get("live_tv_channel") ?? [];
+    if (liveTvIds.length) {
+      const list = await this.db
+        .select({
+          id: schema.liveTvChannels.id,
+          name: schema.liveTvChannels.name,
+        })
+        .from(schema.liveTvChannels)
+        .where(inArray(schema.liveTvChannels.id, liveTvIds));
+      for (const ch of list) {
+        meta.set(`live_tv_channel:${ch.id}`, {
+          title: ch.name,
+          subtitle: null,
+          href: "/channels",
+          artworkFileId: null,
+        });
+      }
+    }
+
+    const clubIds = byType.get("club") ?? [];
+    if (clubIds.length) {
+      const list = await this.db
+        .select({ id: schema.clubs.id, name: schema.clubs.name })
+        .from(schema.clubs)
+        .where(inArray(schema.clubs.id, clubIds));
+      for (const cl of list) {
+        meta.set(`club:${cl.id}`, {
+          title: cl.name,
+          subtitle: null,
+          href: `/clubs/${cl.id}`,
+          artworkFileId: null,
         });
       }
     }
@@ -383,7 +593,9 @@ export class ReleaseTrackService {
         subjectType: r.subjectType as ReleaseTrackSubjectType,
         subjectId: r.subjectId,
         title: resolved?.title ?? r.subjectId,
+        subtitle: resolved?.subtitle ?? null,
         href: resolved?.href ?? "/calendar/following",
+        artworkFileId: resolved?.artworkFileId ?? null,
         mediaDomains: r.mediaDomains ?? null,
         roleCategories: r.roleCategories ?? null,
         releaseTypes: r.releaseTypes ?? null,

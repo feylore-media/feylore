@@ -418,12 +418,148 @@ export class WishlistService {
         desc(schema.wishlistItems.createdAt),
       );
 
-    return rows.map((row) =>
-      this.toItemPublic(
+    // Enrich with library availability, available digital formats, and exact physical/digital ownership match
+    const workRefs = rows
+      .filter((r) => r.subjectType && r.subjectId)
+      .map((r) => ({ type: r.subjectType!, id: r.subjectId! }));
+    const membershipSet = new Set<string>();
+    const formatsByWork = new Map<string, Set<string>>();
+    const physicalByWork = new Map<
+      string,
+      Array<{
+        format: string | null;
+        edition: string | null;
+        manifestationId: string | null;
+      }>
+    >();
+
+    if (workRefs.length > 0) {
+      const uniqueIds = [...new Set(workRefs.map((w) => w.id))];
+      const memberships = await this.db
+        .select({
+          targetType: schema.libraryMemberships.targetType,
+          targetId: schema.libraryMemberships.targetId,
+        })
+        .from(schema.libraryMemberships)
+        .where(
+          and(
+            eq(schema.libraryMemberships.userId, user.id),
+            inArray(schema.libraryMemberships.targetId, uniqueIds),
+          ),
+        );
+      for (const m of memberships) {
+        membershipSet.add(`${m.targetType}:${m.targetId}`);
+      }
+
+      const manifestations = await this.db
+        .select({
+          workType: schema.creativeWorkExpressions.workType,
+          workId: schema.creativeWorkExpressions.workId,
+          format: schema.representations.format,
+        })
+        .from(schema.creativeWorkExpressions)
+        .innerJoin(
+          schema.creativeWorkManifestations,
+          eq(
+            schema.creativeWorkManifestations.expressionId,
+            schema.creativeWorkExpressions.id,
+          ),
+        )
+        .innerJoin(
+          schema.representations,
+          eq(
+            schema.representations.manifestationId,
+            schema.creativeWorkManifestations.id,
+          ),
+        )
+        .where(
+          and(
+            inArray(schema.creativeWorkExpressions.workId, uniqueIds),
+            eq(schema.representations.status, "active"),
+          ),
+        );
+      for (const row of manifestations) {
+        const key = `${row.workType}:${row.workId}`;
+        const set = formatsByWork.get(key) ?? new Set<string>();
+        set.add(row.format.toUpperCase());
+        formatsByWork.set(key, set);
+      }
+
+      const holdings = await this.db
+        .select({
+          workType: schema.physicalHoldings.workType,
+          workId: schema.physicalHoldings.workId,
+          format: schema.physicalCopies.format,
+          edition: schema.physicalCopies.edition,
+          manifestationId: schema.physicalCopies.manifestationId,
+        })
+        .from(schema.physicalHoldings)
+        .innerJoin(
+          schema.physicalCopies,
+          eq(schema.physicalCopies.holdingId, schema.physicalHoldings.id),
+        )
+        .where(
+          and(
+            eq(schema.physicalHoldings.userId, user.id),
+            inArray(schema.physicalHoldings.workId, uniqueIds),
+          ),
+        );
+      for (const h of holdings) {
+        const key = `${h.workType}:${h.workId}`;
+        const arr = physicalByWork.get(key) ?? [];
+        arr.push({
+          format: h.format,
+          edition: h.edition,
+          manifestationId: h.manifestationId,
+        });
+        physicalByWork.set(key, arr);
+      }
+    }
+
+    return rows.map((row) => {
+      const base = this.toItemPublic(
         row,
         shareNotesAndPrices || row.addedByUserId === user.id,
-      ),
-    );
+      );
+      if (row.subjectType && row.subjectId) {
+        const key = `${row.subjectType}:${row.subjectId}`;
+        const inLibrary = membershipSet.has(key);
+        const avail = [...(formatsByWork.get(key) ?? [])];
+        const copies = physicalByWork.get(key) ?? [];
+        const desiredFmt = (row.desiredFormat ?? "").trim().toLowerCase();
+        let exactOwnedMatch = false;
+        if (row.status !== "acquired" && row.status !== "no_longer_wanted") {
+          if (row.acquisitionMedium === "physical") {
+            exactOwnedMatch = copies.some((c) => {
+              if (
+                row.manifestationId &&
+                c.manifestationId === row.manifestationId
+              ) {
+                return true;
+              }
+              if (desiredFmt) {
+                return (
+                  (c.format ?? "").trim().toLowerCase() === desiredFmt ||
+                  (c.edition ?? "").trim().toLowerCase() === desiredFmt
+                );
+              }
+              return copies.length > 0 && !row.manifestationId;
+            });
+          } else if (row.acquisitionMedium === "digital" && inLibrary) {
+            exactOwnedMatch = desiredFmt
+              ? avail.some((f) => f.toLowerCase() === desiredFmt)
+              : avail.length > 0;
+          }
+        }
+        return {
+          ...base,
+          inLibrary,
+          availableFormats: avail,
+          exactOwnedMatch,
+        };
+      }
+      return base;
+    });
   }
 
   async addItem(

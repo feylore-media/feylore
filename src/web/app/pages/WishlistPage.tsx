@@ -155,8 +155,7 @@ export function WishlistPage() {
       <div className={styles.pageHeader}>
         <h1 className={styles.pageTitle}>Wishlist</h1>
         <p className={styles.pageSubtitle}>
-          Curated desired works, editions, and formats — separate from your
-          owned library and reading queues.
+          Desired books, editions, and media.
         </p>
       </div>
 
@@ -245,9 +244,20 @@ export function WishlistPage() {
               >
                 <div className={styles.eventTop}>
                   <Badge variant="soft">{STATUS_LABELS[item.status]}</Badge>
-                  <Badge variant="soft">{item.acquisitionMedium}</Badge>
-                  {item.desiredFormat && (
-                    <Badge variant="soft">{item.desiredFormat}</Badge>
+                  <Badge variant="soft">
+                    {item.desiredFormat
+                      ? `Desired: ${item.acquisitionMedium} · ${item.desiredFormat}`
+                      : `Desired: ${item.acquisitionMedium}`}
+                  </Badge>
+                  {item.inLibrary && (
+                    <Badge variant="soft">
+                      {item.availableFormats && item.availableFormats.length > 0
+                        ? `In library: ${item.availableFormats.join(", ")}`
+                        : "In library"}
+                    </Badge>
+                  )}
+                  {item.exactOwnedMatch && (
+                    <Badge variant="solid">Matching edition owned</Badge>
                   )}
                 </div>
                 {item.href ? (

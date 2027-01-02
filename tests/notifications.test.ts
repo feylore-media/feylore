@@ -158,7 +158,7 @@ describe("Notifications API", () => {
     });
     clubId = createClub.json().data.id;
 
-    for (const username of ["notifmemberb", "notifghost"]) {
+    for (const profileHandle of ["notifmemberb", "notifghost"]) {
       await app.inject({
         method: "POST",
         url: `/api/v1/clubs/${clubId}/invites`,
@@ -167,7 +167,7 @@ describe("Notifications API", () => {
           origin: "http://localhost:5173",
           "content-type": "application/json",
         },
-        payload: { username },
+        payload: { profileHandle },
       });
     }
 
@@ -232,7 +232,7 @@ describe("Notifications API", () => {
   }
 
   it("mention in a topic delivers a notification", async () => {
-    const res = await mentionTopic("Hey @notifmemberb");
+    const res = await mentionTopic(`Hey @{user:${memberBId}}`);
     expect(res.statusCode).toBe(201);
     topicId = res.json().data.id;
 
@@ -261,7 +261,7 @@ describe("Notifications API", () => {
         origin: "http://localhost:5173",
         "content-type": "application/json",
       },
-      payload: { body: "Great point @notifmemberb" },
+      payload: { body: `Great point @{user:${memberBId}}` },
     });
     expect(res.statusCode).toBe(201);
 
@@ -441,7 +441,7 @@ describe("Notifications API", () => {
       },
     });
     const before = await unreadCount(memberBCookie);
-    await mentionTopic("Quiet @notifmemberb");
+    await mentionTopic(`Quiet @{user:${memberBId}}`);
     expect(await unreadCount(memberBCookie)).toBe(before);
 
     await app.inject({
@@ -456,7 +456,7 @@ describe("Notifications API", () => {
         preferences: [{ type: NOTIFICATION_TYPES.CLUB_MENTION, enabled: true }],
       },
     });
-    await mentionTopic("Loud @notifmemberb");
+    await mentionTopic(`Loud @{user:${memberBId}}`);
     expect(await unreadCount(memberBCookie)).toBe(before + 1);
   });
 
@@ -488,7 +488,7 @@ describe("Notifications API", () => {
       payload: {
         kind: "discussion",
         title: "Ghost topic",
-        body: "Hi @notifghost",
+        body: `Hi @{user:${ghostId}}`,
       },
     });
     expect(mentionRes.statusCode).toBe(201);
@@ -582,7 +582,9 @@ describe("Notifications API", () => {
     const item = list.items.find((n) => n.title === "Avatar check");
     expect(item).toBeDefined();
     expect(item!.actorDisplayName).toBe("notifmembera");
-    expect(item!.actorAvatarUrl).toBe(`/api/v1/files/${fileId}/content`);
+    expect(item!.actorAvatarUrl).toBe(
+      `/api/v1/users/${memberAId}/avatar?v=${fileId}`,
+    );
   });
 
   it("list paginates with the createdAt cursor", async () => {

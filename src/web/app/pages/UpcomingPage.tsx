@@ -34,6 +34,9 @@ export function UpcomingPage() {
   const [error, setError] = useState<string | null>(null);
   const [selectedDomains, setSelectedDomains] = useState<CalendarDomain[]>([]);
   const [wishlistedIds, setWishlistedIds] = useState<Set<string>>(new Set());
+  const [wishlistedSubjects, setWishlistedSubjects] = useState<Set<string>>(
+    new Set(),
+  );
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -45,10 +48,31 @@ export function UpcomingPage() {
       ? selectedDomains.join(",")
       : FILTER_DOMAINS.join(",");
     try {
-      const res = await api<{ data: UpcomingEvent[] }>(
-        `/calendar?from=${today}&to=${to}&media=${encodeURIComponent(mediaParam)}&sources=library,following,wishlist&limit=400`,
-      );
+      const [res, wlRes] = await Promise.all([
+        api<{ data: UpcomingEvent[] }>(
+          `/calendar?from=${today}&to=${to}&media=${encodeURIComponent(mediaParam)}&sources=library,following,wishlist&limit=400`,
+        ),
+        api<{
+          data: Array<{
+            subjectType: string | null;
+            subjectId: string | null;
+            status: string;
+          }>;
+        }>("/wishlist-items").catch(() => ({ data: [] })),
+      ]);
       setEvents(res.data);
+      const keys = new Set<string>();
+      for (const item of wlRes.data) {
+        if (
+          item.subjectType &&
+          item.subjectId &&
+          item.status !== "acquired" &&
+          item.status !== "no_longer_wanted"
+        ) {
+          keys.add(`${item.subjectType}:${item.subjectId}`);
+        }
+      }
+      setWishlistedSubjects(keys);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to load upcoming releases",
@@ -124,8 +148,8 @@ export function UpcomingPage() {
       <div className={styles.pageHeader}>
         <h1 className={styles.pageTitle}>Upcoming</h1>
         <p className={styles.pageSubtitle}>
-          Artwork-forward release radar across your library, followed creators,
-          and wishlist.
+          Upcoming releases across your library, followed creators, and
+          wishlist.
         </p>
       </div>
 
@@ -254,17 +278,27 @@ export function UpcomingPage() {
                           marginTop: "0.35rem",
                         }}
                       >
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="default"
-                          disabled={wishlistedIds.has(ev.id)}
-                          onClick={() => void addToWishlist(ev)}
-                        >
-                          {wishlistedIds.has(ev.id)
-                            ? "Wishlisted"
-                            : "+ Wishlist"}
-                        </Button>
+                        {wishlistedIds.has(ev.id) ||
+                        (ev.workId
+                          ? wishlistedSubjects.has(`${ev.domain}:${ev.workId}`)
+                          : false) ? (
+                          <ButtonLink
+                            to="/wishlist"
+                            size="sm"
+                            variant="default"
+                          >
+                            On wishlist
+                          </ButtonLink>
+                        ) : (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="default"
+                            onClick={() => void addToWishlist(ev)}
+                          >
+                            + Wishlist
+                          </Button>
+                        )}
                         <ButtonLink to={ev.href} size="sm" variant="subtle">
                           {t("open")}
                         </ButtonLink>

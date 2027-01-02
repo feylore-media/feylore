@@ -66,6 +66,22 @@ const SECONDARY_NAV: NavItem[] = [
   { to: "/downloads", key: "downloads", icon: "downloads" },
 ];
 
+function isNavItemActive(
+  itemTo: string,
+  pathname: string,
+  defaultActive: boolean,
+): boolean {
+  if (itemTo === "/calendar") {
+    return (
+      defaultActive ||
+      pathname.startsWith("/calendar") ||
+      pathname.startsWith("/upcoming") ||
+      pathname.startsWith("/wishlist")
+    );
+  }
+  return defaultActive;
+}
+
 function NavItems({
   items,
   collapsed,
@@ -74,24 +90,30 @@ function NavItems({
   collapsed: boolean;
 }) {
   const { t } = useTranslation("nav");
+  const { pathname } = useLocation();
   return items.map((item) => (
     <NavLink
       key={item.to}
       to={item.to}
       end={item.to === "/"}
       className={({ isActive }) =>
-        `${styles.navLink} ${isActive ? styles.navActive : ""}`
+        `${styles.navLink} ${isNavItemActive(item.to, pathname, isActive) ? styles.navActive : ""}`
       }
       title={collapsed ? t(item.key) : undefined}
     >
-      {({ isActive }) => (
-        <>
-          <span className={styles.navIcon} aria-hidden>
-            <NavIcon name={item.icon} active={isActive} />
-          </span>
-          {!collapsed && <span className={styles.navLabel}>{t(item.key)}</span>}
-        </>
-      )}
+      {({ isActive }) => {
+        const active = isNavItemActive(item.to, pathname, isActive);
+        return (
+          <>
+            <span className={styles.navIcon} aria-hidden>
+              <NavIcon name={item.icon} active={active} />
+            </span>
+            {!collapsed && (
+              <span className={styles.navLabel}>{t(item.key)}</span>
+            )}
+          </>
+        );
+      }}
     </NavLink>
   ));
 }

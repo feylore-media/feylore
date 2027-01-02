@@ -154,6 +154,9 @@ export interface WishlistItemPublic {
   resolvedPhysicalCopyId: string | null;
   resolvedWorkId: string | null;
   href: string | null;
+  inLibrary?: boolean;
+  availableFormats?: string[];
+  exactOwnedMatch?: boolean;
   createdAt: string;
   updatedAt: string;
 }

@@ -625,7 +625,11 @@ https://cdn.example.com/seg_ssrf_redirect.ts`;
       payload: { label: "Living Room IPTV", clientType: "iptv" },
     });
     expect(credRes.statusCode).toBe(201);
-    const { id: credId, username: iptvUser, appPassword } = credRes.json().data;
+    const {
+      id: credId,
+      clientLogin: iptvUser,
+      appPassword,
+    } = credRes.json().data;
 
     const m3uExport = await app.inject({
       method: "GET",

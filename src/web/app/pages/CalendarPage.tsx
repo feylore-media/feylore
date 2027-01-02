@@ -32,12 +32,12 @@ function splitList(
   raw: string | null,
   allowed: readonly string[],
 ): string[] | null {
-  if (!raw) return null;
-  const values = raw
+  if (raw === null) return null;
+  if (raw.trim() === "") return [];
+  return raw
     .split(",")
     .map((value) => value.trim())
     .filter((value) => allowed.includes(value));
-  return values.length ? values : null;
 }
 
 function monthEnd(month: string): string {
@@ -153,12 +153,6 @@ export function CalendarPage() {
     update({ domains: next });
   }
 
-  function clearDomains() {
-    setDomains([]);
-    commit({ domains: [] });
-    update({ domains: [] });
-  }
-
   function toggleSource(source: CalendarSourceId) {
     const next = sources.includes(source)
       ? sources.filter((item) => item !== source)
@@ -168,10 +162,18 @@ export function CalendarPage() {
     update({ sources: next });
   }
 
-  function clearSources() {
+  function clearFilters() {
+    setDomains([]);
     setSources([]);
-    commit({ sources: [] });
-    update({ sources: [] });
+    commit({ domains: [], sources: [] });
+    update({ domains: [], sources: [] });
+  }
+
+  function resetFilters() {
+    setDomains([]);
+    setSources([]);
+    commit({ domains: [], sources: [] });
+    update({ domains: [], sources: [] });
   }
 
   function changeView(next: CalendarView) {
@@ -224,10 +226,10 @@ export function CalendarPage() {
         onToday={goToday}
         domains={domains}
         onToggleDomain={toggleDomain}
-        onClearDomains={clearDomains}
         sources={sources}
         onToggleSource={toggleSource}
-        onClearSources={clearSources}
+        onClearFilters={clearFilters}
+        onResetFilters={resetFilters}
         onAddPersonalEvent={() => setPersonalOpen(true)}
       />
 

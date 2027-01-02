@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { CalendarSubNav } from "../../components/calendar/CalendarSubNav";
+import { CalendarCover } from "../../components/calendar/CalendarCover";
 import { Button, Switch } from "../../components/primitives";
 import { Badge } from "../../components/ui";
 import { ErrorState, LoadingState } from "../../components/states";
@@ -12,7 +13,9 @@ interface FollowedEntry {
   subjectType: string;
   subjectId: string;
   title: string;
+  subtitle: string | null;
   href: string;
+  artworkFileId: string | null;
   showInCalendar: boolean;
   showInUpcoming: boolean;
   notifyReleases: boolean;
@@ -121,10 +124,17 @@ export function FollowingPage() {
                 flexWrap: "wrap",
               }}
             >
+              <CalendarCover
+                artworkFileId={item.artworkFileId}
+                title={item.title}
+                size="list"
+              />
               <div className={styles.eventBody}>
                 <div className={styles.eventTop}>
                   <Badge variant="soft">
-                    {TYPE_LABELS[item.subjectType] ?? item.subjectType}
+                    {item.subtitle ??
+                      TYPE_LABELS[item.subjectType] ??
+                      item.subjectType}
                   </Badge>
                 </div>
                 <Link to={item.href} className={styles.eventTitle}>

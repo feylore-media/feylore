@@ -412,13 +412,13 @@ describe("Music Module Maturity (Waves 1-4)", () => {
       payload: { label: "Symfonium Phone", clientType: "opensubsonic" },
     });
     expect(credRes.statusCode).toBe(201);
-    const { id: credId, appPassword } = credRes.json().data;
+    const { id: credId, clientLogin, appPassword } = credRes.json().data;
     expect(appPassword).toBeTruthy();
 
     // Primary login password MUST NOT authenticate OpenSubsonic
     const badPing = await app.inject({
       method: "GET",
-      url: `/rest/ping.view?u=musicmature&p=PrimaryPassword123!&v=1.16.1&c=test&f=json`,
+      url: `/rest/ping.view?u=${encodeURIComponent(clientLogin)}&p=PrimaryPassword123!&v=1.16.1&c=test&f=json`,
     });
     expect(badPing.json()["subsonic-response"].status).toBe("failed");
 
@@ -427,7 +427,7 @@ describe("Music Module Maturity (Waves 1-4)", () => {
     const token = createHash("md5")
       .update(appPassword + salt)
       .digest("hex");
-    const authQs = `u=musicmature&t=${token}&s=${salt}&v=1.16.1&c=symfonium&f=json`;
+    const authQs = `u=${encodeURIComponent(clientLogin)}&t=${token}&s=${salt}&v=1.16.1&c=symfonium&f=json`;
 
     const okPing = await app.inject({
       method: "GET",
@@ -439,7 +439,7 @@ describe("Music Module Maturity (Waves 1-4)", () => {
     // XML response format also supported
     const xmlPing = await app.inject({
       method: "GET",
-      url: `/rest/ping.view?u=musicmature&t=${token}&s=${salt}&v=1.16.1&c=symfonium&f=xml`,
+      url: `/rest/ping.view?u=${encodeURIComponent(clientLogin)}&t=${token}&s=${salt}&v=1.16.1&c=symfonium&f=xml`,
     });
     expect(xmlPing.statusCode).toBe(200);
     expect(xmlPing.body).toContain("<subsonic-response");

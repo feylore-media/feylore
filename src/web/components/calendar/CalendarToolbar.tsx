@@ -1,16 +1,19 @@
 import { useTranslation } from "react-i18next";
 import type { CalendarDomain } from "@shared/upcoming";
 import type { CalendarSourceId, CalendarView } from "@shared/calendar";
-import { CALENDAR_DOMAINS, CALENDAR_SOURCES } from "@shared/calendar";
+import { CALENDAR_SOURCES } from "@shared/calendar";
 import { Button } from "../primitives";
-import { SegmentedControl, ToggleChip } from "../ui";
+import { Badge, Popover, SegmentedControl, ToggleChip } from "../ui";
 import { Icon } from "../icons/Icon";
-import { UiBackIcon, UiForwardIcon } from "../icons/ui-icons";
+import { UiBackIcon, UiFilterIcon, UiForwardIcon } from "../icons/ui-icons";
 import { formatDayHeader, monthLabel } from "../../lib/dates";
 import { domainLabel } from "./calendar-display";
+import {
+  CALENDAR_ACTIVITY_DOMAINS,
+  CALENDAR_MEDIA_DOMAINS,
+  domainIcon,
+} from "./calendar-presentation";
 import styles from "./calendar.module.css";
-
-const FILTER_DOMAINS = CALENDAR_DOMAINS.filter((domain) => domain !== "ttrpg");
 
 export function CalendarToolbar({
   view,
@@ -21,10 +24,10 @@ export function CalendarToolbar({
   onToday,
   domains,
   onToggleDomain,
-  onClearDomains,
   sources,
   onToggleSource,
-  onClearSources,
+  onClearFilters,
+  onResetFilters,
   onAddPersonalEvent,
 }: {
   view: CalendarView;
@@ -35,15 +38,14 @@ export function CalendarToolbar({
   onToday: () => void;
   domains: CalendarDomain[];
   onToggleDomain: (domain: CalendarDomain) => void;
-  onClearDomains: () => void;
   sources: CalendarSourceId[];
   onToggleSource: (source: CalendarSourceId) => void;
-  onClearSources: () => void;
+  onClearFilters: () => void;
+  onResetFilters: () => void;
   onAddPersonalEvent: () => void;
 }) {
   const { t } = useTranslation("calendar");
-  const allDomains = domains.length === 0;
-  const allSources = sources.length === 0;
+  const activeFilterCount = domains.length + sources.length;
 
   const centerTitle =
     view === "month"
@@ -52,7 +54,7 @@ export function CalendarToolbar({
         ? formatDayHeader(anchorDay)
         : view === "week"
           ? `Week of ${formatDayHeader(anchorDay)}`
-          : t("title");
+          : null;
 
   return (
     <div className={styles.toolbar}>
@@ -69,7 +71,9 @@ export function CalendarToolbar({
           ]}
           onChange={onViewChange}
         />
-        <div className={styles.toolbarCenter}>{centerTitle}</div>
+        {centerTitle && (
+          <div className={styles.toolbarCenter}>{centerTitle}</div>
+        )}
         <div className={styles.toolbarNav}>
           {view !== "agenda" && (
             <>
@@ -101,42 +105,105 @@ export function CalendarToolbar({
               </Button>
             </>
           )}
+
+          <Popover
+            ariaLabel="Calendar filters"
+            className={styles.filterPopover}
+            trigger={
+              <span className={styles.filterTriggerContent}>
+                <Icon icon={UiFilterIcon} size="sm" />
+                <span>Filters</span>
+                {activeFilterCount > 0 && (
+                  <Badge variant="solid">{activeFilterCount}</Badge>
+                )}
+              </span>
+            }
+          >
+            <div className={styles.filterPanel}>
+              <div className={styles.filterPanelHeader}>
+                <span className={styles.filterPanelTitle}>Filters</span>
+                <div className={styles.filterPanelActions}>
+                  <button
+                    type="button"
+                    className={styles.moreLink}
+                    onClick={onClearFilters}
+                  >
+                    Clear
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.moreLink}
+                    onClick={onResetFilters}
+                  >
+                    Reset
+                  </button>
+                </div>
+              </div>
+
+              <div className={styles.filterSection}>
+                <span className={styles.filterLabel}>Activities</span>
+                <div className={styles.filterChipList}>
+                  {CALENDAR_ACTIVITY_DOMAINS.map((domain) => {
+                    const label = domainLabel(t, domain);
+                    return (
+                      <ToggleChip
+                        key={domain}
+                        isSelected={domains.includes(domain)}
+                        onChange={() => onToggleDomain(domain)}
+                        aria-label={label}
+                      >
+                        <Icon icon={domainIcon(domain)} size="sm" />
+                        <span>{label}</span>
+                      </ToggleChip>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className={styles.filterSection}>
+                <span className={styles.filterLabel}>Media Domains</span>
+                <div className={styles.filterChipList}>
+                  {CALENDAR_MEDIA_DOMAINS.map((domain) => {
+                    const label = domainLabel(t, domain);
+                    return (
+                      <ToggleChip
+                        key={domain}
+                        isSelected={domains.includes(domain)}
+                        onChange={() => onToggleDomain(domain)}
+                        aria-label={label}
+                      >
+                        <Icon icon={domainIcon(domain)} size="sm" />
+                        <span>{label}</span>
+                      </ToggleChip>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className={styles.filterSection}>
+                <span className={styles.filterLabel}>Sources</span>
+                <div className={styles.filterChipList}>
+                  {CALENDAR_SOURCES.map((source) => {
+                    const label = t(`source_${source}`);
+                    return (
+                      <ToggleChip
+                        key={source}
+                        isSelected={sources.includes(source)}
+                        onChange={() => onToggleSource(source)}
+                        aria-label={label}
+                      >
+                        {label}
+                      </ToggleChip>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </Popover>
+
           <Button type="button" size="sm" onClick={onAddPersonalEvent}>
             + Add event
           </Button>
-        </div>
-      </div>
-
-      <div className={styles.filters}>
-        <div className={styles.filterGroup}>
-          <span className={styles.filterLabel}>{t("allMediaLabel")}</span>
-          <ToggleChip isSelected={allDomains} onChange={() => onClearDomains()}>
-            {t("allMedia")}
-          </ToggleChip>
-          {FILTER_DOMAINS.map((domain) => (
-            <ToggleChip
-              key={domain}
-              isSelected={domains.includes(domain)}
-              onChange={() => onToggleDomain(domain)}
-            >
-              {domainLabel(t, domain)}
-            </ToggleChip>
-          ))}
-        </div>
-        <div className={styles.filterGroup}>
-          <span className={styles.filterLabel}>{t("myCalendarLabel")}</span>
-          <ToggleChip isSelected={allSources} onChange={() => onClearSources()}>
-            {t("myCalendar")}
-          </ToggleChip>
-          {CALENDAR_SOURCES.map((source) => (
-            <ToggleChip
-              key={source}
-              isSelected={sources.includes(source)}
-              onChange={() => onToggleSource(source)}
-            >
-              {t(`source_${source}`)}
-            </ToggleChip>
-          ))}
         </div>
       </div>
     </div>

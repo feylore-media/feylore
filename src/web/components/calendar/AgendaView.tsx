@@ -4,6 +4,7 @@ import type { UpcomingEvent } from "@shared/upcoming";
 import { eventDay } from "@shared/upcoming";
 import { localTimeKey } from "@shared/timezone";
 import { EmptyState, LoadingState } from "../states";
+import { Icon } from "../icons/Icon";
 import { CalendarCover } from "./CalendarCover";
 import { EventPreviewHoverCard } from "./EventPreviewHoverCard";
 import {
@@ -12,6 +13,7 @@ import {
   kindLabel,
   reasonLabels,
 } from "./calendar-display";
+import { domainIcon, eventCategoryTone } from "./calendar-presentation";
 import { formatDayHeader } from "../../lib/dates";
 import styles from "./calendar.module.css";
 
@@ -46,11 +48,6 @@ export function AgendaView({
             {section.isPartial && (
               <span className={styles.sectionTag}>{t("tentative")}</span>
             )}
-            {section.date && (
-              <time className={styles.sectionTag} dateTime={section.date}>
-                {section.date}
-              </time>
-            )}
           </div>
           <ul className={styles.events}>
             {section.events.map((event) => (
@@ -80,6 +77,7 @@ function EventRow({
   const { t } = useTranslation("calendar");
   const day = eventDay(event, timeZone);
   const reasons = reasonLabels(t, event.reasons);
+  const tone = eventCategoryTone(event);
   const timeStr =
     event.datePrecision === "timestamp" && event.startsAt
       ? localTimeKey(new Date(event.startsAt), timeZone)
@@ -96,6 +94,9 @@ function EventRow({
       </EventPreviewHoverCard>
       <div className={styles.eventBody}>
         <div className={styles.eventTop}>
+          <span className={styles.eventToneBadge} data-tone={tone}>
+            <Icon icon={domainIcon(event.domain)} size={14} />
+          </span>
           <span className={styles.eventKind}>
             {kindLabel(t, event.kind)}
             <span aria-hidden> · </span>
