@@ -281,6 +281,9 @@ describe("Module 19 — Stats & Unified Ratings Acceptance", () => {
   it("returns current-month default stats, streaks, domain insights, drill-downs, collection ownership, recaps, and enforces privacy", async () => {
     const now = new Date();
     const yesterday = new Date(now.getTime() - 86_400_000);
+    const prevMonthDay = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0, 18, 0, 0),
+    );
     const book1 = `b1${suffix.slice(0, 4)}`;
     const book2 = `b2${suffix.slice(0, 4)}`;
     const ch1 = `ch${suffix.slice(0, 4)}`;
@@ -323,7 +326,7 @@ describe("Module 19 — Stats & Unified Ratings Acceptance", () => {
         workId: book1,
         occurrenceNumber: 1,
         status: "completed",
-        completedAt: yesterday,
+        completedAt: prevMonthDay,
         provenance: "observed",
         sourceType: "feylore",
       },
@@ -375,8 +378,8 @@ describe("Module 19 — Stats & Unified Ratings Acceptance", () => {
     expect(defaultStatsRes.json().data.timezone).toBe("America/New_York");
     expect(defaultStatsRes.json().data.headline.totalCompleted).toBe(1);
 
-    // Explicit range covering yesterday (Dec 31 in NY) + today (Jan 1 in NY)
-    const rangeFrom = new Date(yesterday.getTime() - 86_400_000)
+    // Explicit range covering previous month + current month
+    const rangeFrom = new Date(prevMonthDay.getTime() - 86_400_000)
       .toISOString()
       .slice(0, 10);
     const rangeTo = new Date(now.getTime() + 86_400_000)

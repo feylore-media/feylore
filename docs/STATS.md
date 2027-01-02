@@ -4,7 +4,12 @@ Authoritative specification for the personal media statistics experience.
 
 Scope: this document defines V1 behaviour for Stats: current-month timezone-aware
 default overview with streak hero, all 8 media domains + Live TV & Channels,
-URL-persisted date-range & metadata filters, contributing-Work drill-downs,
+the 322-widget capability catalog (`321` active across Overview (28), Books (50),
+Audiobooks (38), Comics (34), Music (46), Movies (40), TV (34), Podcasts (30),
+and Live TV & Channels (21 active + 1 deferred `stats.live_tv.scheduled-vs-actual`)),
+customizable `WidgetGrid` (`surface: "stats"`, per-domain/per-view layouts via
+`/api/v1/stats/layout`, auto-suppression of unavailable widgets, searchable widget
+picker), URL-persisted date-range & metadata filters, contributing-Work drill-downs,
 Collection Ownership vs. Consumption, Monthly/Annual/Custom Recaps, grounded
 insights, D-3/D-4 unified ratings & experience-attribute summaries, D-9 shared
 4-tab navigation (`Stats / Overview | Goals | Challenges | Achievements`), and

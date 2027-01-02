@@ -3889,7 +3889,7 @@ export function statsLayoutPrefKey(
   domain: StatsDomainScope,
   view: StatsViewMode,
 ): string {
-  return `statsLayout:${domain}:${view}`;
+  return `statsLayout.${domain}.${view}`;
 }
 
 export function getCuratedStatsLayout(
