@@ -473,4 +473,156 @@ describe("Module 19 — Stats & Unified Ratings Acceptance", () => {
     expect(statsP95).toBeLessThan(200);
     expect(drillP95).toBeLessThan(200);
   });
+
+  it("persists valid Home layout with feylore.stats.summary without triggering incompatible state", async () => {
+    const putRes = await app.inject({
+      method: "PUT",
+      url: "/api/v1/home/layout",
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        layout: {
+          contractVersion: 1,
+          surface: "home",
+          items: [
+            {
+              id: "stats-summary",
+              definitionId: "feylore.stats.summary",
+              x: 0,
+              y: 0,
+              w: 6,
+              h: 4,
+            },
+          ],
+        },
+      },
+    });
+    expect(putRes.statusCode).toBe(200);
+
+    const getRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/home/layout",
+      headers: { cookie: ownerCookie },
+    });
+    expect(getRes.statusCode).toBe(200);
+    const body = getRes.json().data;
+    expect(body.storage).toBe("valid");
+    expect(body.source).toBe("server");
+    expect(
+      body.layout.items.some(
+        (item: { definitionId: string }) =>
+          item.definitionId === "feylore.stats.summary",
+      ),
+    ).toBe(true);
+  });
+
+  it("maintains SQL rollup parity above 2000 sessions for timeOfDay, duration, and live_tv filtering", async () => {
+    const parityUserId = generateId();
+    const parityHandle = `parity_${randomUUID().slice(0, 6)}`;
+    const parityEmail = `${parityHandle}@example.test`;
+    const passwordHash = await hash("password123");
+    await ctx.db.insert(schema.users).values({
+      id: parityUserId,
+      email: parityEmail,
+      displayName: "Parity User",
+      displayNameNormalized: "parity user",
+      discriminator: "1902",
+      profileHandle: parityHandle,
+      passwordHash,
+    });
+    const memberRole = await ctx.db.query.roles.findFirst({
+      where: (r, { eq }) => eq(r.name, ROLE_NAMES.MEMBER),
+    });
+    if (memberRole) {
+      await ctx.db.insert(schema.userRoles).values({
+        userId: parityUserId,
+        roleId: memberRole.id,
+      });
+    }
+    const parityCookie = await login(parityEmail);
+
+    // Insert 2005 sessions across 2 distinct UTC hours (00:00 and 16:00) on 2024-03-10..2024-03-11
+    // plus 1 live_tv session without underlyingWorkId (included for owner) and 1 with underlyingWorkId (excluded).
+    const trackId = generateId();
+    const rows: Array<typeof schema.consumptionSessions.$inferInsert> = [];
+    for (let i = 0; i < 2005; i++) {
+      const hour = i % 2 === 0 ? 1 : 17; // 00:xx and 16:xx 4-hour blocks
+      const day = i % 3 === 0 ? "2024-03-10" : "2024-03-11";
+      const startedAt = new Date(
+        `${day}T${String(hour).padStart(2, "0")}:15:00.000Z`,
+      );
+      rows.push({
+        id: generateId(),
+        userId: parityUserId,
+        mediaType: "music",
+        workType: "track",
+        workId: trackId,
+        sourceApp: "web",
+        startedAt,
+        endedAt: new Date(startedAt.getTime() + 60_000),
+        activeDurationSeconds: 60,
+        intervalPrecision: "aggregate_only",
+        visibility: "private",
+      });
+    }
+    // Live TV without underlyingWorkId (should count)
+    rows.push({
+      id: generateId(),
+      userId: parityUserId,
+      mediaType: "live_tv",
+      workType: "channel",
+      workId: generateId(),
+      sourceApp: "web",
+      startedAt: new Date("2024-03-12T08:15:00.000Z"),
+      endedAt: new Date("2024-03-12T08:25:00.000Z"),
+      activeDurationSeconds: 600,
+      intervalPrecision: "aggregate_only",
+      visibility: "private",
+    });
+    // Live TV WITH underlyingWorkId (should be excluded to avoid double counting)
+    rows.push({
+      id: generateId(),
+      userId: parityUserId,
+      mediaType: "live_tv",
+      workType: "channel",
+      workId: generateId(),
+      sourceApp: "web",
+      startedAt: new Date("2024-03-12T09:15:00.000Z"),
+      endedAt: new Date("2024-03-12T09:25:00.000Z"),
+      activeDurationSeconds: 600,
+      domainMetadataJson: { underlyingWorkId: generateId() },
+      intervalPrecision: "aggregate_only",
+      visibility: "private",
+    });
+    await ctx.db.insert(schema.consumptionSessions).values(rows);
+
+    const res = await app.inject({
+      method: "GET",
+      url: `/api/v1/u/${parityHandle}/stats?from=2024-03-01&to=2024-03-31`,
+      headers: { cookie: parityCookie },
+    });
+    expect(res.statusCode).toBe(200);
+    const data = res.json().data;
+    // 2005 * 60 + 600 = 120,900 seconds (excluded live_tv not counted)
+    expect(data.headline.readingSeconds).toBe(2005 * 60 + 600);
+    const timeOfDay = data.timeOfDay as Array<{
+      dayOfWeek: number;
+      hourBlock: number;
+      count: number;
+      seconds: number;
+    }>;
+    const totalTodCount = timeOfDay.reduce((s, c) => s + c.count, 0);
+    const totalTodSeconds = timeOfDay.reduce((s, c) => s + c.seconds, 0);
+    expect(totalTodCount).toBe(2006);
+    expect(totalTodSeconds).toBe(2005 * 60 + 600);
+    // Verify sessions were NOT lumped into 12:00 UTC block
+    const block12Count = timeOfDay
+      .filter((c) => c.hourBlock === 12)
+      .reduce((s, c) => s + c.count, 0);
+    expect(block12Count).toBe(0);
+    expect(data.domainDetails?.liveTvSeconds).toBe(600);
+  });
 });

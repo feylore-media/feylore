@@ -874,7 +874,10 @@ export const ARTIFACT_REGISTRY: Record<
             }}
           >
             <strong>{year} Year in Review</strong>
-            <Link to="/stats?view=recap" style={{ fontSize: "0.85rem" }}>
+            <Link
+              to={`/stats?from=${year}-01-01&to=${year}-12-31&view=recap`}
+              style={{ fontSize: "0.85rem" }}
+            >
               Open full recap →
             </Link>
           </div>

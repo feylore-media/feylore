@@ -325,17 +325,18 @@ export class StatsService {
         ? ["app", "public", "followers"]
         : ["app", "public"];
 
-      const { facts, uniqueElapsedSeconds } = await this.queryCanonicalFacts({
-        userId: user.id,
-        isOwner: false,
-        allowedVisibilities,
-        includeRatings: canSeeRatings,
-        includeHistory: canSeeHistory,
-        mediaType: domainFilter,
-        from: range.from ?? STATS_ALL_TIME_FROM,
-        to: range.to,
-        timezone,
-      });
+      const { facts, uniqueElapsedSeconds, sqlTimeOfDay } =
+        await this.queryCanonicalFacts({
+          userId: user.id,
+          isOwner: false,
+          allowedVisibilities,
+          includeRatings: canSeeRatings,
+          includeHistory: canSeeHistory,
+          mediaType: domainFilter,
+          from: range.from ?? STATS_ALL_TIME_FROM,
+          to: range.to,
+          timezone,
+        });
 
       const filtered = await this.applyStatsFilters(facts, user.id, filters);
       const aggregated = aggregateFacts(
@@ -352,6 +353,7 @@ export class StatsService {
         timezone,
         canSeeRatings,
         domainFilter,
+        filters ? null : sqlTimeOfDay,
       );
       const disclosedHighlights: StatsResponse["highlights"] = [];
       if (canSeeRatings && viewerId != null && enriched.highlights.length > 0) {
@@ -390,17 +392,18 @@ export class StatsService {
       };
     }
 
-    const { facts, uniqueElapsedSeconds } = await this.queryCanonicalFacts({
-      userId: user.id,
-      isOwner: true,
-      allowedVisibilities: ["private", "followers", "app", "public"],
-      includeRatings: true,
-      includeHistory: true,
-      mediaType: domainFilter,
-      from: range.from ?? STATS_ALL_TIME_FROM,
-      to: range.to,
-      timezone,
-    });
+    const { facts, uniqueElapsedSeconds, sqlTimeOfDay } =
+      await this.queryCanonicalFacts({
+        userId: user.id,
+        isOwner: true,
+        allowedVisibilities: ["private", "followers", "app", "public"],
+        includeRatings: true,
+        includeHistory: true,
+        mediaType: domainFilter,
+        from: range.from ?? STATS_ALL_TIME_FROM,
+        to: range.to,
+        timezone,
+      });
 
     const filtered = await this.applyStatsFilters(facts, user.id, filters);
     const aggregated = aggregateFacts(
@@ -417,6 +420,7 @@ export class StatsService {
       timezone,
       true,
       domainFilter,
+      filters ? null : sqlTimeOfDay,
     );
 
     return {
@@ -568,12 +572,19 @@ export class StatsService {
     timezone: string,
     includeRatings: boolean,
     domainFilter: StatsMediaType | null = null,
+    sqlTimeOfDay: StatsTimeOfDayCell[] | null = null,
   ): Promise<Omit<StatsResponse, "profile" | "range">> {
     const completed = facts.filter((f) => f.kind === "completed");
     const sessions = facts.filter((f) => f.kind === "session");
 
     const streaks = computeStreaks(facts, range, timezone);
-    const timeOfDay = computeTimeOfDay(facts, timezone);
+    const timeOfDay = computeTimeOfDay(
+      sqlTimeOfDay
+        ? facts.filter((f) => !(f.kind === "session" && f.sessionCount != null))
+        : facts,
+      timezone,
+      sqlTimeOfDay,
+    );
     const repeatSummary: StatsRepeatSummary = {
       originalCount: completed.filter((f) => (f.occurrenceNumber ?? 1) === 1)
         .length,
@@ -1130,7 +1141,11 @@ export class StatsService {
     from: string;
     to: string | null;
     timezone: string;
-  }): Promise<{ facts: FactRow[]; uniqueElapsedSeconds: number | null }> {
+  }): Promise<{
+    facts: FactRow[];
+    uniqueElapsedSeconds: number | null;
+    sqlTimeOfDay: StatsTimeOfDayCell[] | null;
+  }> {
     const {
       userId,
       isOwner,
@@ -1267,40 +1282,106 @@ export class StatsService {
           .select()
           .from(schema.consumptionSessions)
           .where(and(...sessWhere));
-    const groupedSessions = useSqlSessionRollup
-      ? (
-          await this.db.$client.query<{
-            mediaType: string;
-            workType: string;
-            dayKey: string;
-            sessionCount: number;
-            totalSeconds: number;
-          }>(
-            `SELECT
-               media_type AS "mediaType",
-               work_type AS "workType",
-               to_char(started_at AT TIME ZONE $1, 'YYYY-MM-DD') AS "dayKey",
-               count(*)::int AS "sessionCount",
-               coalesce(sum(active_duration_seconds), 0)::double precision AS "totalSeconds"
-             FROM consumption_sessions
-             WHERE user_id = $2
-               AND dismissed_at IS NULL
-               AND merged_into_session_id IS NULL
-               AND started_at >= $3
-               AND ($4::timestamptz IS NULL OR started_at <= $4)
-               AND ($5::boolean OR visibility = ANY($6::text[]))
-             GROUP BY 1, 2, 3`,
-            [
-              timezone || "UTC",
-              userId,
-              fromDate,
-              toDate,
-              isOwner,
-              allowedVisibilities,
-            ],
-          )
-        ).rows
-      : [];
+    const [groupedSessions, sqlTimeOfDayRows, topSessionWorks] =
+      useSqlSessionRollup
+        ? await Promise.all([
+            this.db.$client
+              .query<{
+                mediaType: string;
+                workType: string;
+                dayKey: string;
+                sessionCount: number;
+                totalSeconds: number;
+              }>(
+                `SELECT
+                   CASE
+                     WHEN media_type = 'live_tv' AND coalesce(domain_metadata_json->>'mediaKind', original_values_json->>'mediaKind', source_app) = 'audio' THEN 'music'
+                     ELSE media_type
+                   END AS "mediaType",
+                   work_type AS "workType",
+                   to_char(started_at AT TIME ZONE $1, 'YYYY-MM-DD') AS "dayKey",
+                   count(*)::int AS "sessionCount",
+                   coalesce(sum(active_duration_seconds), 0)::double precision AS "totalSeconds"
+                 FROM consumption_sessions
+                 WHERE user_id = $2
+                   AND dismissed_at IS NULL
+                   AND merged_into_session_id IS NULL
+                   AND started_at >= $3
+                   AND ($4::timestamptz IS NULL OR started_at <= $4)
+                   AND ($5::boolean OR visibility = ANY($6::text[]))
+                   AND NOT (media_type = 'live_tv' AND (NOT $5::boolean OR coalesce(domain_metadata_json->>'underlyingWorkId', original_values_json->>'underlyingWorkId') IS NOT NULL))
+                 GROUP BY 1, 2, 3`,
+                [
+                  timezone || "UTC",
+                  userId,
+                  fromDate,
+                  toDate,
+                  isOwner,
+                  allowedVisibilities,
+                ],
+              )
+              .then((r) => r.rows),
+            this.db.$client
+              .query<{
+                mediaType: string;
+                workType: string;
+                dayOfWeek: number;
+                hourBlock: number;
+                count: number;
+                seconds: number;
+              }>(
+                `SELECT
+                   CASE
+                     WHEN media_type = 'live_tv' AND coalesce(domain_metadata_json->>'mediaKind', original_values_json->>'mediaKind', source_app) = 'audio' THEN 'music'
+                     ELSE media_type
+                   END AS "mediaType",
+                   work_type AS "workType",
+                   EXTRACT(DOW FROM started_at AT TIME ZONE $1)::int AS "dayOfWeek",
+                   (FLOOR(EXTRACT(HOUR FROM started_at AT TIME ZONE $1) / 4) * 4)::int AS "hourBlock",
+                   count(*)::int AS "count",
+                   coalesce(sum(active_duration_seconds), 0)::double precision AS "seconds"
+                 FROM consumption_sessions
+                 WHERE user_id = $2
+                   AND dismissed_at IS NULL
+                   AND merged_into_session_id IS NULL
+                   AND started_at >= $3
+                   AND ($4::timestamptz IS NULL OR started_at <= $4)
+                   AND ($5::boolean OR visibility = ANY($6::text[]))
+                   AND NOT (media_type = 'live_tv' AND (NOT $5::boolean OR coalesce(domain_metadata_json->>'underlyingWorkId', original_values_json->>'underlyingWorkId') IS NOT NULL))
+                   AND coalesce(active_duration_seconds, 0) > 0
+                 GROUP BY 1, 2, 3, 4`,
+                [
+                  timezone || "UTC",
+                  userId,
+                  fromDate,
+                  toDate,
+                  isOwner,
+                  allowedVisibilities,
+                ],
+              )
+              .then((r) => r.rows),
+            this.db.$client
+              .query<{
+                workType: string;
+                workId: string;
+              }>(
+                `SELECT work_type AS "workType", work_id AS "workId"
+                 FROM consumption_sessions
+                 WHERE user_id = $1
+                   AND dismissed_at IS NULL
+                   AND merged_into_session_id IS NULL
+                   AND started_at >= $2
+                   AND ($3::timestamptz IS NULL OR started_at <= $3)
+                   AND ($4::boolean OR visibility = ANY($5::text[]))
+                   AND NOT (media_type = 'live_tv' AND (NOT $4::boolean OR coalesce(domain_metadata_json->>'underlyingWorkId', original_values_json->>'underlyingWorkId') IS NOT NULL))
+                 GROUP BY work_type, work_id
+                 ORDER BY count(*) DESC
+                 LIMIT 50`,
+                [userId, fromDate, toDate, isOwner, allowedVisibilities],
+              )
+              .then((r) => r.rows),
+          ])
+        : [[], [], []];
 
     // Fetch intervals only for sessions that actually carry interval rows,
     // and run interval lookup, snapshot resolution, and derived comic coverage in parallel.
@@ -1315,7 +1396,10 @@ export class StatsService {
     // Collect distinct subjects needing snapshot resolution in one batch
     const subjectsToResolve: SnapshotSubject[] = [];
     const seenSubject = new Set<string>();
+    const UUID_RE =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const enqueueSubject = (subjectType: string, subjectId: string) => {
+      if (!UUID_RE.test(subjectId)) return;
       const norm = normalizeSubjectType(subjectType);
       const mt = canonicalToStatsMediaType(mediaTypeForSubjectType(norm), norm);
       if (mediaType !== null && mt !== mediaType) return;
@@ -1337,6 +1421,7 @@ export class StatsService {
       if (!occWorkSet.has(key)) enqueueSubject(pr.workType, pr.workId);
     }
     for (const r of ratingRows) enqueueSubject(r.subjectType, r.subjectId);
+    for (const sw of topSessionWorks) enqueueSubject(sw.workType, sw.workId);
 
     const [intervals, snapshotMap, coveredComics] = await Promise.all([
       intervalSessionIds.length > 0
@@ -1620,7 +1705,34 @@ export class StatsService {
     const uniqueElapsedSeconds =
       overlapSummary != null ? overlapSummary.uniqueActiveSecondsMin : null;
 
-    return { facts, uniqueElapsedSeconds };
+    let sqlTimeOfDay: StatsTimeOfDayCell[] | null = null;
+    if (useSqlSessionRollup) {
+      const cellMap = new Map<string, { count: number; seconds: number }>();
+      for (const row of sqlTimeOfDayRows) {
+        const normType = normalizeSubjectType(row.workType);
+        const mt = canonicalToStatsMediaType(row.mediaType, normType);
+        if (mediaType !== null && mt !== mediaType) continue;
+        const key = `${row.dayOfWeek}:${row.hourBlock}`;
+        const cur = cellMap.get(key) ?? { count: 0, seconds: 0 };
+        cur.count += row.count;
+        cur.seconds += row.seconds;
+        cellMap.set(key, cur);
+      }
+      sqlTimeOfDay = [];
+      for (let d = 0; d < 7; d++) {
+        for (let h = 0; h < 24; h += 4) {
+          const val = cellMap.get(`${d}:${h}`) ?? { count: 0, seconds: 0 };
+          sqlTimeOfDay.push({
+            dayOfWeek: d,
+            hourBlock: h,
+            count: val.count,
+            seconds: val.seconds,
+          });
+        }
+      }
+    }
+
+    return { facts, uniqueElapsedSeconds, sqlTimeOfDay };
   }
 }
 
@@ -2097,8 +2209,17 @@ function computeStreaks(
 function computeTimeOfDay(
   facts: FactRow[],
   timezone: string,
+  sqlTimeOfDay: StatsTimeOfDayCell[] | null = null,
 ): StatsTimeOfDayCell[] {
   const grid = new Map<string, { count: number; seconds: number }>();
+  if (sqlTimeOfDay) {
+    for (const cell of sqlTimeOfDay) {
+      grid.set(`${cell.dayOfWeek}:${cell.hourBlock}`, {
+        count: cell.count,
+        seconds: cell.seconds,
+      });
+    }
+  }
   const fmt = new Intl.DateTimeFormat("en-US", {
     timeZone: timezone || "UTC",
     weekday: "short",
