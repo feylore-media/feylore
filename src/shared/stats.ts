@@ -160,6 +160,14 @@ export interface StatsCawpileDimension {
   count: number;
 }
 
+export interface StatsExperienceAttributeSummary {
+  key: string;
+  label: string;
+  avgValue: number;
+  scaleMax: number | null;
+  count: number;
+}
+
 export interface StatsDomainDetails {
   pagesRead: number | null;
   contentDurationSeconds: number | null;
@@ -253,6 +261,7 @@ export interface StatsResponse {
   repeatSummary?: StatsRepeatSummary;
   domainDetails?: StatsDomainDetails;
   cawpileDimensions?: StatsCawpileDimension[];
+  experienceAttributes?: StatsExperienceAttributeSummary[];
   insights?: StatsInsight[];
 }
 

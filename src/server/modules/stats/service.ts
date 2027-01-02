@@ -21,6 +21,7 @@ import {
   type StatsCollectionOverview,
   type StatsDomainDetails,
   type StatsDrilldownResponse,
+  type StatsExperienceAttributeSummary,
   type StatsFactKind,
   type StatsFilterParams,
   type StatsInsight,
@@ -612,6 +613,7 @@ export class StatsService {
     };
 
     const cawpileDimensions: StatsCawpileDimension[] = [];
+    const experienceAttributes: StatsExperienceAttributeSummary[] = [];
     if (includeRatings) {
       const advRows = await this.db
         .select({
@@ -655,6 +657,39 @@ export class StatsService {
           count: val.count,
         });
       }
+
+      const expRows = await this.db
+        .select()
+        .from(schema.userExperienceAttributes)
+        .where(eq(schema.userExperienceAttributes.userId, userId))
+        .limit(500);
+      const expAgg = new Map<
+        string,
+        { label: string; sum: number; count: number; scaleMax: number | null }
+      >();
+      for (const row of expRows) {
+        if (row.valueNumber == null || !Number.isFinite(row.valueNumber)) {
+          continue;
+        }
+        const cur = expAgg.get(row.attributeKey) ?? {
+          label: row.attributeLabel,
+          sum: 0,
+          count: 0,
+          scaleMax: row.scaleMax ?? null,
+        };
+        cur.sum += row.valueNumber;
+        cur.count += 1;
+        expAgg.set(row.attributeKey, cur);
+      }
+      for (const [key, val] of expAgg.entries()) {
+        experienceAttributes.push({
+          key,
+          label: val.label,
+          avgValue: Math.round((val.sum / val.count) * 100) / 100,
+          scaleMax: val.scaleMax,
+          count: val.count,
+        });
+      }
     }
 
     const insights = buildGroundedInsights(
@@ -671,6 +706,7 @@ export class StatsService {
       repeatSummary,
       domainDetails,
       cawpileDimensions,
+      experienceAttributes,
       insights,
     };
   }

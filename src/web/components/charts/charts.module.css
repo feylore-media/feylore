@@ -6,6 +6,8 @@
   box-shadow: var(--shadow-control);
   display: grid;
   gap: var(--space-3);
+  min-width: 0;
+  overflow-x: auto;
 }
 
 .frameHeader {

@@ -1866,6 +1866,7 @@ export async function resolveArtifactData(
             : null,
       };
     case "stats":
+    case "yearly-wrapped-summary":
       return resolveStats(
         db,
         deps,

@@ -853,6 +853,41 @@ export const ARTIFACT_REGISTRY: Record<
     render: (props) => StatsRenderer(props),
     configHint: "Counts and consumption summary, no decorative dashboard.",
   },
+  "yearly-wrapped-summary": {
+    type: "yearly-wrapped-summary",
+    label: "Yearly Wrapped Summary",
+    allowedSizes: ["medium", "wide"],
+    render: ({ data }) => {
+      if (!data) return null;
+      const completed = typeof data.completed === "number" ? data.completed : 0;
+      const ratings = typeof data.ratings === "number" ? data.ratings : 0;
+      const favorites = typeof data.favorites === "number" ? data.favorites : 0;
+      if (completed === 0 && ratings === 0 && favorites === 0) return null;
+      return (
+        <div className={styles.statGrid}>
+          <div className={styles.statCard}>
+            <strong>
+              <AnimatedNumber value={completed} />
+            </strong>
+            <p className={styles.artifactMeta}>Completed Works</p>
+          </div>
+          <div className={styles.statCard}>
+            <strong>
+              <AnimatedNumber value={ratings} />
+            </strong>
+            <p className={styles.artifactMeta}>Ratings</p>
+          </div>
+          <div className={styles.statCard}>
+            <strong>
+              <AnimatedNumber value={favorites} />
+            </strong>
+            <p className={styles.artifactMeta}>Favorites</p>
+          </div>
+        </div>
+      );
+    },
+    configHint: "Annual personal library highlights and consumption summary.",
+  },
   "reading-challenge-bingo": {
     type: "reading-challenge-bingo",
     label: "Challenge Bingo",

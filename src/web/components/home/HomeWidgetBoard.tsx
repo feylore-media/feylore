@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { UpcomingEvent } from "@shared/upcoming";
 import type { HomeResponse } from "@shared/home";
+import type { StatsResponse } from "@shared/stats";
+import { api } from "../../app/api";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../../app/auth-context";
 import {
@@ -111,6 +113,87 @@ function minimumContentHeight(
     return items.some((entry) => entry.domain === "book") ? 6 : 4;
   }
   return 1;
+}
+
+function HomeStatsWidget({
+  handle,
+  domain,
+}: {
+  handle?: string | null;
+  domain?: string;
+}) {
+  const [stats, setStats] = useState<StatsResponse | null>(null);
+
+  useEffect(() => {
+    if (!handle) return;
+    let active = true;
+    void api<{ data: StatsResponse }>(
+      `/u/${encodeURIComponent(handle)}/stats${domain ? `/${encodeURIComponent(domain)}` : ""}`,
+    )
+      .then((res) => {
+        if (active) setStats(res.data);
+      })
+      .catch(() => {
+        // Non-blocking widget preview
+      });
+    return () => {
+      active = false;
+    };
+  }, [handle, domain]);
+
+  if (!stats) {
+    return (
+      <div style={{ padding: "var(--space-2)" }}>
+        <a href="/stats">View personal stats, streaks &amp; recaps →</a>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      style={{
+        padding: "var(--space-2)",
+        display: "grid",
+        gap: "var(--space-2)",
+      }}
+    >
+      <div style={{ display: "flex", gap: "var(--space-4)", flexWrap: "wrap" }}>
+        <div>
+          <strong>{stats.streaks?.currentOverallStreak ?? 0}d</strong>{" "}
+          <span
+            style={{ color: "var(--color-text-muted)", fontSize: "0.85rem" }}
+          >
+            streak
+          </span>
+        </div>
+        <div>
+          <strong>{stats.headline.totalCompleted}</strong>{" "}
+          <span
+            style={{ color: "var(--color-text-muted)", fontSize: "0.85rem" }}
+          >
+            completed
+          </span>
+        </div>
+        <div>
+          <strong>{stats.headline.activeDays}</strong>{" "}
+          <span
+            style={{ color: "var(--color-text-muted)", fontSize: "0.85rem" }}
+          >
+            active days
+          </span>
+        </div>
+      </div>
+      <a
+        href={
+          handle
+            ? `/u/${encodeURIComponent(handle)}/stats${domain ? `/${encodeURIComponent(domain)}` : ""}`
+            : "/stats"
+        }
+      >
+        Open {stats.range.label} stats →
+      </a>
+    </div>
+  );
 }
 
 export function HomeWidgetBoard({
@@ -324,11 +407,17 @@ export function HomeWidgetBoard({
           </div>
         );
       case "feylore.stats.summary":
+        return <HomeStatsWidget handle={user?.profileHandle ?? user?.id} />;
       case "feylore.stats.domain":
         return (
-          <div style={{ padding: "var(--space-2)" }}>
-            <a href="/stats">View personal stats, streaks &amp; recaps →</a>
-          </div>
+          <HomeStatsWidget
+            handle={user?.profileHandle ?? user?.id}
+            domain={
+              typeof item.config?.domain === "string"
+                ? item.config.domain
+                : undefined
+            }
+          />
         );
       default:
         return null;

@@ -52,6 +52,7 @@ export const profileArtifactTypes = [
   "soundtrack",
   "custom-note",
   "stats",
+  "yearly-wrapped-summary",
   "reading-challenge-bingo",
 ] as const;
 export type ProfileArtifactType = (typeof profileArtifactTypes)[number];
@@ -177,6 +178,7 @@ export const PROFILE_ARTIFACT_ALLOWED_SIZES: Record<
   soundtrack: ["small", "medium"],
   "custom-note": ["small", "medium", "wide"],
   stats: ["small", "medium"],
+  "yearly-wrapped-summary": ["medium", "wide"],
   "reading-challenge-bingo": ["medium", "wide"],
 };
 

@@ -6,6 +6,8 @@ import {
   type RatingTemplatePublic,
   type SimpleRatingScale,
   type SubjectRatingSummary,
+  type UserExperienceAttributePublic,
+  type UserRatingEventPublic,
   type UserRatingPreferences,
 } from "@shared/user-ratings";
 import { api } from "../../app/api";
@@ -29,13 +31,34 @@ interface SubjectRatingControlProps {
     | "podcast_episode";
   subjectId: string;
   moduleId: RatingModuleId;
+  genres?: string[];
   compact?: boolean;
 }
+
+const NONFICTION_GENRES = new Set([
+  "nonfiction",
+  "non-fiction",
+  "biography",
+  "memoir",
+  "history",
+  "essays",
+  "science",
+  "philosophy",
+  "reference",
+]);
+
+const DEFAULT_EXPERIENCE_PRESETS = [
+  { key: "spice", label: "Spice Level", scaleMax: 5 },
+  { key: "darkness", label: "Darkness", scaleMax: 5 },
+  { key: "emotional_intensity", label: "Emotional Intensity", scaleMax: 5 },
+  { key: "pacing", label: "Pacing", scaleMax: 5 },
+] as const;
 
 export function SubjectRatingControl({
   subjectType,
   subjectId,
   moduleId,
+  genres,
   compact = false,
 }: SubjectRatingControlProps) {
   const [prefs, setPrefs] = useState<UserRatingPreferences | null>(null);
@@ -46,23 +69,40 @@ export function SubjectRatingControl({
   const [scores, setScores] = useState<Record<string, number>>({});
   const [manualOverride, setManualOverride] = useState<string>("");
   const [forceShowWhenDisabled, setForceShowWhenDisabled] = useState(false);
+  const [showExperienceAttrs, setShowExperienceAttrs] = useState(false);
+  const [expAttrs, setExpAttrs] = useState<Record<string, number>>({});
+  const [showHistory, setShowHistory] = useState(false);
+  const [history, setHistory] = useState<UserRatingEventPublic[]>([]);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const [prefsRes, summaryRes, tplRes] = await Promise.all([
-        api<{ data: UserRatingPreferences }>("/account/rating-preferences"),
-        api<{ data: SubjectRatingSummary }>(
-          `/ratings/${encodeURIComponent(subjectType)}/${encodeURIComponent(subjectId)}`,
-        ),
-        api<{ data: RatingTemplatePublic[] }>(
-          `/rating-templates?moduleId=${encodeURIComponent(moduleId)}`,
-        ),
-      ]);
+      const [prefsRes, summaryRes, tplRes, attrRes, histRes] =
+        await Promise.all([
+          api<{ data: UserRatingPreferences }>("/account/rating-preferences"),
+          api<{ data: SubjectRatingSummary }>(
+            `/ratings/${encodeURIComponent(subjectType)}/${encodeURIComponent(subjectId)}`,
+          ),
+          api<{ data: RatingTemplatePublic[] }>(
+            `/rating-templates?moduleId=${encodeURIComponent(moduleId)}`,
+          ),
+          api<{ data: UserExperienceAttributePublic[] }>(
+            `/ratings/${encodeURIComponent(subjectType)}/${encodeURIComponent(subjectId)}/experience-attributes`,
+          ).catch(() => ({ data: [] as UserExperienceAttributePublic[] })),
+          api<{ data: UserRatingEventPublic[] }>(
+            `/ratings/${encodeURIComponent(subjectType)}/${encodeURIComponent(subjectId)}/history`,
+          ).catch(() => ({ data: [] as UserRatingEventPublic[] })),
+        ]);
       setPrefs(prefsRes.data);
       setSummary(summaryRes.data);
       const tpls = tplRes.data ?? [];
       setTemplates(tpls);
+      const attrMap: Record<string, number> = {};
+      for (const a of attrRes.data ?? []) {
+        if (a.valueNumber != null) attrMap[a.key] = a.valueNumber;
+      }
+      setExpAttrs(attrMap);
+      setHistory(histRes.data ?? []);
 
       const override = prefsRes.data.moduleOverrides?.[moduleId];
       const effectiveMode = override?.mode ?? prefsRes.data.mode;
@@ -79,7 +119,16 @@ export function SubjectRatingControl({
         );
         setShowAdvanced(true);
       } else {
+        const inferredNonfiction =
+          moduleId === "books" &&
+          (genres ?? []).some((g) =>
+            NONFICTION_GENRES.has(g.trim().toLowerCase()),
+          );
+        const inferredTpl = inferredNonfiction
+          ? tpls.find((t) => t.name === "Classic CAWPILE (Nonfiction)")
+          : undefined;
         const defaultTpl =
+          inferredTpl ??
           tpls.find(
             (t) =>
               t.id ===
@@ -100,7 +149,28 @@ export function SubjectRatingControl({
     } catch {
       // Graceful fallback
     }
-  }, [subjectType, subjectId, moduleId]);
+  }, [subjectType, subjectId, moduleId, genres]);
+
+  const saveExperienceAttributes = async () => {
+    setBusy(true);
+    try {
+      const payload = DEFAULT_EXPERIENCE_PRESETS.filter(
+        (p) => expAttrs[p.key] != null && expAttrs[p.key] > 0,
+      ).map((p) => ({
+        key: p.key,
+        label: p.label,
+        valueNumber: expAttrs[p.key],
+        scaleMax: p.scaleMax,
+      }));
+      await api(
+        `/ratings/${encodeURIComponent(subjectType)}/${encodeURIComponent(subjectId)}/experience-attributes`,
+        { method: "PUT", body: JSON.stringify({ attributes: payload }) },
+      );
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  };
 
   useEffect(() => {
     void load();
@@ -425,6 +495,100 @@ export function SubjectRatingControl({
             </div>
           </div>
         )
+      )}
+
+      <div
+        className={styles.secondaryActions}
+        style={{ marginTop: "var(--space-3)" }}
+      >
+        <Button
+          type="button"
+          variant="subtle"
+          size="sm"
+          onClick={() => setShowExperienceAttrs((v) => !v)}
+          aria-expanded={showExperienceAttrs}
+        >
+          Experience Attributes
+        </Button>
+        {history.length > 0 && (
+          <Button
+            type="button"
+            variant="subtle"
+            size="sm"
+            onClick={() => setShowHistory((v) => !v)}
+            aria-expanded={showHistory}
+          >
+            History ({history.length})
+          </Button>
+        )}
+      </div>
+
+      {showExperienceAttrs && (
+        <div
+          style={{
+            marginTop: "var(--space-3)",
+            paddingTop: "var(--space-3)",
+            borderTop: "1px solid var(--color-divider)",
+            display: "grid",
+            gap: "var(--space-2)",
+          }}
+        >
+          <span className={styles.meta}>
+            Descriptive experience attributes (do not affect numerical rating)
+          </span>
+          {DEFAULT_EXPERIENCE_PRESETS.map((preset) => (
+            <Slider
+              key={preset.key}
+              label={preset.label}
+              minValue={0}
+              maxValue={preset.scaleMax}
+              step={0.5}
+              value={expAttrs[preset.key] ?? 0}
+              formatValue={(v) => (v > 0 ? `${v}/${preset.scaleMax}` : "Unset")}
+              onChange={(v) =>
+                setExpAttrs((prev) => ({ ...prev, [preset.key]: v }))
+              }
+            />
+          ))}
+          <div>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              disabled={busy}
+              onClick={() => void saveExperienceAttributes()}
+            >
+              Save Experience Attributes
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {showHistory && history.length > 0 && (
+        <ul
+          style={{
+            marginTop: "var(--space-3)",
+            paddingTop: "var(--space-3)",
+            borderTop: "1px solid var(--color-divider)",
+            listStyle: "none",
+            paddingLeft: 0,
+            display: "grid",
+            gap: "var(--space-1)",
+            fontSize: "0.82rem",
+          }}
+        >
+          {history.map((ev) => (
+            <li key={ev.id}>
+              <strong>{ev.eventType.replace("_", " ")}</strong>
+              {ev.canonicalScore != null
+                ? ` · ${displayOnSimpleScale(ev.canonicalScore, effectiveScale).formatted}`
+                : " · cleared"}{" "}
+              <span className={styles.meta}>
+                ({ev.recordedAt.slice(0, 10)})
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );

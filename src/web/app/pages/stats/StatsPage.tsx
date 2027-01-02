@@ -87,9 +87,13 @@ export function StatsPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [viewMode, setViewMode] = useState<"stats" | "recap" | "collection">(
-    "stats",
-  );
+  const viewParam = searchParams.get("view");
+  const viewMode: "stats" | "recap" | "collection" =
+    viewParam === "recap"
+      ? "recap"
+      : viewParam === "collection"
+        ? "collection"
+        : "stats";
   const [data, setData] = useState<StatsResponse | null>(null);
   const [recap, setRecap] = useState<StatsRecapResponse | null>(null);
   const [collection, setCollection] = useState<StatsCollectionOverview | null>(
@@ -319,7 +323,9 @@ export function StatsPage() {
               variant={viewMode === "recap" ? "primary" : "subtle"}
               size="sm"
               onClick={() =>
-                setViewMode((v) => (v === "recap" ? "stats" : "recap"))
+                navigateWithParams({
+                  view: viewMode === "recap" ? null : "recap",
+                })
               }
             >
               Recap
@@ -329,9 +335,9 @@ export function StatsPage() {
               variant={viewMode === "collection" ? "primary" : "subtle"}
               size="sm"
               onClick={() =>
-                setViewMode((v) =>
-                  v === "collection" ? "stats" : "collection",
-                )
+                navigateWithParams({
+                  view: viewMode === "collection" ? null : "collection",
+                })
               }
             >
               Collection
@@ -687,6 +693,25 @@ export function StatsPage() {
                       axes={data.cawpileDimensions.map((d) => ({
                         label: d.name,
                         value: d.avgScore,
+                      }))}
+                    />
+                  </ChartFrame>
+                ) : null}
+
+                {data.experienceAttributes &&
+                data.experienceAttributes.length > 0 ? (
+                  <ChartFrame
+                    title="Experience Attributes"
+                    note="Descriptive only — independent of numerical ratings"
+                  >
+                    <HorizontalBarChart
+                      items={data.experienceAttributes.map((a) => ({
+                        key: a.key,
+                        label: a.label,
+                        value: a.avgValue,
+                        displayValue: a.scaleMax
+                          ? `${a.avgValue}/${a.scaleMax}`
+                          : String(a.avgValue),
                       }))}
                     />
                   </ChartFrame>

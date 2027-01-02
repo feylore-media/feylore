@@ -1,11 +1,14 @@
-# Feylore Stats 1.0 (`Pass 16.1`)
+# Feylore Stats 1.0 (`Module 19 — Verified & Accepted`)
 
 Authoritative specification for the personal media statistics experience.
 
-Scope: this document defines V1 behaviour for Stats only. Adjacent features
-(playback-session telemetry beyond what exists today, genre vocabulary
-rollups, reader page-range events, notification of completed backfills) are
-explicitly Pass 2 and are called out where they matter.
+Scope: this document defines V1 behaviour for Stats: current-month timezone-aware
+default overview with streak hero, all 8 media domains + Live TV & Channels,
+URL-persisted date-range & metadata filters, contributing-Work drill-downs,
+Collection Ownership vs. Consumption, Monthly/Annual/Custom Recaps, grounded
+insights, D-3/D-4 unified ratings & experience-attribute summaries, D-9 shared
+4-tab navigation (`Stats / Overview | Goals | Challenges | Achievements`), and
+Home/Profile widgets.
 
 ---
 
