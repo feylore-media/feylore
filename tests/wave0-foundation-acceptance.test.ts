@@ -253,6 +253,9 @@ describe("Wave 0 — Shared Foundation Acceptance (Migrations, Privacy, Authz, C
       const showId = generateId();
       const trackId = generateId();
       const sessId = generateId();
+      const dismissedBookId = generateId();
+      const existingBookId = generateId();
+      const dismissedPlayTrackId = generateId();
       const chalId = generateId();
 
       await upgPool.query(
@@ -261,11 +264,38 @@ describe("Wave 0 — Shared Foundation Acceptance (Migrations, Privacy, Authz, C
         [uId],
       );
       await upgPool.query(
+        `INSERT INTO consumption_occurrences(id, user_id, work_type, work_id, status, completed_at, dismissed_at, provenance, source_type)
+         VALUES
+           ($1, $2, 'book', $3, 'completed', '2026-03-10T12:00:00Z', '2026-03-11T12:00:00Z', 'observed', 'feylore'),
+           ($4, $2, 'book', $5, 'completed', '2026-03-12T12:00:00Z', NULL, 'observed', 'feylore')`,
+        [generateId(), uId, dismissedBookId, generateId(), existingBookId],
+      );
+      await upgPool.query(
+        `INSERT INTO consumption_sessions(id, user_id, media_type, work_type, work_id, status, started_at, ended_at, dismissed_at)
+         VALUES ($1, $2, 'music', 'track', $3, 'ended', '2026-04-04T12:00:00Z', '2026-04-04T12:05:00Z', '2026-04-04T12:10:00Z')`,
+        [generateId(), uId, dismissedPlayTrackId],
+      );
+      await upgPool.query(
         `INSERT INTO user_stat_facts(id, user_id, kind, media_type, subject_type, subject_id, occurred_at, value, unit, snapshot, visibility, source, source_key)
          VALUES
            ($1, $2, 'completed', 'books', 'book', $3, '2026-04-01T12:00:00Z', 1, 'count', '{"title":"Legacy Book"}'::jsonb, 'private', 'reading', 'book:' || $3),
-           ($4, $2, 'play', 'music', 'track', $5, '2026-04-02T12:00:00Z', 1, 'plays', '{"title":"Legacy Track"}'::jsonb, 'private', 'playback', 'play-1')`,
-        [generateId(), uId, bookId, generateId(), trackId],
+           ($4, $2, 'play', 'music', 'track', $5, '2026-04-02T12:00:00Z', 1, 'plays', '{"title":"Legacy Track"}'::jsonb, 'private', 'playback', 'play-1'),
+           ($6, $2, 'completed', 'books', 'book', $7, '2026-03-10T12:00:00Z', 1, 'count', '{"title":"Dismissed Book"}'::jsonb, 'private', 'reading', 'book:' || $7),
+           ($8, $2, 'completed', 'books', 'book', $9, '2026-03-12T12:00:00Z', 1, 'count', '{"title":"Existing Book"}'::jsonb, 'private', 'reading', 'book:' || $9),
+           ($10, $2, 'play', 'music', 'track', $11, '2026-04-04T12:02:00Z', 1, 'plays', '{"title":"Dismissed Play"}'::jsonb, 'private', 'playback', 'play-dismissed')`,
+        [
+          generateId(),
+          uId,
+          bookId,
+          generateId(),
+          trackId,
+          generateId(),
+          dismissedBookId,
+          generateId(),
+          existingBookId,
+          generateId(),
+          dismissedPlayTrackId,
+        ],
       );
       await upgPool.query(
         `INSERT INTO user_ratings(user_id, subject_type, subject_id, rating, canonical_score, source_scale, source_value)
@@ -312,12 +342,31 @@ describe("Wave 0 — Shared Foundation Acceptance (Migrations, Privacy, Authz, C
         source_type: "stats_migration",
       });
 
-      // Verify legacy play fact preserved into consumption_sessions
+      // Verify legacy play fact preserved into consumption_sessions without fabricated durations
       const playSess = await upgPool.query(
-        "SELECT source_type FROM consumption_sessions WHERE user_id = $1 AND source_type = 'stats_migration'",
+        "SELECT source_type, active_duration_seconds, interval_precision FROM consumption_sessions WHERE user_id = $1 AND source_type = 'stats_migration'",
         [uId],
       );
       expect(playSess.rowCount).toBe(1);
+      expect(playSess.rows[0].active_duration_seconds).toBeNull();
+      expect(playSess.rows[0].interval_precision).toBe("unknown");
+
+      // Verify dismissed & existing occurrences/sessions were NOT duplicated or resurrected
+      const dupOrResurrectedOcc = await upgPool.query(
+        "SELECT work_id, dismissed_at FROM consumption_occurrences WHERE user_id = $1 AND work_id = ANY($2)",
+        [uId, [dismissedBookId, existingBookId]],
+      );
+      expect(dupOrResurrectedOcc.rowCount).toBe(2);
+      expect(
+        dupOrResurrectedOcc.rows.find((r) => r.work_id === dismissedBookId)
+          ?.dismissed_at,
+      ).not.toBeNull();
+
+      const resurrectedPlay = await upgPool.query(
+        "SELECT id FROM consumption_sessions WHERE user_id = $1 AND work_id = $2",
+        [uId, dismissedPlayTrackId],
+      );
+      expect(resurrectedPlay.rowCount).toBe(1);
 
       // Verify music original_values_json migrated to domain_metadata_json
       const sess = await upgPool.query(
@@ -694,6 +743,82 @@ describe("Wave 0 — Shared Foundation Acceptance (Migrations, Privacy, Authz, C
       headers: { cookie: ownerCookie },
     });
     expect(grantedAchRoute.statusCode).toBe(200);
+
+    // Kid role (holds challenges.read) can create & join a personal (private) challenge,
+    // but cannot create public or club challenges
+    const kidId = await (async () => {
+      const id = generateId();
+      const pw = await hash("password123");
+      await ctx.db.insert(schema.users).values({
+        id,
+        email: `w0-kid-${suffix}@test.local`,
+        displayName: `W0 Kid ${suffix}`,
+        displayNameNormalized: `w0 kid ${suffix}`,
+        discriminator: "9001",
+        profileHandle: `w0kid${suffix}`,
+        profileVisibility: "private",
+        passwordHash: pw,
+      });
+      const kidRole = await ctx.db.query.roles.findFirst({
+        where: eq(schema.roles.name, ROLE_NAMES.KID),
+      });
+      if (kidRole) {
+        await ctx.db
+          .insert(schema.userRoles)
+          .values({ userId: id, roleId: kidRole.id });
+      }
+      return id;
+    })();
+    const kidCookie = await login(`w0-kid-${suffix}@test.local`);
+    const kidPrivateCreate = await app.inject({
+      method: "POST",
+      url: "/api/v1/challenges",
+      headers: jsonHeaders(kidCookie),
+      payload: {
+        title: "Kid Personal Reading Challenge",
+        format: "simple",
+        visibility: "private",
+        joinPolicy: "invite_only",
+        startsAt,
+        endsAt,
+        objectives: [
+          {
+            metric: "works",
+            aggregation: { kind: "count" },
+            target: 1,
+            activity: "finish",
+            basis: "completed",
+            domains: ["books"],
+          },
+        ],
+      },
+    });
+    expect(kidPrivateCreate.statusCode).toBe(201);
+    const kidPublicCreate = await app.inject({
+      method: "POST",
+      url: "/api/v1/challenges",
+      headers: jsonHeaders(kidCookie),
+      payload: {
+        title: "Kid Public Challenge Forbidden",
+        format: "simple",
+        visibility: "public",
+        joinPolicy: "open",
+        startsAt,
+        endsAt,
+        objectives: [
+          {
+            metric: "works",
+            aggregation: { kind: "count" },
+            target: 1,
+            activity: "finish",
+            basis: "completed",
+            domains: ["books"],
+          },
+        ],
+      },
+    });
+    expect(kidPublicCreate.statusCode).toBe(403);
+    expect(kidId).toBeTruthy();
   });
 
   it("blocks Goal candidate drill-down leakage and supports count_distinct, comics/tv/feylore_channel domains, merged-session exclusion, rating validation, and semantic Light-theme tokens", async () => {

@@ -261,13 +261,41 @@ describe("Stats API", () => {
     expect(books.json().data.rating.count).toBe(1);
   });
 
-  it("canonical stats reconciliation is idempotent", async () => {
+  it("canonical stats reconciliation is idempotent and never restores dismissed occurrences", async () => {
+    await ctx.db.insert(schema.consumptionOccurrences).values({
+      id: generateId(),
+      userId: ownerId,
+      workType: "book",
+      workId: "w0dism",
+      status: "completed",
+      completedAt: new Date("2026-04-01T12:00:00Z"),
+      dismissedAt: new Date("2026-04-02T12:00:00Z"),
+      provenance: "observed",
+      sourceType: "feylore",
+    });
+    await ctx.db.insert(schema.representationProgress).values({
+      id: generateId(),
+      userId: ownerId,
+      workType: "book",
+      workId: "w0dism",
+      locatorJson: { progression: 1 },
+      completedAt: new Date("2026-04-01T12:00:00Z"),
+    });
+
     const first = await reconcileCanonicalStats(ctx.db, ownerId);
     expect(first.users).toBe(1);
+    expect(first.completions).toBe(0);
 
     const second = await reconcileCanonicalStats(ctx.db, ownerId);
     expect(second.completions).toBe(0);
     expect(second.normalizedRatings).toBe(0);
+
+    const occs = await ctx.db
+      .select()
+      .from(schema.consumptionOccurrences)
+      .where(eq(schema.consumptionOccurrences.workId, "w0dism"));
+    expect(occs).toHaveLength(1);
+    expect(occs[0]!.dismissedAt).not.toBeNull();
   });
 
   it("clearing a rating removes its stats fact", async () => {

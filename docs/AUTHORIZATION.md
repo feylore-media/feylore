@@ -217,10 +217,10 @@ Introducing new media through feed subscription, feedless Podcast creation, OPML
 
 | Permission | Description | Default Roles |
 | --- | --- | --- |
-| `challenges.read` | View accessible challenges and participate (join, leave, accept/decline invites, track own progress) | Admin, Curator, Member |
-| `challenges.write` | Create, edit, and manage own challenges and invites | Admin, Curator, Member |
+| `challenges.read` | View accessible challenges, create personal (`private`) challenges, and participate (join, leave, accept/decline invites, track own progress) | Admin, Curator, Member, Kid |
+| `challenges.write` | Create and manage public, shared, and Club challenges and invites | Admin, Curator, Member |
 
-- **Personal participation vs. creation:** Joining/leaving accessible challenges and accepting/declining invitations require `challenges.read` (not `challenges.write`, `goals.write`, or admin privileges).
+- **Personal participation vs. creation:** Joining/leaving accessible challenges, accepting/declining invitations, and creating personal (`private`) challenges require `challenges.read` (not `challenges.write`, `goals.write`, or admin privileges). `Kid` accounts hold `challenges.read` so personal challenges and achievements are available subject to existing account restrictions, while public/social/Club challenge creation requires `challenges.write` (and `clubs.canModerate` for Clubs).
 - **Club challenges & Club achievements:** Creating or managing a Club-scoped challenge or Club achievement definition requires Club moderator/owner status (`clubs.canModerate(clubId, userId)`), never global `clubs.write` alone.
 - **Private challenge visibility:** Private challenges are visible only to their creator, active participants, and users with a `pending` invite (declining an invite revokes access immediately). `system.settings.write` does **not** grant silent read access to another user's private challenges. Bidirectional `user_blocks` block visibility, invites, and participation.
 - **Goal candidate drill-down:** `GET /api/v1/goals/:id/candidates` is restricted to the goal owner or an active participant (scoped strictly to the requester's own records).

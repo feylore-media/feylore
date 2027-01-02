@@ -766,10 +766,17 @@ export class ChallengeService {
 
   async create(user: AuthUser, input: unknown): Promise<ChallengeRecord> {
     await this.requireEnabled();
-    if (!user.permissions.has(PERMISSIONS.CHALLENGES_WRITE)) {
+    const canWrite = user.permissions.has(PERMISSIONS.CHALLENGES_WRITE);
+    const canRead = user.permissions.has(PERMISSIONS.CHALLENGES_READ);
+    if (!canWrite && !canRead) {
       throw new ForbiddenError();
     }
     const parsed = challengeCreateSchema.parse(input);
+    if (!canWrite && (parsed.visibility !== "private" || parsed.clubId)) {
+      throw new ForbiddenError(
+        "Creating shared, public, or club challenges requires challenges.write",
+      );
+    }
     if (
       parsed.format !== "simple" &&
       parsed.format !== "bingo" &&

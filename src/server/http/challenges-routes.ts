@@ -39,7 +39,7 @@ export async function registerChallengesRoutes(
 
   app.post("/api/v1/challenges", async (request, reply) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.CHALLENGES_WRITE);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
     await requireChallengesEnabled(ctx);
     const created = await ctx.challenges.create(user, request.body);
     reply.status(201);
