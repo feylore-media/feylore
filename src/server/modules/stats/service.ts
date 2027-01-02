@@ -1425,7 +1425,14 @@ export class StatsService {
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const enqueueSubject = (subjectType: string, subjectId: string) => {
       const norm = normalizeSubjectType(subjectType);
-      if (norm !== "book" && !UUID_RE.test(subjectId)) return;
+      if (
+        norm !== "book" &&
+        norm !== "audiobook" &&
+        norm !== "movie" &&
+        !UUID_RE.test(subjectId)
+      ) {
+        return;
+      }
       const mt = canonicalToStatsMediaType(mediaTypeForSubjectType(norm), norm);
       if (mediaType !== null && mt !== mediaType) return;
       const key = `${norm}:${subjectId}`;
@@ -2105,19 +2112,25 @@ function buildHighlights(facts: FactRow[]): StatsResponse["highlights"] {
       const bNorm = normalizedRatingForScale(b, 5);
       return bNorm - aNorm || b.occurredAt.getTime() - a.occurredAt.getTime();
     });
-  return sorted.slice(0, 8).map((fact) => {
-    const s = snapshotOf(fact.snapshot);
-    return {
-      subjectType: fact.subjectType,
-      subjectId: fact.subjectId,
-      title: s.title ?? fact.subjectId,
-      subtitle: s.subtitle ?? null,
-      href: s.href ?? null,
-      rating: fact.value,
-      ratingScale: fact.ratingScale === 10 ? 10 : 5,
-      coverFileId: s.coverFileId ?? null,
-    };
-  });
+  return sorted
+    .filter((fact) => {
+      const title = snapshotOf(fact.snapshot).title;
+      return typeof title === "string" && title.trim().length > 0;
+    })
+    .slice(0, 12)
+    .map((fact) => {
+      const s = snapshotOf(fact.snapshot);
+      return {
+        subjectType: fact.subjectType,
+        subjectId: fact.subjectId,
+        title: s.title!.trim(),
+        subtitle: s.subtitle ?? null,
+        href: s.href ?? null,
+        rating: fact.value,
+        ratingScale: fact.ratingScale === 10 ? 10 : 5,
+        coverFileId: s.coverFileId ?? null,
+      };
+    });
 }
 
 function buildHeatmap(
@@ -2319,14 +2332,14 @@ function buildGroundedInsights(
     const topDim = [...cawpile].sort((a, b) => b.avgScore - a.avgScore)[0];
     insights.push({
       id: "cawpile-top",
-      text: `${topDim.name} is your highest-rated dimension (${topDim.avgScore}/10).`,
+      text: `${topDim.name} is your highest-rated dimension (${topDim.avgScore}/10, n=${topDim.count}).`,
       tone: "positive",
     });
   }
   if (repeatSummary.repeatCount > 0) {
     insights.push({
       id: "repeats",
-      text: `You revisited ${repeatSummary.repeatCount} favorite${repeatSummary.repeatCount === 1 ? "" : "s"} alongside ${repeatSummary.originalCount} new completions.`,
+      text: `${repeatSummary.repeatCount} repeat completion${repeatSummary.repeatCount === 1 ? "" : "s"} alongside ${repeatSummary.originalCount} first-time completion${repeatSummary.originalCount === 1 ? "" : "s"}.`,
       tone: "neutral",
     });
   }

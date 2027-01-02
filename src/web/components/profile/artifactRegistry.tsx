@@ -881,7 +881,13 @@ export const ARTIFACT_REGISTRY: Record<
               Open full recap →
             </Link>
           </div>
-          <div className={styles.statGrid}>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+              gap: "var(--space-2)",
+            }}
+          >
             <div className={styles.statCard}>
               <strong>
                 <AnimatedNumber value={completed} />

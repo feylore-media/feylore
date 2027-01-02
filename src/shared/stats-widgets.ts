@@ -152,7 +152,6 @@ const OVERVIEW_WIDGETS = buildDomain(
         availableInPicker: true,
         defaultSize: { w: 4, h: 3 },
         minSize: { w: 3, h: 3 },
-        defaultInCuratedLayout: true,
       },
     ],
     [
@@ -167,7 +166,6 @@ const OVERVIEW_WIDGETS = buildDomain(
         availableInPicker: true,
         defaultSize: { w: 4, h: 3 },
         minSize: { w: 3, h: 3 },
-        defaultInCuratedLayout: true,
       },
     ],
     [
@@ -182,7 +180,6 @@ const OVERVIEW_WIDGETS = buildDomain(
         availableInPicker: true,
         defaultSize: { w: 4, h: 3 },
         minSize: { w: 3, h: 3 },
-        defaultInCuratedLayout: true,
       },
     ],
     [
@@ -209,8 +206,8 @@ const OVERVIEW_WIDGETS = buildDomain(
       ["calendar"],
       {
         availableInPicker: true,
-        defaultSize: { w: 12, h: 5 },
-        minSize: { w: 6, h: 4 },
+        defaultSize: { w: 6, h: 6 },
+        minSize: { w: 4, h: 4 },
         defaultInCuratedLayout: true,
       },
     ],

@@ -30,17 +30,11 @@ import { useAuth } from "../../auth-context";
 import { Button, Select } from "../../../components/primitives";
 import { ErrorState, LoadingState } from "../../../components/states";
 import {
-  AreaLineChart,
   ArtworkMosaic,
   ChartFrame,
-  DonutChart,
   HorizontalBarChart,
-  RadarChart,
-  TimeOfDayHeatmap,
-  Treemap,
 } from "../../../components/charts";
 import { StatsNavShell } from "../../../components/stats/StatsNavShell";
-import { Heatmap, MonthBars } from "./StatsCharts";
 import { RangePicker } from "./RangePicker";
 import styles from "./stats.module.css";
 
@@ -106,6 +100,8 @@ export function StatsPage() {
       : viewParam === "collection"
         ? "collection"
         : "stats";
+  const [knownDomains, setKnownDomains] = useState<StatsMediaType[]>([]);
+  const [copiedShare, setCopiedShare] = useState(false);
   const [data, setData] = useState<StatsResponse | null>(null);
   const [recap, setRecap] = useState<StatsRecapResponse | null>(null);
   const [collection, setCollection] = useState<StatsCollectionOverview | null>(
@@ -163,6 +159,24 @@ export function StatsPage() {
         `/u/${encodeURIComponent(handle)}/stats${mediaType ? `/${mediaType}` : ""}${qs}`,
       );
       setData(res.data);
+      const loadedMedia = res.data.media.map((m) => m.mediaType);
+      setKnownDomains((prev) => {
+        const merged = new Set([...prev, ...loadedMedia]);
+        if (mediaType) merged.add(mediaType);
+        return [...merged];
+      });
+      if (mediaType) {
+        api<{ data: StatsResponse }>(
+          `/u/${encodeURIComponent(handle)}/stats${qs}`,
+        )
+          .then((ov) => {
+            const allMedia = ov.data.media.map((m) => m.mediaType);
+            setKnownDomains((prev) => [
+              ...new Set([...prev, ...allMedia, mediaType]),
+            ]);
+          })
+          .catch(() => {});
+      }
     } catch (e) {
       setData(null);
       setError(e instanceof Error ? e.message : t("loadFailed"));
@@ -266,13 +280,10 @@ export function StatsPage() {
   });
   const tabQuery = buildQueryString();
   const empty = isEmpty(data);
-  const heatTotal = data.heatmap.reduce((sum, d) => sum + d.count, 0);
-  const hasActivity = data.timeSeries.buckets.some(
-    (b) => b.completed > 0 || b.sessions > 0 || b.plays > 0,
-  );
 
-  // Adaptive domain tabs: show only domains the user actually uses (plus current domain if routed directly)
-  const activeDomains = data.media.map((m) => m.mediaType);
+  // Adaptive domain tabs: preserve all active user domains across domain navigation
+  const activeDomains =
+    knownDomains.length > 0 ? knownDomains : data.media.map((m) => m.mediaType);
   const visibleDomains =
     mediaType && !activeDomains.includes(mediaType)
       ? [...activeDomains, mediaType]
@@ -353,6 +364,18 @@ export function StatsPage() {
               onClick={() => navigateWithParams({ view: "recap" })}
             >
               Recap
+            </Button>
+            <Button
+              type="button"
+              variant="subtle"
+              size="sm"
+              onClick={() => {
+                void navigator.clipboard?.writeText(window.location.href);
+                setCopiedShare(true);
+                setTimeout(() => setCopiedShare(false), 2000);
+              }}
+            >
+              {copiedShare ? "Link copied!" : "Share"}
             </Button>
           </div>
         </div>
@@ -799,236 +822,6 @@ export function StatsPage() {
                   }}
                 />
               </Suspense>
-
-              <div className={styles.chartsGrid}>
-                {!mediaType && data.headline.domainCounts.length > 0 ? (
-                  <ChartFrame
-                    title="Media Domains"
-                    note="Completed works by domain"
-                  >
-                    <DonutChart
-                      slices={data.headline.domainCounts.map((d) => ({
-                        key: d.mediaType,
-                        label: STATS_DOMAIN_META[d.mediaType].plural,
-                        value: d.count,
-                      }))}
-                      centerLabel={String(data.headline.totalCompleted)}
-                    />
-                  </ChartFrame>
-                ) : null}
-
-                {hasActivity ? (
-                  <ChartFrame title={t("sectionActivity")}>
-                    <AreaLineChart
-                      points={data.timeSeries.buckets.map((b) => ({
-                        label: b.key,
-                        value: b.completed + b.plays,
-                      }))}
-                    />
-                    <MonthBars
-                      ticks={data.timeSeries.ticks}
-                      buckets={data.timeSeries.buckets}
-                      summary={t("sectionActivity")}
-                    />
-                  </ChartFrame>
-                ) : null}
-
-                {heatTotal > 0 ? (
-                  <ChartFrame
-                    title={t("sectionHeatmap")}
-                    note={t("daysActive", { count: data.headline.activeDays })}
-                  >
-                    <Heatmap
-                      days={data.heatmap}
-                      dayLabel={(date, count) => `${date}: ${count}`}
-                      summary={t("sectionHeatmap")}
-                    />
-                  </ChartFrame>
-                ) : null}
-
-                {data.timeOfDay && data.timeOfDay.some((c) => c.count > 0) ? (
-                  <ChartFrame
-                    title="Time-of-Day Habits"
-                    note={`Timezone: ${data.timezone ?? "UTC"}`}
-                  >
-                    <TimeOfDayHeatmap cells={data.timeOfDay} />
-                  </ChartFrame>
-                ) : null}
-
-                {data.genres.length > 0 ? (
-                  <ChartFrame
-                    title={t("sectionGenres")}
-                    note="Overlapping tags; click to inspect works"
-                  >
-                    <HorizontalBarChart
-                      items={data.genres.slice(0, 8).map((g) => ({
-                        key: g.name,
-                        label: g.name,
-                        value: g.count,
-                      }))}
-                      onSelect={(item) =>
-                        void openDrilldown(`Genre: ${item.label}`, {
-                          genre: item.label,
-                        })
-                      }
-                    />
-                  </ChartFrame>
-                ) : null}
-
-                {data.creators.length > 0 ? (
-                  <ChartFrame
-                    title={t("sectionCreators")}
-                    note="Click to inspect works"
-                  >
-                    <HorizontalBarChart
-                      items={data.creators.slice(0, 8).map((c) => ({
-                        key: `${c.role}:${c.name}`,
-                        label: c.name,
-                        value: c.count,
-                      }))}
-                      onSelect={(item) =>
-                        void openDrilldown(`Creator: ${item.label}`, {
-                          creator: item.label,
-                        })
-                      }
-                    />
-                  </ChartFrame>
-                ) : null}
-
-                {data.cawpileDimensions &&
-                data.cawpileDimensions.length >= 3 ? (
-                  <ChartFrame
-                    title="Qualitative Rating Profile (CAWPILE)"
-                    note="Average across advanced ratings"
-                  >
-                    <RadarChart
-                      axes={data.cawpileDimensions.map((d) => ({
-                        label: d.name,
-                        value: d.avgScore,
-                      }))}
-                    />
-                  </ChartFrame>
-                ) : null}
-
-                {data.experienceAttributes &&
-                data.experienceAttributes.length > 0 ? (
-                  <ChartFrame
-                    title="Experience Attributes"
-                    note="Descriptive only — independent of numerical ratings"
-                  >
-                    <HorizontalBarChart
-                      items={data.experienceAttributes.map((a) => ({
-                        key: a.key,
-                        label: a.label,
-                        value: a.avgValue,
-                        displayValue: a.scaleMax
-                          ? `${a.avgValue}/${a.scaleMax}`
-                          : String(a.avgValue),
-                      }))}
-                    />
-                  </ChartFrame>
-                ) : null}
-
-                {data.domainDetails?.formats &&
-                data.domainDetails.formats.length > 0 ? (
-                  <ChartFrame title="Formats">
-                    <DonutChart
-                      slices={data.domainDetails.formats.map((f) => ({
-                        key: f.format,
-                        label: f.format,
-                        value: f.count,
-                      }))}
-                    />
-                  </ChartFrame>
-                ) : null}
-
-                {data.domainDetails?.moods &&
-                data.domainDetails.moods.length > 0 ? (
-                  <ChartFrame title="Moods" note="Click to inspect works">
-                    <Treemap
-                      items={data.domainDetails.moods.slice(0, 10).map((m) => ({
-                        key: m.name,
-                        label: m.name,
-                        value: m.count,
-                      }))}
-                      onSelect={(item) =>
-                        void openDrilldown(`Mood: ${item.label}`, {
-                          mood: item.label,
-                        })
-                      }
-                    />
-                  </ChartFrame>
-                ) : null}
-
-                {data.domainDetails?.countries &&
-                data.domainDetails.countries.length > 0 ? (
-                  <ChartFrame
-                    title="Countries & Regions"
-                    note="Click to inspect works"
-                  >
-                    <HorizontalBarChart
-                      items={data.domainDetails.countries
-                        .slice(0, 8)
-                        .map((c) => ({
-                          key: c.name,
-                          label: c.name,
-                          value: c.count,
-                        }))}
-                      onSelect={(item) =>
-                        void openDrilldown(`Country: ${item.label}`, {
-                          country: item.label,
-                        })
-                      }
-                    />
-                  </ChartFrame>
-                ) : null}
-
-                {data.releaseYears.length > 0 ? (
-                  <ChartFrame
-                    title={t("sectionReleaseYears")}
-                    note="Click to inspect works"
-                  >
-                    <HorizontalBarChart
-                      items={[...data.releaseYears]
-                        .sort((a, b) => b.count - a.count)
-                        .slice(0, 8)
-                        .map((y) => ({
-                          key: String(y.year),
-                          label: String(y.year),
-                          value: y.count,
-                        }))}
-                      onSelect={(item) =>
-                        void openDrilldown(`Release Year: ${item.label}`, {
-                          year: Number(item.label),
-                        })
-                      }
-                    />
-                  </ChartFrame>
-                ) : null}
-              </div>
-
-              {mediaType && meta?.hasDuration && data.duration ? (
-                <p className={styles.headlineMeta}>
-                  {data.duration.avgSeconds != null
-                    ? `${t("runtimeAverage", {
-                        duration: formatAvgRuntime(data.duration.avgSeconds),
-                      })} · `
-                    : null}
-                  {data.duration.totalSeconds != null
-                    ? t("runtimeTotal", {
-                        duration: formatStatsDuration(
-                          data.duration.totalSeconds,
-                        ),
-                      })
-                    : null}
-                </p>
-              ) : null}
-
-              {data.highlights.length > 0 ? (
-                <ChartFrame title={t("sectionHighlights")}>
-                  <ArtworkMosaic items={data.highlights} />
-                </ChartFrame>
-              ) : null}
             </>
           )}
         </>

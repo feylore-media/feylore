@@ -1129,9 +1129,12 @@ export function StatsWidgetBoard({
       {isOwner ? (
         <div className={styles.boardToolbar}>
           <div className={styles.boardToolbarLeft}>
-            <span className={styles.muted}>
-              {effectiveLayout.items.length} active widgets
-            </span>
+            {editing ? (
+              <span className={styles.muted}>
+                {effectiveLayout.items.length} widgets · drag or resize to
+                customize
+              </span>
+            ) : null}
           </div>
           <div className={styles.boardToolbarActions}>
             {editing ? (

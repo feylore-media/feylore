@@ -47,12 +47,33 @@ const NONFICTION_GENRES = new Set([
   "reference",
 ]);
 
-const DEFAULT_EXPERIENCE_PRESETS = [
-  { key: "spice", label: "Spice Level", scaleMax: 5 },
-  { key: "darkness", label: "Darkness", scaleMax: 5 },
-  { key: "emotional_intensity", label: "Emotional Intensity", scaleMax: 5 },
+const DEFAULT_EXPERIENCE_PRESETS: ReadonlyArray<{
+  key: string;
+  label: string;
+  scaleMax: number;
+  applicableModules?: readonly string[];
+  applicableGenres?: readonly string[];
+}> = [
+  {
+    key: "spice",
+    label: "Spice Level",
+    scaleMax: 5,
+    applicableModules: ["books", "audiobooks", "comics"],
+    applicableGenres: ["romance", "erotica", "romantasy"],
+  },
+  {
+    key: "darkness",
+    label: "Darkness",
+    scaleMax: 5,
+    applicableModules: ["books", "audiobooks", "comics", "movies", "tv"],
+  },
+  {
+    key: "emotional_intensity",
+    label: "Emotional Intensity",
+    scaleMax: 5,
+  },
   { key: "pacing", label: "Pacing", scaleMax: 5 },
-] as const;
+];
 
 export function SubjectRatingControl({
   subjectType,
@@ -536,7 +557,19 @@ export function SubjectRatingControl({
           <span className={styles.meta}>
             Descriptive experience attributes (do not affect numerical rating)
           </span>
-          {DEFAULT_EXPERIENCE_PRESETS.map((preset) => (
+          {DEFAULT_EXPERIENCE_PRESETS.filter((preset) => {
+            if (!preset.applicableModules && !preset.applicableGenres) {
+              return true;
+            }
+            const modMatch =
+              preset.applicableModules?.includes(moduleId) ?? false;
+            const genreMatch =
+              preset.applicableGenres &&
+              (genres ?? []).some((g) =>
+                preset.applicableGenres!.includes(g.trim().toLowerCase()),
+              );
+            return Boolean(modMatch || genreMatch);
+          }).map((preset) => (
             <Slider
               key={preset.key}
               label={preset.label}
