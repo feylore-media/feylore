@@ -224,3 +224,327 @@
   height: auto;
   display: block;
 }
+
+.emptyChartNote {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+
+.histRoot {
+  width: 100%;
+}
+
+.histBars {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(2rem, 1fr);
+  gap: var(--space-2);
+  align-items: end;
+  min-height: 9rem;
+}
+
+.histCol,
+.histColButton {
+  display: grid;
+  grid-template-rows: auto 7rem auto;
+  justify-items: center;
+  gap: var(--space-1);
+  background: transparent;
+  border: 0;
+  padding: var(--space-1);
+  color: inherit;
+  border-radius: var(--radius-sm);
+}
+
+.histColButton {
+  cursor: pointer;
+}
+
+.histColButton:hover,
+.histColButton:focus-visible {
+  background: var(--color-surface-muted);
+  outline: none;
+}
+
+.histValue {
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.histTrack {
+  width: 100%;
+  max-width: 2rem;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: var(--color-surface-muted);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.histFill {
+  width: 100%;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  transition: height var(--motion-duration-normal) var(--motion-ease-standard);
+}
+
+.histLabel {
+  font-size: 0.75rem;
+  color: var(--color-text);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clockWrap {
+  display: flex;
+  justify-content: center;
+}
+
+.clockSvg {
+  width: min(220px, 100%);
+  height: auto;
+}
+
+.clockTick {
+  font-size: 10px;
+  fill: var(--color-text-muted);
+}
+
+.stackedWrap {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.stackedRows {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.stackedRow {
+  display: grid;
+  grid-template-columns: minmax(6rem, 9rem) 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.stackedTrack {
+  display: flex;
+  height: 0.9rem;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--color-surface-muted);
+}
+
+.stackedSeg {
+  height: 100%;
+  display: block;
+}
+
+.stackedLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+
+.stackedLegendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.worldWrap {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.worldBadges {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--space-2);
+}
+
+.worldTile,
+.worldTileButton {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  text-align: left;
+}
+
+.worldTileButton {
+  cursor: pointer;
+}
+
+.worldTileButton:hover,
+.worldTileButton:focus-visible {
+  border-color: var(--color-accent);
+  outline: none;
+}
+
+.worldDot {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: var(--radius-pill);
+  flex-shrink: 0;
+}
+
+.worldName {
+  flex: 1;
+  font-size: 0.85rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.worldCount {
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.timelineList {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 var(--space-3);
+  border-left: 2px solid var(--color-border-subtle);
+  display: grid;
+  gap: var(--space-3);
+}
+
+.timelineItem {
+  position: relative;
+  padding-left: var(--space-3);
+}
+
+.timelineDot {
+  position: absolute;
+  left: calc(-1 * var(--space-3) - 6px);
+  top: 0.35rem;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-chart-1);
+}
+
+.timelineBody {
+  display: grid;
+  gap: 2px;
+}
+
+.timelineDate {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.timelineTitle {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.timelineSub {
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+
+.dnaList {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.dnaRow {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.dnaHeader {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: 0.85rem;
+}
+
+.dnaLabel {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.dnaValue {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.recordGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--space-2);
+}
+
+.recordTile {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border-subtle);
+}
+
+.recordValue {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.comparisonCard {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.comparisonMain {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.comparisonCurrent {
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.deltaBadge {
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-pill);
+}
+
+.deltaUp {
+  background: var(--color-success-soft, var(--color-surface));
+  color: var(--color-success, var(--color-chart-3));
+}
+
+.deltaDown {
+  background: var(--color-danger-soft, var(--color-surface));
+  color: var(--color-danger, var(--color-chart-5));
+}
+
+.deltaNeutral {
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+}

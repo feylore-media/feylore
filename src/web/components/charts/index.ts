@@ -10,3 +10,28 @@ export {
   Treemap,
   type HorizontalBarItem,
 } from "./SvgCharts";
+
+export {
+  ComparisonDeltaCard,
+  DayOfWeekBars,
+  RadialClockChart,
+  RecordHighlightStrip,
+  SankeyFlowChart,
+  ScatterTrendChart,
+  StackedBarChart,
+  TimelineStrip,
+  TraitDnaCard,
+  TrajectoryChart,
+  VerticalHistogram,
+  WorldChoroplethMap,
+  type ExplainableTrait,
+  type HistogramBin,
+  type RadialClockHour,
+  type SankeyLink,
+  type SankeyNode,
+  type ScatterPoint,
+  type StackedBarRow,
+  type StackedBarSegment,
+  type TimelineEntry,
+  type TrajectoryPoint,
+} from "./StatsExtendedCharts";

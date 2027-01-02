@@ -27,6 +27,27 @@ const ACCOUNT_DEFAULT_CACHE_PREFIX =
 
 export type LayoutBreakpoint = "lg" | "md" | "sm" | "xs" | "xxs";
 
+export interface SurfaceGridItem {
+  id: string;
+  definitionId: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  minW?: number;
+  minH?: number;
+  maxW?: number;
+  maxH?: number;
+  config?: Record<string, unknown>;
+}
+
+export interface SurfaceGridLayout<
+  TItem extends SurfaceGridItem = SurfaceGridItem,
+> {
+  items: TItem[];
+  breakpoints?: Partial<Record<LayoutBreakpoint, TItem[]>>;
+}
+
 export type FeyloreLayoutItem = FeyloreSurfaceLayoutDto["items"][number];
 export type FeyloreSurfaceLayout = FeyloreSurfaceLayoutDto;
 
@@ -331,14 +352,20 @@ function stackHomeLayoutItems(
 }
 
 /** Responsive layouts are derived until the user edits and saves them. */
-export function getHomeBreakpointItems(
-  layout: FeyloreSurfaceLayout,
+export function getHomeBreakpointItems<TItem extends SurfaceGridItem>(
+  layout: SurfaceGridLayout<TItem>,
   breakpoint: LayoutBreakpoint,
-): FeyloreLayoutItem[] {
-  if (breakpoint === "lg") return normalizeHomeLayoutItems(layout.items);
+): TItem[] {
+  if (breakpoint === "lg") {
+    return normalizeHomeLayoutItems(
+      layout.items as unknown as FeyloreLayoutItem[],
+    ) as unknown as TItem[];
+  }
   const saved = layout.breakpoints?.[breakpoint];
   if (saved) {
-    const baseline = normalizeHomeLayoutItems(saved);
+    const baseline = normalizeHomeLayoutItems(
+      saved as unknown as FeyloreLayoutItem[],
+    );
     const visibleHeights = new Map(
       layout.items.map((item) => [item.id, item.h]),
     );
@@ -348,32 +375,40 @@ export function getHomeBreakpointItems(
     }));
     return normalizeHomeLayoutItems(
       reflowHomeLayoutForContent(baseline, contentSized),
-    );
+    ) as unknown as TItem[];
   }
-  if (breakpoint === "md") return normalizeHomeLayoutItems(layout.items);
-  return stackHomeLayoutItems(layout.items, HOME_COLS[breakpoint]);
+  if (breakpoint === "md") {
+    return normalizeHomeLayoutItems(
+      layout.items as unknown as FeyloreLayoutItem[],
+    ) as unknown as TItem[];
+  }
+  return stackHomeLayoutItems(
+    layout.items as unknown as FeyloreLayoutItem[],
+    HOME_COLS[breakpoint],
+  ) as unknown as TItem[];
 }
 
-export function fromResponsiveRglLayouts(
+export function fromResponsiveRglLayouts<TLayout extends SurfaceGridLayout>(
   layouts: Partial<Record<LayoutBreakpoint, Layout>>,
-  previous: FeyloreSurfaceLayout,
-): FeyloreSurfaceLayout {
+  previous: TLayout,
+): TLayout {
   const items = fromRglLayout(
-    layouts.lg ?? toRglLayout(previous.items),
-    previous.items,
+    layouts.lg ?? toRglLayout(previous.items as unknown as FeyloreLayoutItem[]),
+    previous.items as unknown as FeyloreLayoutItem[],
   );
   const breakpoints = Object.fromEntries(
     (Object.keys(HOME_COLS) as LayoutBreakpoint[])
       .filter((breakpoint) => breakpoint !== "lg")
       .map((breakpoint) => {
-        const prior = previous.breakpoints?.[breakpoint] ?? previous.items;
+        const prior = (previous.breakpoints?.[breakpoint] ??
+          previous.items) as unknown as FeyloreLayoutItem[];
         return [
           breakpoint,
           fromRglLayout(layouts[breakpoint] ?? toRglLayout(prior), prior),
         ];
       }),
   ) as NonNullable<FeyloreSurfaceLayout["breakpoints"]>;
-  return { ...previous, items, breakpoints };
+  return { ...previous, items, breakpoints } as TLayout;
 }
 
 export function fromRglLayout(

@@ -13,23 +13,23 @@ import {
   getHomeBreakpointItems,
   HOME_BREAKPOINTS,
   HOME_COLS,
-  type FeyloreSurfaceLayout,
   type LayoutBreakpoint,
+  type SurfaceGridLayout,
 } from "./layout";
 import styles from "./widget-grid.module.css";
 
 const DRAG_HANDLE_ATTR = "data-widget-drag-handle";
 
-export function WidgetGrid({
+export function WidgetGrid<TLayout extends SurfaceGridLayout>({
   items,
   editing,
   onLayoutChange,
   children,
   rowHeight = 48,
 }: {
-  items: FeyloreSurfaceLayout;
+  items: TLayout;
   editing: boolean;
-  onLayoutChange?: (layout: FeyloreSurfaceLayout) => void;
+  onLayoutChange?: (layout: TLayout) => void;
   children: React.ReactNode;
   rowHeight?: number;
 }) {

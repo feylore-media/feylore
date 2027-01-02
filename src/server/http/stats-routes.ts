@@ -3,6 +3,16 @@ import { z } from "zod";
 import type { AppContext } from "../context.js";
 import { requireAuth } from "./auth-hooks.js";
 import { ValidationError } from "../../shared/errors.js";
+import {
+  getCuratedStatsLayout,
+  statsLayoutPrefKey,
+  statsSurfaceLayoutSchema,
+} from "../../shared/stats-widgets.js";
+import {
+  deleteUserPreferenceJsonKey,
+  readUserPreferenceJsonKey,
+  setUserPreferenceJsonKey,
+} from "../modules/settings/user-preference-json.js";
 
 const statsQuerySchema = z.object({
   from: z
@@ -193,6 +203,67 @@ export function registerStatsRoutes(app: FastifyInstance, ctx: AppContext) {
         undefined,
         extractFilters(query),
       ),
+    };
+  });
+
+  const statsLayoutQuerySchema = z.object({
+    domain: z
+      .enum([
+        "overview",
+        "books",
+        "audiobooks",
+        "comics",
+        "music",
+        "movies",
+        "tv",
+        "podcasts",
+        "live_tv",
+      ])
+      .default("overview"),
+    view: z.enum(["consumption", "collection", "recap"]).default("consumption"),
+  });
+
+  app.get("/api/v1/stats/layout", async (request) => {
+    const user = requireAuth(request);
+    const { domain, view } = statsLayoutQuerySchema.parse(request.query);
+    const key = statsLayoutPrefKey(domain, view);
+    const raw = await readUserPreferenceJsonKey(ctx.db, user.id, key);
+    const parsed = raw ? statsSurfaceLayoutSchema.safeParse(raw) : null;
+    if (parsed?.success) {
+      return {
+        data: { layout: parsed.data, source: "server" as const },
+      };
+    }
+    return {
+      data: {
+        layout: getCuratedStatsLayout(domain, view),
+        source: "default" as const,
+      },
+    };
+  });
+
+  app.put("/api/v1/stats/layout", async (request) => {
+    const user = requireAuth(request);
+    const body = z
+      .object({ layout: statsSurfaceLayoutSchema })
+      .parse(request.body);
+    const key = statsLayoutPrefKey(body.layout.domain, body.layout.view);
+    await setUserPreferenceJsonKey(ctx.db, user.id, key, body.layout);
+    return {
+      data: { layout: body.layout, source: "server" as const },
+    };
+  });
+
+  app.delete("/api/v1/stats/layout", async (request) => {
+    const user = requireAuth(request);
+    const { domain, view } = statsLayoutQuerySchema.parse(request.query);
+    const key = statsLayoutPrefKey(domain, view);
+    await deleteUserPreferenceJsonKey(ctx.db, user.id, key);
+    return {
+      data: {
+        layout: getCuratedStatsLayout(domain, view),
+        source: "default" as const,
+      },
     };
   });
 }

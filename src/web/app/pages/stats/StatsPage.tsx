@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import {
   Link,
   Navigate,
@@ -36,6 +43,10 @@ import { StatsNavShell } from "../../../components/stats/StatsNavShell";
 import { Heatmap, MonthBars } from "./StatsCharts";
 import { RangePicker } from "./RangePicker";
 import styles from "./stats.module.css";
+
+const StatsWidgetBoard = lazy(() =>
+  import("./StatsWidgetBoard").then((m) => ({ default: m.StatsWidgetBoard })),
+);
 
 function isEmpty(data: StatsResponse): boolean {
   return (
@@ -80,6 +91,7 @@ export function StatsRedirect() {
 
 export function StatsPage() {
   const { t } = useTranslation("stats");
+  const { user: authUser } = useAuth();
   const { handle, domain } = useParams<{
     handle: string;
     domain?: string;
@@ -320,27 +332,27 @@ export function StatsPage() {
             </Button>
             <Button
               type="button"
-              variant={viewMode === "recap" ? "primary" : "subtle"}
+              variant={viewMode === "stats" ? "primary" : "subtle"}
               size="sm"
-              onClick={() =>
-                navigateWithParams({
-                  view: viewMode === "recap" ? null : "recap",
-                })
-              }
+              onClick={() => navigateWithParams({ view: null })}
             >
-              Recap
+              Consumption
             </Button>
             <Button
               type="button"
               variant={viewMode === "collection" ? "primary" : "subtle"}
               size="sm"
-              onClick={() =>
-                navigateWithParams({
-                  view: viewMode === "collection" ? null : "collection",
-                })
-              }
+              onClick={() => navigateWithParams({ view: "collection" })}
             >
               Collection
+            </Button>
+            <Button
+              type="button"
+              variant={viewMode === "recap" ? "primary" : "subtle"}
+              size="sm"
+              onClick={() => navigateWithParams({ view: "recap" })}
+            >
+              Recap
             </Button>
           </div>
         </div>
@@ -758,6 +770,35 @@ export function StatsPage() {
                   </ul>
                 </section>
               ) : null}
+
+              <Suspense fallback={<LoadingState />}>
+                <StatsWidgetBoard
+                  domain={
+                    !mediaType || mediaType === "ttrpg" ? "overview" : mediaType
+                  }
+                  view="consumption"
+                  isOwner={Boolean(
+                    authUser &&
+                    (authUser.id === data.profile.id ||
+                      authUser.profileHandle === handle),
+                  )}
+                  data={data}
+                  onDrilldown={(params) => {
+                    const label = Object.entries(params)
+                      .filter(([, v]) => v != null)
+                      .map(([k, v]) => `${k}: ${v}`)
+                      .join(", ");
+                    const normalized: Record<string, string | number> = {};
+                    for (const [k, v] of Object.entries(params)) {
+                      if (v != null) {
+                        normalized[k] =
+                          k === "year" || k === "ratingValue" ? Number(v) : v;
+                      }
+                    }
+                    void openDrilldown(label || "Works", normalized);
+                  }}
+                />
+              </Suspense>
 
               <div className={styles.chartsGrid}>
                 {!mediaType && data.headline.domainCounts.length > 0 ? (

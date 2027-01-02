@@ -9,6 +9,21 @@ import {
   TextField,
 } from "../../../components/primitives";
 import { EmptyState } from "../../../components/states";
+import {
+  ChartFrame,
+  ComparisonDeltaCard,
+  DayOfWeekBars,
+  RadialClockChart,
+  RecordHighlightStrip,
+  SankeyFlowChart,
+  ScatterTrendChart,
+  StackedBarChart,
+  TimelineStrip,
+  TraitDnaCard,
+  TrajectoryChart,
+  VerticalHistogram,
+  WorldChoroplethMap,
+} from "../../../components/charts";
 import { themeRegistry, THEME_CONTRACT_VERSION } from "../../../theme/registry";
 import { useThemeContext } from "../../../theme/ThemeProvider";
 import {
@@ -828,6 +843,175 @@ export function UiPreviewPage() {
             })}
           </WidgetGrid>
         </WidgetSurface>
+      </section>
+
+      <section
+        className={previewStyles.section}
+        aria-labelledby="stats-charts-preview"
+      >
+        <h2 id="stats-charts-preview">Stats Visualization Primitives</h2>
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
+            gap: "var(--space-4)",
+          }}
+        >
+          <ChartFrame title="Vertical Histogram">
+            <VerticalHistogram
+              bins={[
+                { key: "1", label: "1★", value: 2 },
+                { key: "2", label: "2★", value: 4 },
+                { key: "3", label: "3★", value: 9 },
+                { key: "4", label: "4★", value: 18 },
+                { key: "5", label: "5★", value: 14 },
+              ]}
+            />
+          </ChartFrame>
+          <ChartFrame title="24-Hour Radial Clock">
+            <RadialClockChart
+              hours={[
+                { hour: 8, value: 4 },
+                { hour: 12, value: 6 },
+                { hour: 21, value: 14 },
+                { hour: 22, value: 11 },
+              ]}
+            />
+          </ChartFrame>
+          <ChartFrame title="Day of Week Cadence">
+            <DayOfWeekBars
+              days={[
+                { dayIndex: 1, label: "Mon", value: 5 },
+                { dayIndex: 2, label: "Tue", value: 7 },
+                { dayIndex: 3, label: "Wed", value: 6 },
+                { dayIndex: 4, label: "Thu", value: 8 },
+                { dayIndex: 5, label: "Fri", value: 4 },
+                { dayIndex: 6, label: "Sat", value: 12 },
+                { dayIndex: 0, label: "Sun", value: 10 },
+              ]}
+            />
+          </ChartFrame>
+          <ChartFrame title="Stacked Composition">
+            <StackedBarChart
+              rows={[
+                {
+                  key: "2026-03",
+                  label: "Mar 26",
+                  segments: [
+                    { key: "books", label: "Books", value: 4 },
+                    { key: "movies", label: "Movies", value: 6 },
+                  ],
+                },
+                {
+                  key: "2026-04",
+                  label: "Apr 26",
+                  segments: [
+                    { key: "books", label: "Books", value: 5 },
+                    { key: "movies", label: "Movies", value: 3 },
+                  ],
+                },
+              ]}
+            />
+          </ChartFrame>
+          <ChartFrame title="Scatter & Trend Line">
+            <ScatterTrendChart
+              xLabel="Pages"
+              yLabel="Rating"
+              points={[
+                { key: "a", label: "Short", x: 180, y: 3.5 },
+                { key: "b", label: "Medium", x: 340, y: 4.5 },
+                { key: "c", label: "Epic", x: 680, y: 4.8 },
+              ]}
+            />
+          </ChartFrame>
+          <ChartFrame title="Sankey Flow">
+            <SankeyFlowChart
+              nodes={[
+                { id: "ebook", label: "Ebook", column: 0 },
+                { id: "read", label: "Completed", column: 1 },
+                { id: "high", label: "4–5★", column: 2 },
+              ]}
+              links={[
+                { source: "ebook", target: "read", value: 12 },
+                { source: "read", target: "high", value: 10 },
+              ]}
+            />
+          </ChartFrame>
+          <ChartFrame title="World Origins">
+            <WorldChoroplethMap
+              countries={[
+                { name: "Japan", count: 9 },
+                { name: "United Kingdom", count: 7 },
+                { name: "Iceland", count: 4 },
+              ]}
+            />
+          </ChartFrame>
+          <ChartFrame title="Explainable DNA">
+            <TraitDnaCard
+              sampleSize={12}
+              traits={[
+                {
+                  key: "pace",
+                  label: "Long-form focus",
+                  valueLabel: "68% ≥ 350p",
+                  scorePct: 68,
+                  formulaNote:
+                    "Share of completed books with 350+ pages (n=12)",
+                },
+              ]}
+            />
+          </ChartFrame>
+          <ChartFrame title="Trajectory">
+            <TrajectoryChart
+              points={[
+                {
+                  key: "1",
+                  progressLabel: "15%",
+                  sentimentScore: 0.5,
+                  kind: "neutral",
+                },
+                {
+                  key: "2",
+                  progressLabel: "60%",
+                  sentimentScore: -1.2,
+                  kind: "low",
+                  note: "Slow middle",
+                },
+                {
+                  key: "3",
+                  progressLabel: "92%",
+                  sentimentScore: 1.8,
+                  kind: "high",
+                  note: "Great finale",
+                },
+              ]}
+            />
+          </ChartFrame>
+          <ChartFrame title="Timeline & Records">
+            <TimelineStrip
+              entries={[
+                {
+                  key: "1",
+                  dateLabel: "Apr 12",
+                  title: "Discovered Ursula K. Le Guin",
+                },
+              ]}
+            />
+            <RecordHighlightStrip
+              records={[
+                { key: "r1", label: "Longest session", value: "3h 20m" },
+              ]}
+            />
+            <ComparisonDeltaCard
+              label="Active hours"
+              currentValue="24h"
+              previousValue="18h"
+              baselineLabel="Previous month"
+              deltaText="+33%"
+              deltaPositive
+            />
+          </ChartFrame>
+        </div>
       </section>
     </main>
   );
