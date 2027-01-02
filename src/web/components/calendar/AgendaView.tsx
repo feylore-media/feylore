@@ -1,9 +1,11 @@
+import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { UpcomingEvent } from "@shared/upcoming";
 import { eventDay } from "@shared/upcoming";
+import { localTimeKey } from "@shared/timezone";
 import { EmptyState, LoadingState } from "../states";
 import { CalendarCover } from "./CalendarCover";
-import { MediaPreviewPopover } from "./MediaPreviewPopover";
+import { EventPreviewHoverCard } from "./EventPreviewHoverCard";
 import {
   buildAgendaSections,
   domainLabel,
@@ -16,9 +18,13 @@ import styles from "./calendar.module.css";
 export function AgendaView({
   events,
   loading,
+  timeZone = "UTC",
+  onSelectEvent,
 }: {
   events: UpcomingEvent[];
   loading: boolean;
+  timeZone?: string;
+  onSelectEvent?: (event: UpcomingEvent) => void;
 }) {
   const { t } = useTranslation("calendar");
 
@@ -29,7 +35,7 @@ export function AgendaView({
     );
   }
 
-  const sections = buildAgendaSections(events, t("tbd"));
+  const sections = buildAgendaSections(events, t("tbd"), timeZone);
 
   return (
     <div className={styles.sections}>
@@ -48,7 +54,12 @@ export function AgendaView({
           </div>
           <ul className={styles.events}>
             {section.events.map((event) => (
-              <EventRow key={event.id} event={event} />
+              <EventRow
+                key={event.id}
+                event={event}
+                timeZone={timeZone}
+                onSelectEvent={onSelectEvent}
+              />
             ))}
           </ul>
         </section>
@@ -57,20 +68,32 @@ export function AgendaView({
   );
 }
 
-function EventRow({ event }: { event: UpcomingEvent }) {
+function EventRow({
+  event,
+  timeZone,
+  onSelectEvent,
+}: {
+  event: UpcomingEvent;
+  timeZone: string;
+  onSelectEvent?: (event: UpcomingEvent) => void;
+}) {
   const { t } = useTranslation("calendar");
-  const day = eventDay(event);
+  const day = eventDay(event, timeZone);
   const reasons = reasonLabels(t, event.reasons);
+  const timeStr =
+    event.datePrecision === "timestamp" && event.startsAt
+      ? localTimeKey(new Date(event.startsAt), timeZone)
+      : null;
 
   return (
     <li className={styles.eventRow}>
-      <MediaPreviewPopover event={event}>
+      <EventPreviewHoverCard event={event}>
         <CalendarCover
           artworkFileId={event.artworkFileId}
           title={event.title ?? event.label}
           size="list"
         />
-      </MediaPreviewPopover>
+      </EventPreviewHoverCard>
       <div className={styles.eventBody}>
         <div className={styles.eventTop}>
           <span className={styles.eventKind}>
@@ -84,9 +107,22 @@ function EventRow({ event }: { event: UpcomingEvent }) {
             </span>
           ))}
         </div>
-        <p className={styles.eventTitle}>{event.title ?? event.label}</p>
+        {onSelectEvent ? (
+          <button
+            type="button"
+            className={styles.eventTitleButton}
+            onClick={() => onSelectEvent(event)}
+          >
+            {event.title ?? event.label}
+          </button>
+        ) : (
+          <Link to={event.href} className={styles.eventTitle}>
+            {event.title ?? event.label}
+          </Link>
+        )}
         <p className={styles.eventMeta}>
           {day ? formatDayHeader(day) : dateLine(event)}
+          {timeStr ? ` · ${timeStr}` : ""}
           {event.people.length > 0 &&
             ` · ${event.people.map((person) => person.name).join(", ")}`}
         </p>

@@ -9,7 +9,11 @@ export interface WikidataEntity {
 }
 
 export interface WikidataStatement {
-  mainsnak: { snaktype: string; property?: string; datavalue?: WikidataDatavalue };
+  mainsnak: {
+    snaktype: string;
+    property?: string;
+    datavalue?: WikidataDatavalue;
+  };
   rank?: string;
 }
 

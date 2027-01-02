@@ -39,7 +39,11 @@
 }
 
 .profile[data-bg-tone="tinted"] {
-  background-color: color-mix(in srgb, var(--profile-accent) 6%, var(--color-canvas));
+  background-color: color-mix(
+    in srgb,
+    var(--profile-accent) 6%,
+    var(--color-canvas)
+  );
 }
 
 .profile[data-pattern="dots"] {
@@ -179,7 +183,8 @@
 [data-avatar-frame="soft-glow"] :global(img),
 [data-avatar-frame="soft-glow"] :global(span) {
   border: 2px solid var(--profile-accent);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--profile-accent) 22%, transparent);
+  box-shadow: 0 0 0 4px
+    color-mix(in srgb, var(--profile-accent) 22%, transparent);
 }
 
 .identityBody {

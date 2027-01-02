@@ -177,6 +177,16 @@ async function main() {
   }, 15 * 60_000);
   presenceSweep.unref();
 
+  const reminderSweep = setInterval(() => {
+    void ctx.reminders.processDueReminders().catch(() => undefined);
+  }, 60_000);
+  reminderSweep.unref();
+
+  const digestSweep = setInterval(() => {
+    void ctx.reminders.processDueDigests().catch(() => undefined);
+  }, 15 * 60_000);
+  digestSweep.unref();
+
   const health = createServer(async (request, response) => {
     if (request.url !== "/health/ready") {
       response.writeHead(404).end();

@@ -58,6 +58,75 @@ function getOffsetFormatter(timeZone: string): Intl.DateTimeFormat {
   return fmt;
 }
 
+export function isValidIanaTimezone(tz: string): boolean {
+  return isValidIanaTimeZone(tz);
+}
+
+/**
+ * Resolve a local wall-clock date (`YYYY-MM-DD`) + time (`HH:MM`) in `timeZone`
+ * to a UTC `Date`. Handles DST spring-forward gaps by advancing forward and
+ * fall-back ambiguities by selecting the first (daylight) occurrence.
+ */
+export function zonedWallTimeToUtc(
+  dayIso: string,
+  timeHHMM: string,
+  timeZone: string = DEFAULT_TIMEZONE,
+): Date {
+  const safeTz = isValidIanaTimeZone(timeZone) ? timeZone : DEFAULT_TIMEZONE;
+  const [y, m, d] = dayIso.split("-").map((s) => Number.parseInt(s, 10));
+  const [hh, mm] = timeHHMM.split(":").map((s) => Number.parseInt(s, 10));
+  if (!y || !m || !d) return new Date();
+  const hour = Number.isFinite(hh) ? hh : 0;
+  const minute = Number.isFinite(mm) ? mm : 0;
+
+  if (safeTz === DEFAULT_TIMEZONE || safeTz === "Etc/UTC") {
+    return new Date(Date.UTC(y, m - 1, d, hour, minute, 0, 0));
+  }
+
+  let guess = Date.UTC(y, m - 1, d, hour, minute, 0, 0);
+  for (let i = 0; i < 3; i++) {
+    const offsetMs = getTimeZoneOffsetMs(new Date(guess), safeTz);
+    guess = Date.UTC(y, m - 1, d, hour, minute, 0, 0) - offsetMs;
+  }
+
+  // Verify whether `guess` lands in a spring-forward gap where wall clock jumped ahead.
+  const observed = getOffsetFormatter(safeTz).formatToParts(new Date(guess));
+  const obsVal = (type: string) =>
+    Number.parseInt(observed.find((p) => p.type === type)?.value ?? "0", 10);
+  const obsH = obsVal("hour") === 24 ? 0 : obsVal("hour");
+  const obsM = obsVal("minute");
+  const targetMinutes = hour * 60 + minute;
+  const observedMinutes = obsH * 60 + obsM;
+  if (
+    obsVal("year") === y &&
+    obsVal("month") === m &&
+    obsVal("day") === d &&
+    observedMinutes !== targetMinutes
+  ) {
+    // Advance past the gap if our guess fell on the earlier side
+    const deltaMs = (targetMinutes - observedMinutes) * 60_000;
+    if (deltaMs > 0) {
+      guess += deltaMs;
+    }
+  }
+  return new Date(guess);
+}
+
+/**
+ * Format a UTC `Date` or ISO timestamp as `HH:MM` (24h) in `timeZone`.
+ */
+export function localTimeKey(
+  date: Date,
+  timeZone: string = DEFAULT_TIMEZONE,
+): string {
+  const safeTz = isValidIanaTimeZone(timeZone) ? timeZone : DEFAULT_TIMEZONE;
+  const parts = getOffsetFormatter(safeTz).formatToParts(date);
+  const get = (type: string) =>
+    parts.find((p) => p.type === type)?.value ?? "00";
+  const h = get("hour") === "24" ? "00" : get("hour");
+  return `${h}:${get("minute")}`;
+}
+
 export const ianaTimezoneSchema = z
   .string()
   .min(1)

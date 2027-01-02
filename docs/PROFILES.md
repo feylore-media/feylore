@@ -51,8 +51,8 @@
 | 20 | `currently-watching` | **Implemented** | Authorized projection over `representationProgress` (`movie`, `tv_episode`, `show`), gated by `historyVisibility` & `isSubjectDisclosedToViewer` |
 | 21 | `reading-challenge-bingo` | **Implemented** | Active Bingo challenge progress widget (`src/web/components/profile/artifactRegistry.tsx`) |
 | 22 | `yearly-wrapped-summary` | **Deferred → Module 19** | Assigned to **Module 19 — Personal Stats** acceptance gate |
-| 23 | `upcoming-calendar` | **Deferred → Module 20** | Assigned to **Module 20 — Calendar & Upcoming** acceptance gate |
-| 24 | `wishlist-picks` | **Deferred → Module 20** | Assigned to **Module 20 — Wishlist & Acquisition** acceptance gate |
+| 23 | `upcoming-calendar` | **Implemented & Accepted (Module 20)** | Verified in Module 20 PG16 integration, benchmark, and browser acceptance |
+| 24 | `wishlist-picks` | **Implemented & Accepted (Module 20)** | Verified in Module 20 PG16 integration, benchmark, and browser acceptance |
 
 ---
 

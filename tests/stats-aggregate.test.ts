@@ -209,8 +209,8 @@ describe("aggregateFacts rating", () => {
     ]);
   });
 
-  it("caps highlights at the top 8 by rating, then recency", () => {
-    const rated = Array.from({ length: 10 }, (_, i) =>
+  it("caps highlights at the top 12 by rating, then recency", () => {
+    const rated = Array.from({ length: 14 }, (_, i) =>
       row({
         kind: "rated",
         subjectId: `book-${i}`,
@@ -224,7 +224,7 @@ describe("aggregateFacts rating", () => {
       }),
     );
     const result = aggregateFacts(rated, RANGE);
-    expect(result.highlights).toHaveLength(8);
+    expect(result.highlights).toHaveLength(12);
     expect(result.highlights[0]!.rating).toBe(5);
   });
 });

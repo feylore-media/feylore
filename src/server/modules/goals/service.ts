@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
@@ -859,6 +859,29 @@ export class GoalService {
       await this.achievements.setSourceLabel("goal", goalId, updated.title);
     }
     return updated;
+  }
+
+  async listUserCalendarGoals(userId: string) {
+    const joined = await this.db
+      .select({ goalId: schema.goalParticipants.goalId })
+      .from(schema.goalParticipants)
+      .where(eq(schema.goalParticipants.userId, userId));
+    const joinedIds = joined.map((r) => r.goalId);
+    const rows = await this.db
+      .select()
+      .from(schema.goals)
+      .where(
+        and(
+          isNull(schema.goals.archivedAt),
+          joinedIds.length > 0
+            ? or(
+                eq(schema.goals.userId, userId),
+                inArray(schema.goals.id, joinedIds),
+              )
+            : eq(schema.goals.userId, userId),
+        ),
+      );
+    return rows.map((r) => this.toPublic(r));
   }
 
   async delete(user: AuthUser, goalId: string) {

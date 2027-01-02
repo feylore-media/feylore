@@ -18,11 +18,7 @@ const MAX_GENRES = 10;
 const ASIN_PATTERN = /^B[\dA-Z]{9}$/i;
 
 function workSubjects(records: OpenLibraryRecords): string[] | undefined {
-  return (
-    records.work?.subjects ??
-    records.searchDoc?.subject ??
-    undefined
-  );
+  return records.work?.subjects ?? records.searchDoc?.subject ?? undefined;
 }
 
 function editionSubjects(records: OpenLibraryRecords): string[] | undefined {
@@ -79,9 +75,10 @@ function pickContributors(records: OpenLibraryRecords): string[] | undefined {
   return undefined;
 }
 
-function parseSeriesArray(
-  series: string[] | undefined,
-): { name?: string; position?: number } {
+function parseSeriesArray(series: string[] | undefined): {
+  name?: string;
+  position?: number;
+} {
   if (!series?.length) return {};
   let name: string | undefined;
   let position: number | undefined;
@@ -97,9 +94,10 @@ function parseSeriesArray(
   return { name, position };
 }
 
-function pickSeries(
-  records: OpenLibraryRecords,
-): { name?: string; position?: number } {
+function pickSeries(records: OpenLibraryRecords): {
+  name?: string;
+  position?: number;
+} {
   const parsed = parsedSubjects(records);
 
   if (records.edition) {
@@ -170,7 +168,9 @@ function pickAsin(records: OpenLibraryRecords): string | undefined {
   return undefined;
 }
 
-function collectIdentifiers(records: OpenLibraryRecords): BookIdentifierEntry[] {
+function collectIdentifiers(
+  records: OpenLibraryRecords,
+): BookIdentifierEntry[] {
   if (!records.edition) return [];
   const entries: BookIdentifierEntry[] = [];
   const seen = new Set<string>();
@@ -265,7 +265,9 @@ function pickOriginalLanguage(records: OpenLibraryRecords): string | undefined {
   return normalizeLanguageKey(original);
 }
 
-function pickPublicationCountry(records: OpenLibraryRecords): string | undefined {
+function pickPublicationCountry(
+  records: OpenLibraryRecords,
+): string | undefined {
   if (!records.edition) return undefined;
   const places = joinList(records.edition.publish_places);
   if (places) return places;
@@ -409,7 +411,9 @@ export function mapCanonicalFields(
   return payload;
 }
 
-export function resolveExternalId(records: OpenLibraryRecords): string | undefined {
+export function resolveExternalId(
+  records: OpenLibraryRecords,
+): string | undefined {
   return pickExternalId(records);
 }
 

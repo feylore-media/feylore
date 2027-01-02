@@ -246,6 +246,47 @@ export function registerVideoDomainRoutes(
 
   // --- Shared Planned Consumption (Watchlist / TBR) vs Acquisition Wishlist ---
 
+  const ALLOWED_PLANNED_SUBJECT_TYPES = new Set([
+    "book",
+    "audiobook",
+    "comic",
+    "album",
+    "movie",
+    "show",
+    "tv_show",
+    "podcast",
+  ]);
+
+  function requirePlannedPermission(
+    user: ReturnType<typeof requireAuth>,
+    subjectType: string,
+  ) {
+    switch (subjectType) {
+      case "book":
+        ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
+        break;
+      case "audiobook":
+        ctx.authz.require(user, PERMISSIONS.AUDIOBOOKS_READ);
+        break;
+      case "comic":
+        ctx.authz.require(user, PERMISSIONS.COMICS_READ);
+        break;
+      case "album":
+        ctx.authz.require(user, PERMISSIONS.MUSIC_READ);
+        break;
+      case "movie":
+        ctx.authz.require(user, PERMISSIONS.MOVIES_READ);
+        break;
+      case "show":
+      case "tv_show":
+        ctx.authz.require(user, PERMISSIONS.TV_READ);
+        break;
+      case "podcast":
+        ctx.authz.require(user, PERMISSIONS.PODCASTS_READ);
+        break;
+    }
+  }
+
   app.get("/api/v1/planned", async (request) => {
     const user = requireAuth(request);
     const query = z
@@ -254,8 +295,12 @@ export function registerVideoDomainRoutes(
         subjectType: z.string().min(1).max(40).optional(),
       })
       .parse(request.query);
-    if (query.subjectType === "comic")
-      ctx.authz.require(user, PERMISSIONS.COMICS_READ);
+    if (query.subjectType) {
+      if (!ALLOWED_PLANNED_SUBJECT_TYPES.has(query.subjectType)) {
+        return { data: [] };
+      }
+      requirePlannedPermission(user, query.subjectType);
+    }
     let data = await ctx.videoDomain.listPlannedItems(user.id, query);
     if (!query.subjectType) {
       const comicIds = data
@@ -277,8 +322,17 @@ export function registerVideoDomainRoutes(
         subjectId: z.string().min(1).max(64),
       })
       .parse(request.params);
+    if (!ALLOWED_PLANNED_SUBJECT_TYPES.has(params.subjectType)) {
+      throw new z.ZodError([
+        {
+          code: "custom",
+          path: ["subjectType"],
+          message: "Unsupported planned subject type",
+        },
+      ]);
+    }
+    requirePlannedPermission(user, params.subjectType);
     if (params.subjectType === "comic") {
-      ctx.authz.require(user, PERMISSIONS.COMICS_READ);
       await ctx.comics.getForUser(user.id, params.subjectId);
     }
     const body = upsertPlannedItemSchema.parse(request.body ?? {});
@@ -301,8 +355,11 @@ export function registerVideoDomainRoutes(
           subjectId: z.string().min(1).max(64),
         })
         .parse(request.params);
+      if (!ALLOWED_PLANNED_SUBJECT_TYPES.has(params.subjectType)) {
+        return reply.status(204).send();
+      }
+      requirePlannedPermission(user, params.subjectType);
       if (params.subjectType === "comic") {
-        ctx.authz.require(user, PERMISSIONS.COMICS_READ);
         await ctx.comics.getForUser(user.id, params.subjectId);
       }
       const query = z

@@ -181,7 +181,8 @@ export function releaseGroupToPayload(
   if (rg.title) payload.title = rg.title;
   if (rg["first-release-date"]) payload.releaseDate = rg["first-release-date"];
   if (rg.disambiguation) payload.description = rg.disambiguation;
-  if (rg["primary-type"]) payload.releaseType = rg["primary-type"].toLowerCase();
+  if (rg["primary-type"])
+    payload.releaseType = rg["primary-type"].toLowerCase();
   if (rg["secondary-types"]?.length) {
     payload.secondaryTypes = rg["secondary-types"].map((s) =>
       s.toLowerCase().replace(/[\s-]+/g, "_"),

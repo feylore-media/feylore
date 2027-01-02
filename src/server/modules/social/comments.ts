@@ -48,7 +48,10 @@ export class SocialCommentService {
         where: eq(schema.userProfiles.userId, targetId),
         columns: { cosmetics: true },
       });
-      if (normalizeProfileCosmetics(profileRow?.cosmetics).commentsEnabled === false) {
+      if (
+        normalizeProfileCosmetics(profileRow?.cosmetics).commentsEnabled ===
+        false
+      ) {
         throw new ForbiddenError("Comments are disabled on this profile");
       }
       return;

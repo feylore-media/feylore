@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import type { ProfileService } from "../users/profile-service.js";
@@ -1902,6 +1902,127 @@ export async function resolveArtifactData(
         disclosure,
         sharedClubCache,
       );
+    case "upcoming-calendar": {
+      const allowed = await canAccessAudience(
+        deps.profiles,
+        viewerId,
+        ownerId,
+        disclosure.activityVisibility,
+        sharedClubCache,
+      );
+      if (!allowed) return null;
+      const limit = Math.min(Math.max(Number(config.limit ?? 5), 1), 10);
+      const today = new Date().toISOString().slice(0, 10);
+      const rows = await db
+        .select({
+          id: schema.workReleaseDates.id,
+          workType: schema.workReleaseDates.workType,
+          workId: schema.workReleaseDates.workId,
+          releaseDate: schema.workReleaseDates.releaseDate,
+          releaseBucket: schema.workReleaseDates.releaseBucket,
+          releaseWindowLabel: schema.workReleaseDates.releaseWindowLabel,
+          status: schema.workReleaseDates.status,
+        })
+        .from(schema.workReleaseDates)
+        .innerJoin(
+          schema.libraryMemberships,
+          and(
+            eq(schema.libraryMemberships.userId, ownerId),
+            eq(
+              schema.libraryMemberships.targetType,
+              schema.workReleaseDates.workType,
+            ),
+            eq(
+              schema.libraryMemberships.targetId,
+              schema.workReleaseDates.workId,
+            ),
+          ),
+        )
+        .where(gte(schema.workReleaseDates.releaseBucket, today))
+        .orderBy(asc(schema.workReleaseDates.releaseBucket))
+        .limit(limit * 3);
+
+      const items: Array<Record<string, unknown>> = [];
+      for (const r of rows) {
+        if (items.length >= limit) break;
+        const disclosed = await isSubjectDisclosedToViewer(
+          db,
+          viewerId,
+          ownerId,
+          r.workType,
+          r.workId,
+          deps,
+        );
+        if (!disclosed) continue;
+        items.push({
+          id: r.id,
+          domain: r.workType,
+          workId: r.workId,
+          date: r.releaseDate ?? r.releaseWindowLabel ?? r.releaseBucket,
+          status: r.status,
+          href: `/${r.workType === "album" ? "music/albums" : r.workType === "show" ? "tv/shows" : `${r.workType}s`}/${r.workId}`,
+        });
+      }
+      return items.length > 0 ? { items } : null;
+    }
+    case "wishlist-picks": {
+      const limit = Math.min(Math.max(Number(config.limit ?? 6), 1), 12);
+      const wishlistId =
+        typeof config.wishlistId === "string" ? config.wishlistId : null;
+      const wlRows = await db
+        .select()
+        .from(schema.wishlists)
+        .where(
+          wishlistId
+            ? and(
+                eq(schema.wishlists.id, wishlistId),
+                eq(schema.wishlists.ownerUserId, ownerId),
+              )
+            : eq(schema.wishlists.ownerUserId, ownerId),
+        );
+      const visibleWishlistIds: string[] = [];
+      for (const wl of wlRows) {
+        const ok = await canAccessAudience(
+          deps.profiles,
+          viewerId,
+          ownerId,
+          wl.visibility as "private" | "followers" | "app",
+          sharedClubCache,
+        );
+        if (ok) visibleWishlistIds.push(wl.id);
+      }
+      if (visibleWishlistIds.length === 0) return null;
+
+      const wItems = await db
+        .select()
+        .from(schema.wishlistItems)
+        .where(
+          and(
+            inArray(schema.wishlistItems.wishlistId, visibleWishlistIds),
+            inArray(schema.wishlistItems.status, [
+              "wanted",
+              "announced",
+              "preordered",
+              "ordered",
+            ]),
+          ),
+        )
+        .orderBy(asc(schema.wishlistItems.priority))
+        .limit(limit);
+
+      if (wItems.length === 0) return null;
+      return {
+        items: wItems.map((it) => ({
+          id: it.id,
+          title: it.titleSnapshot,
+          creator: it.creatorSnapshot,
+          medium: it.acquisitionMedium,
+          desiredFormat: it.desiredFormat,
+          status: it.status,
+          artworkFileId: it.artworkFileId,
+        })),
+      };
+    }
     default:
       return null;
   }

@@ -9,7 +9,10 @@ export function extractTextValue(
     return trimmed || undefined;
   }
   if (Array.isArray(value)) {
-    const joined = value.map((v) => String(v).trim()).filter(Boolean).join(" ");
+    const joined = value
+      .map((v) => String(v).trim())
+      .filter(Boolean)
+      .join(" ");
     return joined || undefined;
   }
   const obj = value as OpenLibraryTextValue;
@@ -20,7 +23,9 @@ export function extractTextValue(
   return undefined;
 }
 
-export function normalizeLanguageKey(key: string | undefined): string | undefined {
+export function normalizeLanguageKey(
+  key: string | undefined,
+): string | undefined {
   if (!key) return undefined;
   const trimmed = key.trim();
   if (!trimmed) return undefined;
@@ -28,7 +33,9 @@ export function normalizeLanguageKey(key: string | undefined): string | undefine
   return (match?.[1] ?? trimmed).trim() || undefined;
 }
 
-export function coverUrlFromId(coverId: number | undefined): string | undefined {
+export function coverUrlFromId(
+  coverId: number | undefined,
+): string | undefined {
   if (coverId === undefined || coverId === null || !Number.isFinite(coverId)) {
     return undefined;
   }
@@ -48,7 +55,10 @@ export function isNumericSeriesToken(value: string): boolean {
 
 export function joinList(values: string[] | undefined): string | undefined {
   if (!values?.length) return undefined;
-  const joined = values.map((v) => v.trim()).filter(Boolean).join(", ");
+  const joined = values
+    .map((v) => v.trim())
+    .filter(Boolean)
+    .join(", ");
   return joined || undefined;
 }
 
@@ -65,7 +75,9 @@ export function serializeRawValue(
 }
 
 /** Strip Open Library path prefix, returning bare OL IDs like OL18931307W. */
-export function bareOpenLibraryKey(key: string | undefined): string | undefined {
+export function bareOpenLibraryKey(
+  key: string | undefined,
+): string | undefined {
   if (!key) return undefined;
   const trimmed = key.trim();
   if (!trimmed) return undefined;

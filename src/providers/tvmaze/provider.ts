@@ -64,7 +64,9 @@ function stripHtmlTags(html: string | null | undefined): string | undefined {
   return cleaned || undefined;
 }
 
-export function mapTvmazeShowToResult(show: TvmazeShowResponse): MetadataProviderResult {
+export function mapTvmazeShowToResult(
+  show: TvmazeShowResponse,
+): MetadataProviderResult {
   const network = show.network?.name ?? show.webChannel?.name ?? undefined;
   const runtimeMinutes = show.averageRuntime ?? show.runtime ?? undefined;
   const cast = (show._embedded?.cast ?? [])
@@ -83,6 +85,7 @@ export function mapTvmazeShowToResult(show: TvmazeShowResponse): MetadataProvide
     episodeNumber: ep.number ?? 0,
     title: ep.name,
     airDate: ep.airdate || undefined,
+    airTimestamp: (ep as { airstamp?: string }).airstamp || undefined,
     runtimeSeconds: ep.runtime ? ep.runtime * 60 : undefined,
     description: stripHtmlTags(ep.summary),
   }));

@@ -24,7 +24,7 @@ function partialTitle(event: UpcomingEvent, tbdLabel: string): string {
     const [year, monthIndex] = bucket.split("-").map(Number);
     return new Date(Date.UTC(year, monthIndex - 1, 1)).toLocaleDateString(
       undefined,
-      { month: "long", year: "numeric" },
+      { month: "long", year: "numeric", timeZone: "UTC" },
     );
   }
   if (bucket && bucket.length === 4 && bucket !== "0000") return bucket;
@@ -34,6 +34,7 @@ function partialTitle(event: UpcomingEvent, tbdLabel: string): string {
 export function buildAgendaSections(
   events: UpcomingEvent[],
   tbdLabel = "TBD",
+  timeZone = "UTC",
 ): CalendarSection[] {
   const grouped = new Map<
     string,
@@ -45,7 +46,7 @@ export function buildAgendaSections(
     }
   >();
   for (const event of events) {
-    const day = eventDay(event);
+    const day = eventDay(event, event.timezone ?? timeZone);
     if (day) {
       const existing = grouped.get(day);
       if (existing) {
@@ -117,7 +118,7 @@ export function bucketLabel(bucket: string | null | undefined): string {
     const [year, monthIndex] = bucket.split("-").map(Number);
     return new Date(Date.UTC(year, monthIndex - 1, 1)).toLocaleDateString(
       undefined,
-      { month: "long", year: "numeric" },
+      { month: "long", year: "numeric", timeZone: "UTC" },
     );
   }
   if (bucket.length === 4 && bucket !== "0000") return bucket;

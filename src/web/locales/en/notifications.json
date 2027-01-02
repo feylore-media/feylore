@@ -44,5 +44,11 @@
   "typeIngestionReport": "Import report",
   "typeIngestionReportName": "Import summaries and exceptions",
   "typeMaintenanceReport": "Maintenance",
-  "typeMaintenanceReportName": "Maintenance exceptions"
+  "typeMaintenanceReportName": "Maintenance exceptions",
+  "categoryCalendar": "Calendar & Upcoming",
+  "calendarReminder": "Event reminders",
+  "calendarRelease": "Release alerts",
+  "calendarReleaseChange": "Release changes",
+  "calendarWishlistRelease": "Wishlist releases",
+  "calendarDigest": "Upcoming digest"
 }

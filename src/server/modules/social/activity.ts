@@ -260,13 +260,24 @@ export class SocialActivityProjectionService {
             ),
           ),
         this.db
-          .select({ userId: schema.userPlannedItems.userId })
-          .from(schema.userPlannedItems)
+          .select({ userId: schema.wishlists.ownerUserId })
+          .from(schema.wishlistItems)
+          .innerJoin(
+            schema.wishlists,
+            eq(schema.wishlistItems.wishlistId, schema.wishlists.id),
+          )
           .where(
             and(
-              inArray(schema.userPlannedItems.userId, friendIds),
-              eq(schema.userPlannedItems.subjectType, workType),
-              eq(schema.userPlannedItems.subjectId, workId),
+              inArray(schema.wishlists.ownerUserId, friendIds),
+              eq(schema.wishlistItems.subjectType, workType),
+              eq(schema.wishlistItems.subjectId, workId),
+              ne(schema.wishlists.visibility, "private"),
+              inArray(schema.wishlistItems.status, [
+                "wanted",
+                "announced",
+                "preordered",
+                "ordered",
+              ]),
             ),
           ),
         this.db

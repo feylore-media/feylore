@@ -1,4 +1,15 @@
-import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "../../db/client.js";
 import * as s from "../../db/schema.js";
@@ -24,7 +35,7 @@ export class ClubUpcomingService {
     if (!user.permissions.has(PERMISSIONS.CLUBS_READ)) return [];
     const clubs = await this.clubsForUser(user);
     const end = new Date(now.getTime() + 90 * 86400000);
-    return this.project(clubs, now, end, limit);
+    return this.project(clubs, now, end, limit, user.id);
   }
 
   /** All club events whose date falls anywhere within [from, to]. */
@@ -36,7 +47,7 @@ export class ClubUpcomingService {
   ): Promise<ClubEvent[]> {
     if (!user.permissions.has(PERMISSIONS.CLUBS_READ)) return [];
     const clubs = await this.clubsForUser(user);
-    return this.project(clubs, from, to, limit);
+    return this.project(clubs, from, to, limit, user.id);
   }
 
   private async clubsForUser(
@@ -45,17 +56,11 @@ export class ClubUpcomingService {
     return this.db
       .select({ id: s.clubs.id, name: s.clubs.name })
       .from(s.clubs)
-      .leftJoin(
+      .innerJoin(
         s.clubMembers,
         and(
           eq(s.clubMembers.clubId, s.clubs.id),
           eq(s.clubMembers.userId, user.id),
-        ),
-      )
-      .where(
-        or(
-          eq(s.clubs.visibility, "public"),
-          sql`${s.clubMembers.userId} IS NOT NULL`,
         ),
       );
   }
@@ -65,8 +70,37 @@ export class ClubUpcomingService {
     from: Date,
     to: Date,
     limit: number,
+    userId?: string,
   ): Promise<ClubEvent[]> {
-    if (!clubs.length) return [];
+    const standaloneParties = userId
+      ? await this.db
+          .selectDistinct({ party: s.playbackParties })
+          .from(s.playbackParties)
+          .leftJoin(
+            s.playbackPartyParticipants,
+            and(
+              eq(s.playbackPartyParticipants.partyId, s.playbackParties.id),
+              eq(s.playbackPartyParticipants.userId, userId),
+            ),
+          )
+          .where(
+            and(
+              isNull(s.playbackParties.clubId),
+              inArray(s.playbackParties.status, ["scheduled", "active"]),
+              or(
+                eq(s.playbackParties.hostUserId, userId),
+                and(
+                  eq(s.playbackPartyParticipants.userId, userId),
+                  ne(s.playbackPartyParticipants.rsvpStatus, "declined"),
+                ),
+              ),
+              sql`COALESCE(${s.playbackParties.scheduledStartAt}, ${s.playbackParties.startedAt}) >= ${from} AND COALESCE(${s.playbackParties.scheduledStartAt}, ${s.playbackParties.startedAt}) <= ${to}`,
+            ),
+          )
+          .limit(limit)
+      : [];
+
+    if (!clubs.length && standaloneParties.length === 0) return [];
     const ids = clubs.map((club) => club.id);
     const names = new Map(clubs.map((club) => [club.id, club.name]));
     const readWindow = (dateColumn: AnyPgColumn) =>
@@ -107,73 +141,75 @@ export class ClubUpcomingService {
       votingOpens,
       votingCloses,
       watchParties,
-    ] = await Promise.all([
-      readWindow(s.clubReads.startDate),
-      readWindow(s.clubReads.targetEndDate),
-      this.db
-        .select({
-          occurrence: s.clubScheduleOccurrences,
-          readStatus: s.clubReads.status,
-          eventKind: s.clubSchedules.eventKind,
-        })
-        .from(s.clubScheduleOccurrences)
-        .innerJoin(
-          s.clubSchedules,
-          eq(s.clubScheduleOccurrences.scheduleId, s.clubSchedules.id),
-        )
-        .leftJoin(
-          s.clubReads,
-          eq(s.clubScheduleOccurrences.clubReadId, s.clubReads.id),
-        )
-        .where(
-          and(
-            inArray(s.clubScheduleOccurrences.clubId, ids),
-            inArray(s.clubScheduleOccurrences.status, ["upcoming", "open"]),
-            eq(s.clubSchedules.status, "active"),
-            or(
-              isNull(s.clubReads.id),
-              inArray(s.clubReads.status, ["active", "scheduled"]),
-            ),
-            gt(s.clubScheduleOccurrences.scheduledAt, from),
-            lte(s.clubScheduleOccurrences.scheduledAt, to),
-          ),
-        )
-        .orderBy(
-          asc(s.clubScheduleOccurrences.scheduledAt),
-          asc(s.clubScheduleOccurrences.id),
-        )
-        .limit(limit),
-      roundWindow(s.clubSelectionRounds.nominationStartsAt, ["draft"]),
-      roundWindow(s.clubSelectionRounds.nominationEndsAt, [
-        "draft",
-        "nominations_open",
-      ]),
-      roundWindow(s.clubSelectionRounds.votingStartsAt, [
-        "draft",
-        "nominations_closed",
-      ]),
-      roundWindow(s.clubSelectionRounds.votingEndsAt, [
-        "draft",
-        "nominations_open",
-        "nominations_closed",
-        "voting_open",
-      ]),
-      this.db
-        .select()
-        .from(s.playbackParties)
-        .where(
-          and(
-            inArray(s.playbackParties.clubId, ids),
-            inArray(s.playbackParties.status, ["scheduled", "active"]),
-            sql`COALESCE(${s.playbackParties.scheduledStartAt}, ${s.playbackParties.startedAt}) >= ${from} AND COALESCE(${s.playbackParties.scheduledStartAt}, ${s.playbackParties.startedAt}) <= ${to}`,
-          ),
-        )
-        .orderBy(
-          asc(s.playbackParties.scheduledStartAt),
-          asc(s.playbackParties.id),
-        )
-        .limit(limit),
-    ]);
+    ] = ids.length
+      ? await Promise.all([
+          readWindow(s.clubReads.startDate),
+          readWindow(s.clubReads.targetEndDate),
+          this.db
+            .select({
+              occurrence: s.clubScheduleOccurrences,
+              readStatus: s.clubReads.status,
+              eventKind: s.clubSchedules.eventKind,
+            })
+            .from(s.clubScheduleOccurrences)
+            .innerJoin(
+              s.clubSchedules,
+              eq(s.clubScheduleOccurrences.scheduleId, s.clubSchedules.id),
+            )
+            .leftJoin(
+              s.clubReads,
+              eq(s.clubScheduleOccurrences.clubReadId, s.clubReads.id),
+            )
+            .where(
+              and(
+                inArray(s.clubScheduleOccurrences.clubId, ids),
+                inArray(s.clubScheduleOccurrences.status, ["upcoming", "open"]),
+                eq(s.clubSchedules.status, "active"),
+                or(
+                  isNull(s.clubReads.id),
+                  inArray(s.clubReads.status, ["active", "scheduled"]),
+                ),
+                gte(s.clubScheduleOccurrences.scheduledAt, from),
+                lte(s.clubScheduleOccurrences.scheduledAt, to),
+              ),
+            )
+            .orderBy(
+              asc(s.clubScheduleOccurrences.scheduledAt),
+              asc(s.clubScheduleOccurrences.id),
+            )
+            .limit(limit),
+          roundWindow(s.clubSelectionRounds.nominationStartsAt, ["draft"]),
+          roundWindow(s.clubSelectionRounds.nominationEndsAt, [
+            "draft",
+            "nominations_open",
+          ]),
+          roundWindow(s.clubSelectionRounds.votingStartsAt, [
+            "draft",
+            "nominations_closed",
+          ]),
+          roundWindow(s.clubSelectionRounds.votingEndsAt, [
+            "draft",
+            "nominations_open",
+            "nominations_closed",
+            "voting_open",
+          ]),
+          this.db
+            .select()
+            .from(s.playbackParties)
+            .where(
+              and(
+                inArray(s.playbackParties.clubId, ids),
+                inArray(s.playbackParties.status, ["scheduled", "active"]),
+                sql`COALESCE(${s.playbackParties.scheduledStartAt}, ${s.playbackParties.startedAt}) >= ${from} AND COALESCE(${s.playbackParties.scheduledStartAt}, ${s.playbackParties.startedAt}) <= ${to}`,
+              ),
+            )
+            .orderBy(
+              asc(s.playbackParties.scheduledStartAt),
+              asc(s.playbackParties.id),
+            )
+            .limit(limit),
+        ])
+      : [[], [], [], [], [], [], [], []];
     const reads = [
       ...new Map(
         [...readStarts, ...readEnds].map((row) => [row.id, row]),
@@ -303,6 +339,22 @@ export class ClubUpcomingService {
         `/clubs/${party.clubId}/watch-parties/${party.id}`,
         party.clubReadId ?? null,
       );
+    }
+    for (const { party } of standaloneParties) {
+      const partyAt = party.scheduledStartAt ?? party.startedAt;
+      if (!partyAt || partyAt < from || partyAt > to) continue;
+      events.push({
+        id: `watch_party:${party.id}`,
+        clubId: "",
+        clubReadId: null,
+        kind: "watch_party",
+        startsAt: partyAt.toISOString(),
+        label:
+          party.status === "active"
+            ? `Watch party live: ${party.title}`
+            : `Watch party: ${party.title}`,
+        href: `/watch-party/${party.id}`,
+      });
     }
     return events
       .sort(

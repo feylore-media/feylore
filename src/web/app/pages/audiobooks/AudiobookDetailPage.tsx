@@ -284,10 +284,7 @@ export function AudiobookDetailPage() {
         workTitle={audiobook.title}
       />
       <WorkSocialContextSection workType="audiobook" workId={audiobook.id} />
-      <WorkSocialContextSection
-        workType="audiobook"
-        workId={audiobook.id}
-      />
+      <WorkSocialContextSection workType="audiobook" workId={audiobook.id} />
     </div>
   );
 }

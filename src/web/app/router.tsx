@@ -77,6 +77,9 @@ import {
 } from "./pages/ChallengePages";
 import { AchievementsPage } from "./pages/AchievementsPage";
 import { CalendarPage } from "./pages/CalendarPage";
+import { UpcomingPage } from "./pages/UpcomingPage";
+import { WishlistPage } from "./pages/WishlistPage";
+import { FollowingPage } from "./pages/FollowingPage";
 const JournalPage = lazy(() =>
   import("./pages/JournalPage").then((m) => ({ default: m.JournalPage })),
 );
@@ -822,6 +825,10 @@ function Bootstrap() {
           }
         />
         <Route path="calendar" element={<CalendarPage />} />
+        <Route path="calendar/following" element={<FollowingPage />} />
+        <Route path="upcoming" element={<UpcomingPage />} />
+        <Route path="wishlist" element={<WishlistPage />} />
+        <Route path="wishlist/:wishlistId" element={<WishlistPage />} />
         <Route
           path="journal/:tab"
           element={

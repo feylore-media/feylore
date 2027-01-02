@@ -1,4 +1,8 @@
 import type { GoalPeriod } from "./goal-registry.js";
+import { isValidIanaTimeZone } from "./timezone.js";
+
+export { isValidIanaTimeZone as isValidIanaTimezone } from "./timezone.js";
+const isValidIanaTimezone = isValidIanaTimeZone;
 
 export const GOAL_RECURRENCE_KINDS = [
   "none",
@@ -14,21 +18,18 @@ export interface ResolvedGoalPeriod extends GoalPeriod {
   periodKey: string;
 }
 
-export function isValidIanaTimezone(tz: string): boolean {
-  try {
-    Intl.DateTimeFormat("en-US", { timeZone: tz });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** Extract YYYY-MM-DD and weekday in the given IANA timezone (DST-safe). */
 export function getLocalDateParts(
   date: Date,
   timezone = "UTC",
-): { year: number; month: number; day: number; weekday: number; dateKey: string } {
-  const tz = isValidIanaTimezone(timezone) ? timezone : "UTC";
+): {
+  year: number;
+  month: number;
+  day: number;
+  weekday: number;
+  dateKey: string;
+} {
+  const tz = isValidIanaTimeZone(timezone) ? timezone : "UTC";
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: tz,
     year: "numeric",
@@ -99,16 +100,30 @@ export function zonedMidnightToUtc(
     second: "2-digit",
     hour12: false,
   }).formatToParts(exact);
-  const ch =
-    Number.parseInt(checkParts.find((p) => p.type === "hour")?.value ?? "0", 10);
+  const ch = Number.parseInt(
+    checkParts.find((p) => p.type === "hour")?.value ?? "0",
+    10,
+  );
   const cHour = ch === 24 ? 0 : ch;
   const cLocal = Date.UTC(
-    Number.parseInt(checkParts.find((p) => p.type === "year")?.value ?? "0", 10),
-    Number.parseInt(checkParts.find((p) => p.type === "month")?.value ?? "0", 10) - 1,
+    Number.parseInt(
+      checkParts.find((p) => p.type === "year")?.value ?? "0",
+      10,
+    ),
+    Number.parseInt(
+      checkParts.find((p) => p.type === "month")?.value ?? "0",
+      10,
+    ) - 1,
     Number.parseInt(checkParts.find((p) => p.type === "day")?.value ?? "0", 10),
     cHour,
-    Number.parseInt(checkParts.find((p) => p.type === "minute")?.value ?? "0", 10),
-    Number.parseInt(checkParts.find((p) => p.type === "second")?.value ?? "0", 10),
+    Number.parseInt(
+      checkParts.find((p) => p.type === "minute")?.value ?? "0",
+      10,
+    ),
+    Number.parseInt(
+      checkParts.find((p) => p.type === "second")?.value ?? "0",
+      10,
+    ),
   );
   const diff = cLocal - approxUtc;
   return diff === 0 ? exact : new Date(exact.getTime() - diff);
@@ -129,9 +144,10 @@ export function resolveGoalPeriodWindow(
   referenceDate: Date = new Date(),
 ): ResolvedGoalPeriod {
   const kind = input.recurrenceKind ?? "none";
-  const tz = input.timezone && isValidIanaTimezone(input.timezone)
-    ? input.timezone
-    : "UTC";
+  const tz =
+    input.timezone && isValidIanaTimezone(input.timezone)
+      ? input.timezone
+      : "UTC";
 
   if (kind === "none") {
     const startKey = input.startsAt ? input.startsAt.slice(0, 10) : "open";
@@ -159,7 +175,9 @@ export function resolveGoalPeriodWindow(
 
   if (kind === "daily") {
     const start = zonedMidnightToUtc(local.year, local.month, local.day, tz);
-    const nextDay = new Date(Date.UTC(local.year, local.month - 1, local.day + 1));
+    const nextDay = new Date(
+      Date.UTC(local.year, local.month - 1, local.day + 1),
+    );
     const end = zonedMidnightToUtc(
       nextDay.getUTCFullYear(),
       nextDay.getUTCMonth() + 1,
@@ -240,12 +258,16 @@ export function listHistoricalGoalPeriods(
   count = 6,
   referenceDate: Date = new Date(),
 ): ResolvedGoalPeriod[] {
-  if (input.recurrenceKind === "none" || input.recurrenceKind === "rolling_days") {
+  if (
+    input.recurrenceKind === "none" ||
+    input.recurrenceKind === "rolling_days"
+  ) {
     return [resolveGoalPeriodWindow(input, referenceDate)];
   }
-  const tz = input.timezone && isValidIanaTimezone(input.timezone)
-    ? input.timezone
-    : "UTC";
+  const tz =
+    input.timezone && isValidIanaTimezone(input.timezone)
+      ? input.timezone
+      : "UTC";
   const local = getLocalDateParts(referenceDate, tz);
   const periods: ResolvedGoalPeriod[] = [];
   const bounded = Math.min(Math.max(count, 1), 24);
@@ -255,14 +277,20 @@ export function listHistoricalGoalPeriods(
     if (input.recurrenceKind === "daily") {
       ref = new Date(Date.UTC(local.year, local.month - 1, local.day - i, 12));
     } else if (input.recurrenceKind === "weekly") {
-      ref = new Date(Date.UTC(local.year, local.month - 1, local.day - i * 7, 12));
+      ref = new Date(
+        Date.UTC(local.year, local.month - 1, local.day - i * 7, 12),
+      );
     } else if (input.recurrenceKind === "monthly") {
       ref = new Date(Date.UTC(local.year, local.month - 1 - i, 15, 12));
     } else {
       ref = new Date(Date.UTC(local.year - i, 6, 1, 12));
     }
     const win = resolveGoalPeriodWindow(input, ref);
-    if (input.startsAt && win.endsAt && new Date(win.endsAt) <= new Date(input.startsAt)) {
+    if (
+      input.startsAt &&
+      win.endsAt &&
+      new Date(win.endsAt) <= new Date(input.startsAt)
+    ) {
       break;
     }
     periods.push(win);
@@ -287,7 +315,9 @@ export function computeActiveDayStreaks(
     const d = ts instanceof Date ? ts : new Date(ts);
     if (Number.isNaN(d.getTime())) continue;
     const parts = getLocalDateParts(d, timezone);
-    const dayNum = Math.floor(Date.UTC(parts.year, parts.month - 1, parts.day) / 86_400_000);
+    const dayNum = Math.floor(
+      Date.UTC(parts.year, parts.month - 1, parts.day) / 86_400_000,
+    );
     dayNumbers.add(dayNum);
   }
   if (dayNumbers.size === 0) {
@@ -320,5 +350,9 @@ export function computeActiveDayStreaks(
     cursor -= 1;
   }
 
-  return { currentStreak: current, longestStreak: longest, activeDays: dayNumbers.size };
+  return {
+    currentStreak: current,
+    longestStreak: longest,
+    activeDays: dayNumbers.size,
+  };
 }

@@ -991,12 +991,18 @@ describe("profile platform API", () => {
       });
       expect(bobViewRes.statusCode).toBe(200);
       const bobView = bobViewRes.json().data as {
-        relationship: { isFollowing: boolean; isFollower: boolean; isFriend: boolean };
+        relationship: {
+          isFollowing: boolean;
+          isFollower: boolean;
+          isFriend: boolean;
+        };
         federation: { instanceEnabled: boolean; userEnabled: boolean };
         sharedInterests: {
           commonFavorites: Array<{ subjectId: string; title: string }>;
         };
-        mediaPreferences: { topDomains: Array<{ domain: string; count: number }> } | null;
+        mediaPreferences: {
+          topDomains: Array<{ domain: string; count: number }>;
+        } | null;
         artifacts: Array<{
           artifactType: string;
           data: { items?: Array<{ id: string; content: string }> } | null;

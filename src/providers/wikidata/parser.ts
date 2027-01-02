@@ -17,7 +17,8 @@ export interface WikidataIdentifierCandidate {
   identifier: string;
 }
 
-const COMMONS_FILE_PATH_BASE = "https://commons.wikimedia.org/wiki/Special:FilePath/";
+const COMMONS_FILE_PATH_BASE =
+  "https://commons.wikimedia.org/wiki/Special:FilePath/";
 
 export function englishLabelOf(entity: WikidataEntity): string | null {
   const label = entity.labels?.en?.value;
@@ -125,18 +126,25 @@ export function referencedQids(entity: WikidataEntity): string[] {
 
 function safeSegment(value: string): string | null {
   const trimmed = value.trim();
-  return trimmed && !/[/?#\\\s]/.test(trimmed) ? encodeURIComponent(trimmed) : null;
+  return trimmed && !/[/?#\\\s]/.test(trimmed)
+    ? encodeURIComponent(trimmed)
+    : null;
 }
 
 function wikipediaUrl(entity: WikidataEntity): string | null {
   const title = entity.sitelinks?.enwiki?.title;
-  return title ? `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replaceAll(" ", "_"))}` : null;
+  return title
+    ? `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replaceAll(" ", "_"))}`
+    : null;
 }
 
-export function wikidataLinkCandidates(entity: WikidataEntity): WikidataLinkCandidate[] {
+export function wikidataLinkCandidates(
+  entity: WikidataEntity,
+): WikidataLinkCandidate[] {
   const links: WikidataLinkCandidate[] = [];
   const wikipedia = wikipediaUrl(entity);
-  if (wikipedia) links.push({ kind: "wikipedia", label: "Wikipedia", url: wikipedia });
+  if (wikipedia)
+    links.push({ kind: "wikipedia", label: "Wikipedia", url: wikipedia });
   const mapped: Array<[string, PersonLinkKind, string, string]> = [
     ["P345", "imdb", "IMDb", "https://www.imdb.com/name/"],
     ["P434", "musicbrainz", "MusicBrainz", "https://musicbrainz.org/artist/"],
@@ -154,7 +162,9 @@ export function wikidataLinkCandidates(entity: WikidataEntity): WikidataLinkCand
   return links;
 }
 
-export function wikidataIdentifierCandidates(entity: WikidataEntity): WikidataIdentifierCandidate[] {
+export function wikidataIdentifierCandidates(
+  entity: WikidataEntity,
+): WikidataIdentifierCandidate[] {
   const identifiers: WikidataIdentifierCandidate[] = [
     { provider: "wikidata", identifier: entity.id },
   ];

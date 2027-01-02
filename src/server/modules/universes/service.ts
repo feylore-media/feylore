@@ -1347,7 +1347,7 @@ export class UniverseService {
         title: s.title,
         releaseDate: s.premiereDate,
         releaseLabel: s.premiereDate ?? "Upcoming",
-        href: `/tv/${s.slug}`,
+        href: `/tv/shows/${s.slug}`,
         artworkFileId: s.coverFileId,
         reason: "Upcoming series premiere",
       });
@@ -1401,11 +1401,11 @@ export class UniverseService {
         pub_date: string;
       }>(
         `SELECT b.id, b.slug, b.title, b.cover_file_id,
-                COALESCE(mr.payload->>'publishedDate', mr.payload->>'releaseDate') AS pub_date
+                COALESCE(mr.payload->>'publicationDate', mr.payload->>'publishedDate', mr.payload->>'releaseDate') AS pub_date
          FROM books b
          JOIN metadata_records mr ON mr.subject_type = 'book' AND mr.subject_id = b.id
          WHERE b.id = ANY($1::text[])
-           AND COALESCE(mr.payload->>'publishedDate', mr.payload->>'releaseDate') >= $2::text
+           AND COALESCE(mr.payload->>'publicationDate', mr.payload->>'publishedDate', mr.payload->>'releaseDate') >= $2::text
          ORDER BY pub_date ASC
          LIMIT 6`,
         [bookIds, today],

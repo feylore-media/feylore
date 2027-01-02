@@ -77,6 +77,7 @@ export function useCalendarPreferences() {
           setError(
             err instanceof Error ? err.message : "Failed to load preferences",
           );
+          setPrefs({ view: "agenda", domains: [], sources: [] });
         }
       });
     return () => {
@@ -84,10 +85,11 @@ export function useCalendarPreferences() {
     };
   }, []);
 
-  const update = useCallback((patch: Partial<CalendarPrefs>) => {
-    setPrefs((prev) => {
-      if (!prev) return prev;
-      const next = { ...prev, ...patch };
+  const update = useCallback(
+    (patch: Partial<CalendarPrefs>) => {
+      if (!prefs) return;
+      const next = { ...prefs, ...patch };
+      setPrefs(next);
       void api<{ data: CalendarPrefs }>("/calendar/preferences", {
         method: "PUT",
         body: JSON.stringify(next),
@@ -96,9 +98,9 @@ export function useCalendarPreferences() {
           err instanceof Error ? err.message : "Failed to save preferences",
         ),
       );
-      return next;
-    });
-  }, []);
+    },
+    [prefs],
+  );
 
   return { prefs, error, update, ready: prefs !== null };
 }

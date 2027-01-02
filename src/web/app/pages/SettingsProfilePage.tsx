@@ -1066,10 +1066,15 @@ function AppearanceSection({
       >
         <ChoiceCardGroup
           name="profile-theme-preset"
-          aria-label={t("profileThemePreset", { defaultValue: "Profile theme" })}
+          aria-label={t("profileThemePreset", {
+            defaultValue: "Profile theme",
+          })}
           value={cosmetics.profileTheme}
           onChange={(v) =>
-            setCosmetics({ ...cosmetics, profileTheme: v as ProfileThemePreset })
+            setCosmetics({
+              ...cosmetics,
+              profileTheme: v as ProfileThemePreset,
+            })
           }
           options={PROFILE_THEMES.map((themeKey) => ({
             value: themeKey,
@@ -1259,7 +1264,9 @@ function AppearanceSection({
           defaultValue:
             "This restores the default theme, accent, avatar frame, background pattern, and surface styling.",
         })}
-        confirmLabel={t("resetAppearance", { defaultValue: "Reset appearance" })}
+        confirmLabel={t("resetAppearance", {
+          defaultValue: "Reset appearance",
+        })}
         tone="danger"
         busy={saving}
         onConfirm={() => {

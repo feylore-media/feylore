@@ -40,7 +40,9 @@ describe("Module 17 — Goals API, Evaluation & Integration", () => {
     process.env.DATABASE_URL = DATABASE_URL;
     process.env.NODE_ENV = "test";
     process.env.SESSION_SECRET = "test-session-secret-min-16-chars";
-    storageRoot = await fs.mkdtemp(path.join(os.tmpdir(), "feylore-goals-api-"));
+    storageRoot = await fs.mkdtemp(
+      path.join(os.tmpdir(), "feylore-goals-api-"),
+    );
     process.env.STORAGE_ROOT = storageRoot;
 
     const migrationPool = createPool(DATABASE_URL);
@@ -54,7 +56,11 @@ describe("Module 17 — Goals API, Evaluation & Integration", () => {
     pool = built.pool;
     db = createDb(pool);
 
-    async function setupUser(email: string, displayName: string, handle: string) {
+    async function setupUser(
+      email: string,
+      displayName: string,
+      handle: string,
+    ) {
       const id = generateId();
       await db.insert(schema.users).values({
         id,
@@ -88,15 +94,27 @@ describe("Module 17 — Goals API, Evaluation & Integration", () => {
       return { id, cookie };
     }
 
-    const owner = await setupUser("goals-owner@example.com", "Goals Owner", "goalsowner");
+    const owner = await setupUser(
+      "goals-owner@example.com",
+      "Goals Owner",
+      "goalsowner",
+    );
     ownerId = owner.id;
     ownerCookie = owner.cookie;
 
-    const follower = await setupUser("goals-follower@example.com", "Goals Follower", "goalsfollower");
+    const follower = await setupUser(
+      "goals-follower@example.com",
+      "Goals Follower",
+      "goalsfollower",
+    );
     followerId = follower.id;
     followerCookie = follower.cookie;
 
-    const stranger = await setupUser("goals-stranger@example.com", "Goals Stranger", "goalsstranger");
+    const stranger = await setupUser(
+      "goals-stranger@example.com",
+      "Goals Stranger",
+      "goalsstranger",
+    );
     strangerId = stranger.id;
     strangerCookie = stranger.cookie;
 
@@ -351,13 +369,31 @@ describe("Module 17 — Goals API, Evaluation & Integration", () => {
     const folId = folRes.json().data.id as string;
 
     expect(
-      (await app.inject({ method: "GET", url: `/api/v1/goals/${privId}`, headers: { cookie: followerCookie } })).statusCode,
+      (
+        await app.inject({
+          method: "GET",
+          url: `/api/v1/goals/${privId}`,
+          headers: { cookie: followerCookie },
+        })
+      ).statusCode,
     ).toBe(403);
     expect(
-      (await app.inject({ method: "GET", url: `/api/v1/goals/${folId}`, headers: { cookie: followerCookie } })).statusCode,
+      (
+        await app.inject({
+          method: "GET",
+          url: `/api/v1/goals/${folId}`,
+          headers: { cookie: followerCookie },
+        })
+      ).statusCode,
     ).toBe(200);
     expect(
-      (await app.inject({ method: "GET", url: `/api/v1/goals/${folId}`, headers: { cookie: strangerCookie } })).statusCode,
+      (
+        await app.inject({
+          method: "GET",
+          url: `/api/v1/goals/${folId}`,
+          headers: { cookie: strangerCookie },
+        })
+      ).statusCode,
     ).toBe(403);
 
     // Block between owner and stranger hides even "app" goals
@@ -385,7 +421,13 @@ describe("Module 17 — Goals API, Evaluation & Integration", () => {
       blockedUserId: strangerId,
     });
     expect(
-      (await app.inject({ method: "GET", url: `/api/v1/goals/${appGoalId}`, headers: { cookie: strangerCookie } })).statusCode,
+      (
+        await app.inject({
+          method: "GET",
+          url: `/api/v1/goals/${appGoalId}`,
+          headers: { cookie: strangerCookie },
+        })
+      ).statusCode,
     ).toBe(403);
 
     // Clean up block
@@ -443,9 +485,21 @@ describe("Module 17 — Goals API, Evaluation & Integration", () => {
 
     // Concurrent progress evaluations must emit milestone events idempotently
     const [p1, p2, p3] = await Promise.all([
-      app.inject({ method: "GET", url: `/api/v1/goals/${collabId}/progress`, headers: { cookie: ownerCookie } }),
-      app.inject({ method: "GET", url: `/api/v1/goals/${collabId}/progress`, headers: { cookie: ownerCookie } }),
-      app.inject({ method: "GET", url: `/api/v1/goals/${collabId}/progress`, headers: { cookie: followerCookie } }),
+      app.inject({
+        method: "GET",
+        url: `/api/v1/goals/${collabId}/progress`,
+        headers: { cookie: ownerCookie },
+      }),
+      app.inject({
+        method: "GET",
+        url: `/api/v1/goals/${collabId}/progress`,
+        headers: { cookie: ownerCookie },
+      }),
+      app.inject({
+        method: "GET",
+        url: `/api/v1/goals/${collabId}/progress`,
+        headers: { cookie: followerCookie },
+      }),
     ]);
     expect(p1.statusCode).toBe(200);
     expect(p2.statusCode).toBe(200);
@@ -485,8 +539,12 @@ describe("Module 17 — Goals API, Evaluation & Integration", () => {
       headers: { cookie: ownerCookie },
     });
     expect(calRes.statusCode).toBe(200);
-    const goalEvents = calRes.json().data.filter((e: { domain: string }) => e.domain === "goal");
-    expect(goalEvents.some((e: { id: string }) => e.id.includes(collabId))).toBe(true);
+    const goalEvents = calRes
+      .json()
+      .data.filter((e: { domain: string }) => e.domain === "goal");
+    expect(
+      goalEvents.some((e: { id: string }) => e.id.includes(collabId)),
+    ).toBe(true);
 
     // HTTP performance check (< 200ms p95)
     const durations: number[] = [];

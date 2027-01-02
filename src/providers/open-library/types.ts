@@ -7,10 +7,7 @@ export interface OpenLibraryTextValue {
   value?: string;
 }
 
-export type OpenLibraryDescription =
-  | string
-  | OpenLibraryTextValue
-  | undefined;
+export type OpenLibraryDescription = string | OpenLibraryTextValue | undefined;
 
 export interface OpenLibraryAuthorRef {
   key?: string;

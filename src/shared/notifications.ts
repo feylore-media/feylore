@@ -17,12 +17,18 @@ export const NOTIFICATION_TYPES = {
   CHALLENGE_ENDING_SOON: "challenge.ending_soon",
   GOAL_MILESTONE: "goal.milestone",
   GOAL_COMPLETED: "goal.completed",
+  CALENDAR_REMINDER: "calendar.reminder",
+  CALENDAR_RELEASE: "calendar.release",
+  CALENDAR_RELEASE_CHANGE: "calendar.release_change",
+  CALENDAR_WISHLIST_RELEASE: "calendar.wishlist_release",
+  CALENDAR_DIGEST: "calendar.digest",
 } as const;
 
 export type NotificationType =
   (typeof NOTIFICATION_TYPES)[keyof typeof NOTIFICATION_TYPES];
 
-export type NotificationCategory = "system" | "club" | "library" | "social";
+export type NotificationCategory =
+  "system" | "club" | "library" | "social" | "calendar";
 
 /** Display order for category-grouped settings/type lists. */
 export const NOTIFICATION_CATEGORY_ORDER: NotificationCategory[] = [
@@ -30,6 +36,7 @@ export const NOTIFICATION_CATEGORY_ORDER: NotificationCategory[] = [
   "club",
   "library",
   "social",
+  "calendar",
 ];
 
 export interface NotificationTypeDefinition {
@@ -199,6 +206,51 @@ export const NOTIFICATION_TYPE_CATALOG: Record<
     category: "social",
     description: "You completed a goal.",
     defaultEnabled: true,
+  },
+  [NOTIFICATION_TYPES.CALENDAR_REMINDER]: {
+    key: NOTIFICATION_TYPES.CALENDAR_REMINDER,
+    labelKey: "calendarReminder",
+    nameKey: "calendarReminder",
+    category: "calendar",
+    description:
+      "Scheduled reminders for calendar events, club check-ins, goals, and broadcasts.",
+    defaultEnabled: true,
+  },
+  [NOTIFICATION_TYPES.CALENDAR_RELEASE]: {
+    key: NOTIFICATION_TYPES.CALENDAR_RELEASE,
+    labelKey: "calendarRelease",
+    nameKey: "calendarRelease",
+    category: "calendar",
+    description:
+      "Release-day notifications for followed creators, series, and library items.",
+    defaultEnabled: true,
+  },
+  [NOTIFICATION_TYPES.CALENDAR_RELEASE_CHANGE]: {
+    key: NOTIFICATION_TYPES.CALENDAR_RELEASE_CHANGE,
+    labelKey: "calendarReleaseChange",
+    nameKey: "calendarReleaseChange",
+    category: "calendar",
+    description:
+      "Date changes, postponements, or cancellations for followed and wishlisted releases.",
+    defaultEnabled: true,
+  },
+  [NOTIFICATION_TYPES.CALENDAR_WISHLIST_RELEASE]: {
+    key: NOTIFICATION_TYPES.CALENDAR_WISHLIST_RELEASE,
+    labelKey: "calendarWishlistRelease",
+    nameKey: "calendarWishlistRelease",
+    category: "calendar",
+    description:
+      "Alerts when wishlisted items are releasing soon or available.",
+    defaultEnabled: true,
+  },
+  [NOTIFICATION_TYPES.CALENDAR_DIGEST]: {
+    key: NOTIFICATION_TYPES.CALENDAR_DIGEST,
+    labelKey: "calendarDigest",
+    nameKey: "calendarDigest",
+    category: "calendar",
+    description:
+      "Optional daily or weekly summary of your upcoming agenda and releases.",
+    defaultEnabled: false,
   },
 };
 

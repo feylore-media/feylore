@@ -800,7 +800,7 @@ export function registerComicsRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.post("/api/v1/comics/series/:seriesId/follow", async (request, reply) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.COMICS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.COMICS_READ);
     const { seriesId } = z
       .object({ seriesId: z.string().uuid() })
       .parse(request.params);
@@ -875,7 +875,7 @@ export function registerComicsRoutes(app: FastifyInstance, ctx: AppContext) {
     "/api/v1/comics/series/:seriesId/follow",
     async (request, reply) => {
       const user = requireAuth(request);
-      ctx.authz.require(user, PERMISSIONS.COMICS_WRITE);
+      ctx.authz.require(user, PERMISSIONS.COMICS_READ);
       const { seriesId } = z
         .object({ seriesId: z.string().uuid() })
         .parse(request.params);

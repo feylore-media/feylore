@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
+import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { UpcomingEvent } from "@shared/upcoming";
 import { eventDay } from "@shared/upcoming";
 import { Dialog, DialogBody, DialogContent } from "../ui/Dialog";
 import { CalendarCover } from "./CalendarCover";
-import { MediaPreviewPopover } from "./MediaPreviewPopover";
+import { EventPreviewHoverCard } from "./EventPreviewHoverCard";
 import { domainLabel, kindLabel, monthCells } from "./calendar-display";
-import { todayIso } from "../../lib/dates";
+import { formatDayCell, formatDayHeader, todayIso } from "../../lib/dates";
 import styles from "./calendar.module.css";
 
 const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
@@ -14,23 +15,31 @@ const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
 export function MonthView({
   month,
   events,
+  timeZone = "UTC",
+  onSelectEvent,
 }: {
   month: string;
   events: UpcomingEvent[];
+  timeZone?: string;
+  onSelectEvent?: (event: UpcomingEvent) => void;
 }) {
   const { t } = useTranslation("calendar");
 
-  const byDay = useMemo(() => {
+  const { byDay, partialInMonth } = useMemo(() => {
     const map = new Map<string, UpcomingEvent[]>();
+    const partial: UpcomingEvent[] = [];
     for (const event of events) {
-      const day = eventDay(event);
-      if (!day) continue;
+      const day = eventDay(event, timeZone);
+      if (!day) {
+        if (event.releaseBucket === month) partial.push(event);
+        continue;
+      }
       const list = map.get(day) ?? [];
       list.push(event);
       map.set(day, list);
     }
-    return map;
-  }, [events]);
+    return { byDay: map, partialInMonth: partial };
+  }, [events, month, timeZone]);
 
   const cells = monthCells(month);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
@@ -40,6 +49,7 @@ export function MonthView({
   const weekdays = WEEKDAYS.map((weekday) =>
     new Date(Date.UTC(2026, 0, 4 + weekday)).toLocaleDateString(undefined, {
       weekday: "short",
+      timeZone: "UTC",
     }),
   );
 
@@ -66,20 +76,27 @@ export function MonthView({
               }`}
             >
               <div className={styles.cellDate}>
-                <span>{day}</span>
+                <span>{formatDayCell(day)}</span>
                 {dayEvents.length > 3 && (
                   <span className={styles.dayCount}>{dayEvents.length}</span>
                 )}
               </div>
               <div className={styles.cellCovers}>
                 {visible.map((event) => (
-                  <MediaPreviewPopover key={event.id} event={event}>
-                    <CalendarCover
-                      artworkFileId={event.artworkFileId}
-                      title={event.title ?? event.label}
-                      size="cell"
-                    />
-                  </MediaPreviewPopover>
+                  <EventPreviewHoverCard key={event.id} event={event}>
+                    <button
+                      type="button"
+                      className={styles.cellCoverButton}
+                      onClick={() => onSelectEvent?.(event)}
+                      aria-label={event.title ?? event.label}
+                    >
+                      <CalendarCover
+                        artworkFileId={event.artworkFileId}
+                        title={event.title ?? event.label}
+                        size="cell"
+                      />
+                    </button>
+                  </EventPreviewHoverCard>
                 ))}
                 {overflow > 0 && (
                   <button
@@ -95,6 +112,35 @@ export function MonthView({
           );
         })}
       </div>
+
+      {partialInMonth.length > 0 && (
+        <section className={styles.partialFooter}>
+          <div className={styles.sectionHeader}>
+            <h3 className={styles.sectionTitle}>{t("emptyPartialTitle")}</h3>
+            <span className={styles.sectionTag}>{t("tentative")}</span>
+          </div>
+          <p className={styles.pageSubtitle}>{t("emptyPartialDetail")}</p>
+          <ul className={styles.events}>
+            {partialInMonth.map((ev) => (
+              <li key={ev.id} className={styles.eventRow}>
+                <CalendarCover
+                  artworkFileId={ev.artworkFileId}
+                  title={ev.title ?? ev.label}
+                  size="list"
+                />
+                <div className={styles.eventBody}>
+                  <span className={styles.eventKind}>
+                    {kindLabel(t, ev.kind)} · {domainLabel(t, ev.domain)}
+                  </span>
+                  <Link to={ev.href} className={styles.eventTitle}>
+                    {ev.title ?? ev.label}
+                  </Link>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <Dialog
         open={selectedDay !== null}
@@ -118,7 +164,7 @@ function DaySheet({ day, events }: { day: string; events: UpcomingEvent[] }) {
   const { t } = useTranslation("calendar");
   return (
     <div>
-      <h3 className={styles.sectionTitle}>{day}</h3>
+      <h3 className={styles.sectionTitle}>{formatDayHeader(day)}</h3>
       {events.length === 0 && <p>{t("emptyDetail")}</p>}
       <ul className={styles.events}>
         {events.map((event) => (
@@ -134,7 +180,9 @@ function DaySheet({ day, events }: { day: string; events: UpcomingEvent[] }) {
                 <span aria-hidden> · </span>
                 {domainLabel(t, event.domain)}
               </p>
-              <p className={styles.eventTitle}>{event.title ?? event.label}</p>
+              <Link to={event.href} className={styles.eventTitle}>
+                {event.title ?? event.label}
+              </Link>
             </div>
           </li>
         ))}

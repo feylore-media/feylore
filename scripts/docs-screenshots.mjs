@@ -27,7 +27,8 @@ const selected = manifest.entries.filter((entry) => {
   if (requestedTheme && entry.theme !== requestedTheme) return false;
   return true;
 });
-if (!selected.length) throw new Error("No documentation screenshot entries matched");
+if (!selected.length)
+  throw new Error("No documentation screenshot entries matched");
 
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ headless: true });
@@ -41,17 +42,24 @@ try {
       reducedMotion: "reduce",
     });
     const page = await context.newPage();
-    await page.addInitScript(({ theme }) => {
-      localStorage.setItem("feylore-docs-screenshot", "true");
-      document.documentElement.dataset.theme = theme;
-    }, { theme: entry.theme });
-    await page.goto(new URL(entry.path, baseUrl).toString(), { waitUntil: "networkidle" });
+    await page.addInitScript(
+      ({ theme }) => {
+        localStorage.setItem("feylore-docs-screenshot", "true");
+        document.documentElement.dataset.theme = theme;
+      },
+      { theme: entry.theme },
+    );
+    await page.goto(new URL(entry.path, baseUrl).toString(), {
+      waitUntil: "networkidle",
+    });
 
     if (entry.auth) {
       const email = process.env.FEYLORE_DOCS_SCREENSHOT_EMAIL;
       const password = process.env.FEYLORE_DOCS_SCREENSHOT_PASSWORD;
       if (!email || !password) {
-        throw new Error(`Credentials are required for authenticated capture ${entry.id}`);
+        throw new Error(
+          `Credentials are required for authenticated capture ${entry.id}`,
+        );
       }
       await page.getByLabel(/email/i).fill(email);
       await page.getByLabel(/password/i).fill(password);
@@ -87,4 +95,6 @@ await writeFile(
   path.join(output, "manifest.json"),
   `${JSON.stringify({ version: manifest.version, captures: metadata }, null, 2)}\n`,
 );
-console.log(`Captured ${metadata.length} documentation screenshot(s) to ${output}`);
+console.log(
+  `Captured ${metadata.length} documentation screenshot(s) to ${output}`,
+);

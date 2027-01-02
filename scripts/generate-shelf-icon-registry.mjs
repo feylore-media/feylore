@@ -5,10 +5,16 @@
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { SHELF_ICON_IDS, SHELF_ICON_SOLAR_SLUGS } from "../src/shared/shelf-icons.ts";
+import {
+  SHELF_ICON_IDS,
+  SHELF_ICON_SOLAR_SLUGS,
+} from "../src/shared/shelf-icons.ts";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const outPath = join(__dirname, "../src/web/components/icons/shelf-icon-registry.ts");
+const outPath = join(
+  __dirname,
+  "../src/web/components/icons/shelf-icon-registry.ts",
+);
 
 function toPascal(slug) {
   return slug

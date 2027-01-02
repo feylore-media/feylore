@@ -267,6 +267,27 @@
       "when": 1800268800000,
       "tag": "0037_module19_ratings_history_and_stats",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1800355200000,
+      "tag": "0038_module20_calendar_releases_and_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1800441600000,
+      "tag": "0039_module20_wishlist_and_subscriptions",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1800528000000,
+      "tag": "0040_module20_reminders_and_notifications",
+      "breakpoints": true
     }
   ]
 }

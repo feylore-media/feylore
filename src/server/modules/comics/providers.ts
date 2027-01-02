@@ -1,4 +1,4 @@
-﻿import { createHash } from "node:crypto";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
   METADATA_PROVIDER_CONTRACT,
@@ -59,15 +59,27 @@ function normalize(provider: Catalogue, r: Row): Candidate | null {
     if (!title) return null;
     if (numeric(r.idMal)) identifiers.mal = numeric(r.idMal);
     const d = obj(r.startDate);
+    const partialDate =
+      d.year && d.month && d.day
+        ? date(
+            [
+              str(d.year),
+              str(d.month).padStart(2, "0"),
+              str(d.day).padStart(2, "0"),
+            ].join("-"),
+          )
+        : d.year && d.month
+          ? `${str(d.year)}-${str(d.month).padStart(2, "0")}`
+          : d.year
+            ? str(d.year)
+            : undefined;
     return {
       ...base,
       title,
       series: title,
       url: "https://anilist.co/manga/" + id,
       year: year(d.year),
-      date: date(
-        [d.year, d.month, d.day].map((x) => str(x).padStart(2, "0")).join("-"),
-      ),
+      date: partialDate,
       description: description(r.description),
       aliases: [
         ...titles.slice(1),

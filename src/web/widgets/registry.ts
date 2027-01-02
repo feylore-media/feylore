@@ -190,17 +190,6 @@ export const widgetRegistry: readonly WidgetDefinition[] = [
     allowMultiple: false,
   },
   {
-    id: "feylore.stats.summary",
-    version: 1,
-    name: "Monthly Stats & Streaks",
-    supportedSurfaces: ["home"],
-    defaultSize: { w: 6, h: 4 },
-    minSize: { w: 4, h: 3 },
-    resizable: true,
-    movable: true,
-    allowMultiple: false,
-  },
-  {
     id: "feylore.stats.domain",
     version: 1,
     name: "Domain Stats",

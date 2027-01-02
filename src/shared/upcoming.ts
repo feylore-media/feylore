@@ -1,3 +1,5 @@
+import { localDayKey } from "./timezone.js";
+
 export type CalendarDomain =
   | "club"
   | "book"
@@ -9,17 +11,20 @@ export type CalendarDomain =
   | "comic"
   | "ttrpg"
   | "goal"
-  | "challenge";
+  | "challenge"
+  | "personal";
 
 export type DatePrecision =
   "timestamp" | "day" | "month" | "season" | "year" | "unknown";
 
 export type EventStatus =
+  | "announced"
   | "confirmed"
   | "tentative"
   | "changed"
   | "postponed"
   | "cancelled"
+  | "released"
   | "completed";
 
 export interface CalendarPerson {
@@ -76,6 +81,15 @@ export interface UpcomingEvent {
   source: string;
   discoveredAt: string;
   updatedAt: string;
+  previousReleaseDate?: string | null;
+  previousReleaseBucket?: string | null;
+  releaseType?: string | null;
+  region?: string | null;
+  colorToken?: string | null;
+  allDay?: boolean;
+  isRecurring?: boolean;
+  recurrenceParentId?: string | null;
+  mutedNotifications?: boolean;
 }
 
 /** Stable group/sort key for partial dates without inventing a day of month. */
@@ -86,12 +100,15 @@ export function eventSortKey(event: UpcomingEvent): string {
 }
 
 /** The concrete calendar day an event belongs to, when known to the day. */
-export function eventDay(event: UpcomingEvent): string | null {
+export function eventDay(
+  event: UpcomingEvent,
+  timeZone: string = "UTC",
+): string | null {
   if (event.datePrecision === "day" && event.releaseDate) {
     return event.releaseDate;
   }
   if (event.datePrecision === "timestamp" && event.startsAt) {
-    return event.startsAt.slice(0, 10);
+    return localDayKey(new Date(event.startsAt), timeZone);
   }
   return null;
 }

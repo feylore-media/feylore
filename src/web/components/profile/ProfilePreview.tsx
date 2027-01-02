@@ -171,7 +171,9 @@ export function ProfilePreview({
               const sizeClass =
                 artifact.artifactType === "obsessions"
                   ? styles["profileArtifact--obsessions"]
-                  : styles[`profileArtifact--${viewport === "mobile" ? "wide" : artifact.size}`];
+                  : styles[
+                      `profileArtifact--${viewport === "mobile" ? "wide" : artifact.size}`
+                    ];
               return (
                 <section
                   key={artifact.id}

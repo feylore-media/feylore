@@ -30,6 +30,7 @@ const CATEGORY_LABEL_KEYS: Record<NotificationCategory, string> = {
   club: "categoryClub",
   library: "categoryLibrary",
   social: "categorySocial",
+  calendar: "categoryCalendar",
 };
 
 /**

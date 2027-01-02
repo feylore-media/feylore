@@ -1,7 +1,119 @@
+import { z } from "zod";
 import type { CalendarDomain, DatePrecision } from "./upcoming.js";
 
-export type CalendarSourceId = "library" | "club" | "people";
-export type CalendarView = "agenda" | "month";
+export const RECURRENCE_FREQS = [
+  "daily",
+  "weekly",
+  "monthly",
+  "yearly",
+] as const;
+export type RecurrenceFreq = (typeof RECURRENCE_FREQS)[number];
+
+export const recurrenceRuleSchema = z.object({
+  freq: z.enum(RECURRENCE_FREQS),
+  interval: z.number().int().min(1).max(99).default(1),
+  byWeekday: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+  byMonthDay: z
+    .number()
+    .int()
+    .min(-1)
+    .max(31)
+    .refine((n) => n !== 0)
+    .optional(),
+  until: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .optional(),
+  count: z.number().int().min(1).max(400).nullable().optional(),
+});
+
+export type RecurrenceRule = z.infer<typeof recurrenceRuleSchema>;
+
+export const CALENDAR_COLOR_TOKENS = [
+  "personal",
+  "accent",
+  "book",
+  "audiobook",
+  "music",
+  "movie",
+  "tv",
+  "comic",
+  "club",
+] as const;
+export type CalendarColorToken = (typeof CALENDAR_COLOR_TOKENS)[number];
+
+export const personalEventCreateSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  description: z.string().trim().max(2000).nullable().optional(),
+  allDay: z.boolean().default(false),
+  startsAt: z.string().datetime({ offset: true }).optional(),
+  endsAt: z.string().datetime({ offset: true }).nullable().optional(),
+  allDayStart: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  allDayEnd: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .optional(),
+  timezone: z.string().min(1).max(100).default("UTC"),
+  recurrenceRule: recurrenceRuleSchema.nullable().optional(),
+  linkedSubjectType: z.string().min(1).max(40).nullable().optional(),
+  linkedSubjectId: z.string().min(1).max(128).nullable().optional(),
+  colorToken: z.enum(CALENDAR_COLOR_TOKENS).nullable().optional(),
+});
+
+export const personalEventUpdateSchema = personalEventCreateSchema.partial();
+
+export const personalEventExceptionSchema = z.object({
+  kind: z.enum(["cancelled", "modified"]),
+  title: z.string().trim().min(1).max(200).nullable().optional(),
+  description: z.string().trim().max(2000).nullable().optional(),
+  allDay: z.boolean().nullable().optional(),
+  startsAt: z.string().datetime({ offset: true }).nullable().optional(),
+  endsAt: z.string().datetime({ offset: true }).nullable().optional(),
+  allDayStart: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .optional(),
+  allDayEnd: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .optional(),
+  colorToken: z.enum(CALENDAR_COLOR_TOKENS).nullable().optional(),
+});
+
+export const eventOverrideSchema = z.object({
+  hidden: z.boolean().optional(),
+  mutedNotifications: z.boolean().optional(),
+});
+
+export interface PersonalEventPublic {
+  id: string;
+  title: string;
+  description: string | null;
+  allDay: boolean;
+  startsAt: string;
+  endsAt: string | null;
+  allDayStart: string | null;
+  allDayEnd: string | null;
+  timezone: string;
+  recurrenceRule: RecurrenceRule | null;
+  linkedSubjectType: string | null;
+  linkedSubjectId: string | null;
+  colorToken: CalendarColorToken | null;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type CalendarSourceId =
+  "library" | "following" | "wishlist" | "club" | "programming" | "personal";
+export type CalendarView = "agenda" | "month" | "week" | "day";
 
 export const CALENDAR_DOMAINS: readonly CalendarDomain[] = [
   "book",
@@ -15,15 +127,19 @@ export const CALENDAR_DOMAINS: readonly CalendarDomain[] = [
   "ttrpg",
   "goal",
   "challenge",
+  "personal",
 ];
 
 export const CALENDAR_SOURCES: readonly CalendarSourceId[] = [
   "library",
+  "following",
+  "wishlist",
   "club",
-  "people",
+  "programming",
+  "personal",
 ];
 
-/** Default "All Media" selection; TTRPG has no provider in V1 and starts off. */
+/** Default selection includes media, clubs, goals, challenges, and personal events; TTRPG starts off. */
 export const CALENDAR_DEFAULT_DOMAINS: readonly CalendarDomain[] = [
   "book",
   "audiobook",
@@ -32,12 +148,19 @@ export const CALENDAR_DEFAULT_DOMAINS: readonly CalendarDomain[] = [
   "tv",
   "podcast",
   "comic",
+  "club",
+  "goal",
+  "challenge",
+  "personal",
 ];
 
+/** Default sources exclude continuous `programming` EPG clutter unless explicitly enabled (D3). */
 export const CALENDAR_DEFAULT_SOURCES: readonly CalendarSourceId[] = [
   "library",
+  "following",
+  "wishlist",
   "club",
-  "people",
+  "personal",
 ];
 
 /** How far into the past the default agenda window reaches. */
@@ -190,6 +313,19 @@ export function parseReleaseDate(value: unknown): ParsedReleaseDate {
       day: null,
       bucket: `${year}-${pad(month)}`,
       label,
+    };
+  }
+
+  const quarterMatch = /^q([1-4])\s+(\d{4})$/i.exec(trimmed);
+  if (quarterMatch) {
+    const q = Number(quarterMatch[1]);
+    const year = quarterMatch[2];
+    const anchorMonth = (q - 1) * 3 + 1;
+    return {
+      precision: "season",
+      day: null,
+      bucket: `${year}-${pad(anchorMonth)}`,
+      label: `Q${q} ${year}`,
     };
   }
 

@@ -14,8 +14,9 @@ export async function comicPullList(
       JOIN library_memberships lm ON lm.target_type='comic' AND lm.target_id=c.id AND lm.user_id=$1
       WHERE c.series_id IS NOT NULL
     ), followed AS (
-      SELECT f.series_id FROM comic_series_follows f
-      JOIN visible_series v ON v.id=f.series_id WHERE f.user_id=$1
+      SELECT urt.subject_id::uuid AS series_id FROM user_release_tracks urt
+      JOIN visible_series v ON v.id = urt.subject_id::uuid
+      WHERE urt.user_id=$1 AND urt.subject_type='comic_series'
     ), entries AS (
       SELECT 'publication:' || c.id AS key, 'publication'::text AS kind,
         c.title, '/comics/' || c.slug AS href, s.title AS "seriesTitle",

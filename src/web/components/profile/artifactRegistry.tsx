@@ -940,6 +940,55 @@ export const ARTIFACT_REGISTRY: Record<
     },
     configHint: "Displays active Bingo challenge progress.",
   },
+  "upcoming-calendar": {
+    type: "upcoming-calendar",
+    label: "Upcoming & Anticipated",
+    allowedSizes: ["medium", "wide"],
+    render: ({ data }) => {
+      const items = asItems(data);
+      if (items.length === 0) return null;
+      return (
+        <ul className={styles.statGrid}>
+          {items.map((item) => (
+            <li key={str(item.id)} className={styles.statCard}>
+              <Link to={href(item.href) ?? "/calendar"}>
+                {str(item.domain, "Release")}
+              </Link>
+              <p className={styles.artifactMeta}>
+                {str(item.date, "Upcoming")} · {str(item.status, "tentative")}
+              </p>
+            </li>
+          ))}
+        </ul>
+      );
+    },
+    configHint:
+      "Displays anticipated upcoming releases (respecting privacy & library visibility).",
+  },
+  "wishlist-picks": {
+    type: "wishlist-picks",
+    label: "Wishlist Picks",
+    allowedSizes: ["medium", "wide"],
+    render: ({ data }) => {
+      const items = asItems(data);
+      if (items.length === 0) return null;
+      return (
+        <ul className={styles.statGrid}>
+          {items.map((item) => (
+            <li key={str(item.id)} className={styles.statCard}>
+              <strong>{str(item.title, "Wishlist item")}</strong>
+              <p className={styles.artifactMeta}>
+                {[str(item.creator), str(item.desiredFormat || item.medium)]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            </li>
+          ))}
+        </ul>
+      );
+    },
+    configHint: "Showcases selected items from non-private wishlists.",
+  },
 };
 
 export const ARTIFACT_TYPE_LIST = Object.entries(ARTIFACT_REGISTRY)

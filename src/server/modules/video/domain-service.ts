@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
-import { NotFoundError } from "../../../shared/errors.js";
+import { ConflictError, NotFoundError } from "../../../shared/errors.js";
 import type {
   PlannedIntent,
   PlannedItemPublic,
@@ -402,6 +402,7 @@ export class VideoDomainService {
     const rows = await this.db
       .select({
         copyId: schema.physicalCopies.id,
+        holdingId: schema.physicalCopies.holdingId,
         ownerUserId: schema.physicalHoldings.userId,
       })
       .from(schema.physicalCopies)
@@ -414,9 +415,31 @@ export class VideoDomainService {
     if (!row || row.ownerUserId !== userId) {
       throw new NotFoundError("Physical copy not found");
     }
+    const activeLoan = await this.db.query.physicalCopyLoans.findFirst({
+      where: and(
+        eq(schema.physicalCopyLoans.copyId, copyId),
+        isNull(schema.physicalCopyLoans.returnedAt),
+      ),
+      columns: { id: true },
+    });
+    if (activeLoan) {
+      throw new ConflictError(
+        "Cannot delete a physical copy that is currently on loan",
+      );
+    }
     await this.db
       .delete(schema.physicalCopies)
       .where(eq(schema.physicalCopies.id, copyId));
+    const remaining = await this.db
+      .select({ id: schema.physicalCopies.id })
+      .from(schema.physicalCopies)
+      .where(eq(schema.physicalCopies.holdingId, row.holdingId))
+      .limit(1);
+    if (remaining.length === 0) {
+      await this.db
+        .delete(schema.physicalHoldings)
+        .where(eq(schema.physicalHoldings.id, row.holdingId));
+    }
   }
 
   // --- Named / Provider-Defined Alternate TV Episode Orders ---

@@ -5408,6 +5408,7 @@ export const liveTvPrograms = pgTable(
     iconUrl: text("icon_url"),
     startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
     endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    programKey: text("program_key"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -5761,6 +5762,10 @@ export const userReleaseTracks = pgTable(
     mediaDomains: text("media_domains").array(),
     roleCategories: text("role_categories").array(),
     showInCalendar: boolean("show_in_calendar").notNull().default(true),
+    showInUpcoming: boolean("show_in_upcoming").notNull().default(true),
+    releaseTypes: text("release_types").array(),
+    filtersJson: jsonb("filters_json").$type<Record<string, unknown>>(),
+    defaultReminderOffsetMinutes: integer("default_reminder_offset_minutes"),
     notifyReleases: boolean("notify_releases").notNull().default(true),
     notifyEvents: boolean("notify_events").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -5781,7 +5786,7 @@ export const userReleaseTracks = pgTable(
     ),
     check(
       "user_release_tracks_subject_type_check",
-      sql`${t.subjectType} IN ('person', 'book_series', 'audiobook_series')`,
+      sql`${t.subjectType} IN ('person', 'book_series', 'audiobook_series', 'comic_series', 'tv_show', 'music_artist', 'podcast_show', 'work', 'universe', 'shelf', 'live_tv_channel', 'feylore_channel', 'club')`,
     ),
   ],
 );
@@ -6342,6 +6347,13 @@ export const externalReleases = pgTable(
     releaseDate: text("release_date"),
     releaseBucket: text("release_bucket"),
     releaseWindowLabel: text("release_window_label"),
+    releaseType: text("release_type").notNull().default("primary"),
+    region: text("region"),
+    previousReleaseDate: text("previous_release_date"),
+    previousReleaseBucket: text("previous_release_bucket"),
+    providerPayloadUpdatedAt: timestamp("provider_payload_updated_at", {
+      withTimezone: true,
+    }),
     status: text("status").notNull().default("tentative"),
     linkedWorkType: text("linked_work_type"),
     linkedWorkId: text("linked_work_id"),
@@ -8973,3 +8985,305 @@ export const socialInvitations = pgTable(
     ),
   ],
 );
+
+export const workReleaseDates = pgTable(
+  "work_release_dates",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workType: text("work_type").notNull(),
+    workId: text("work_id").notNull(),
+    manifestationId: uuid("manifestation_id"),
+    releaseType: text("release_type").notNull().default("primary"),
+    region: text("region").notNull().default(""),
+    datePrecision: text("date_precision").notNull().default("unknown"),
+    releaseDate: text("release_date"),
+    releaseBucket: text("release_bucket"),
+    releaseWindowLabel: text("release_window_label"),
+    status: text("status").notNull().default("tentative"),
+    previousReleaseDate: text("previous_release_date"),
+    previousReleaseBucket: text("previous_release_bucket"),
+    providerKey: text("provider_key").notNull().default("canonical"),
+    isOverride: boolean("is_override").notNull().default(false),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("work_release_dates_unique_idx").on(
+      t.workType,
+      t.workId,
+      t.releaseType,
+      t.region,
+    ),
+    index("work_release_dates_bucket_type_idx").on(t.releaseBucket, t.workType),
+    index("work_release_dates_work_idx").on(t.workType, t.workId),
+  ],
+);
+
+export const calendarPersonalEvents = pgTable(
+  "calendar_personal_events",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    description: text("description"),
+    allDay: boolean("all_day").notNull().default(false),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    allDayStart: text("all_day_start"),
+    allDayEnd: text("all_day_end"),
+    timezone: text("timezone").notNull().default("UTC"),
+    recurrenceRule: jsonb("recurrence_rule").$type<Record<string, unknown>>(),
+    linkedSubjectType: text("linked_subject_type"),
+    linkedSubjectId: text("linked_subject_id"),
+    colorToken: text("color_token"),
+    status: text("status").notNull().default("confirmed"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("calendar_personal_events_user_starts_idx").on(t.userId, t.startsAt),
+    index("calendar_personal_events_user_allday_idx").on(
+      t.userId,
+      t.allDayStart,
+    ),
+  ],
+);
+
+export const calendarEventExceptions = pgTable(
+  "calendar_event_exceptions",
+  {
+    id: uuid("id").primaryKey(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => calendarPersonalEvents.id, { onDelete: "cascade" }),
+    recurrenceDate: text("recurrence_date").notNull(),
+    kind: text("kind").notNull(),
+    title: text("title"),
+    description: text("description"),
+    allDay: boolean("all_day"),
+    startsAt: timestamp("starts_at", { withTimezone: true }),
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    allDayStart: text("all_day_start"),
+    allDayEnd: text("all_day_end"),
+    colorToken: text("color_token"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("calendar_event_exceptions_unique_idx").on(
+      t.eventId,
+      t.recurrenceDate,
+    ),
+  ],
+);
+
+export const userCalendarEventOverrides = pgTable(
+  "user_calendar_event_overrides",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    eventKey: text("event_key").notNull(),
+    hidden: boolean("hidden").notNull().default(false),
+    mutedNotifications: boolean("muted_notifications").notNull().default(false),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.eventKey] })],
+);
+
+export const calendarFeedTokens = pgTable(
+  "calendar_feed_tokens",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    domains: text("domains").array(),
+    sources: text("sources").array(),
+    privacyMode: text("privacy_mode").notNull().default("full"),
+    windowPastDays: integer("window_past_days").notNull().default(14),
+    windowFutureDays: integer("window_future_days").notNull().default(180),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("calendar_feed_tokens_user_idx").on(t.userId)],
+);
+
+export const wishlists = pgTable(
+  "wishlists",
+  {
+    id: uuid("id").primaryKey(),
+    ownerUserId: uuid("owner_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description"),
+    isDefault: boolean("is_default").notNull().default(false),
+    visibility: text("visibility").notNull().default("private"),
+    clubId: uuid("club_id").references(() => clubs.id, {
+      onDelete: "set null",
+    }),
+    shareNotesAndPrices: boolean("share_notes_and_prices")
+      .notNull()
+      .default(false),
+    federateEnabled: boolean("federate_enabled").notNull().default(false),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("wishlists_owner_idx").on(t.ownerUserId, t.sortOrder),
+    check(
+      "wishlists_visibility_check",
+      sql`${t.visibility} IN ('private', 'followers', 'app')`,
+    ),
+    check(
+      "wishlists_private_federation_check",
+      sql`NOT (${t.visibility} = 'private' AND ${t.federateEnabled} = true)`,
+    ),
+  ],
+);
+
+export const wishlistGrants = pgTable(
+  "wishlist_grants",
+  {
+    wishlistId: uuid("wishlist_id")
+      .notNull()
+      .references(() => wishlists.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    canEdit: boolean("can_edit").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.wishlistId, t.userId] })],
+);
+
+export const wishlistItems = pgTable(
+  "wishlist_items",
+  {
+    id: uuid("id").primaryKey(),
+    wishlistId: uuid("wishlist_id")
+      .notNull()
+      .references(() => wishlists.id, { onDelete: "cascade" }),
+    addedByUserId: uuid("added_by_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    targetKind: text("target_kind").notNull(),
+    subjectType: text("subject_type"),
+    subjectId: text("subject_id"),
+    manifestationId: uuid("manifestation_id"),
+    externalReleaseId: uuid("external_release_id").references(
+      () => externalReleases.id,
+      { onDelete: "set null" },
+    ),
+    titleSnapshot: text("title_snapshot").notNull(),
+    creatorSnapshot: text("creator_snapshot"),
+    artworkFileId: uuid("artwork_file_id"),
+    externalCoverUrl: text("external_cover_url"),
+    externalProvider: text("external_provider"),
+    externalIdentifier: text("external_identifier"),
+    status: text("status").notNull().default("wanted"),
+    acquisitionMedium: text("acquisition_medium").notNull().default("any"),
+    desiredFormat: text("desired_format"),
+    editionNote: text("edition_note"),
+    priority: integer("priority").notNull().default(3),
+    targetPriceCents: integer("target_price_cents"),
+    currency: text("currency"),
+    acquisitionUrl: text("acquisition_url"),
+    notes: text("notes"),
+    expectedReleaseDate: text("expected_release_date"),
+    expectedReleaseBucket: text("expected_release_bucket"),
+    acquiredAt: timestamp("acquired_at", { withTimezone: true }),
+    resolvedPhysicalCopyId: uuid("resolved_physical_copy_id"),
+    resolvedWorkId: text("resolved_work_id"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("wishlist_items_wishlist_status_idx").on(t.wishlistId, t.status),
+    index("wishlist_items_subject_idx").on(t.subjectType, t.subjectId),
+    index("wishlist_items_ext_release_idx").on(t.externalReleaseId),
+    index("wishlist_items_user_status_idx").on(t.addedByUserId, t.status),
+  ],
+);
+
+export const userReminders = pgTable(
+  "user_reminders",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    targetKind: text("target_kind").notNull(),
+    targetId: text("target_id").notNull(),
+    occurrenceKey: text("occurrence_key").notNull().default(""),
+    offsetMinutes: integer("offset_minutes").notNull().default(60),
+    fireAt: timestamp("fire_at", { withTimezone: true }).notNull(),
+    snoozedUntil: timestamp("snoozed_until", { withTimezone: true }),
+    status: text("status").notNull().default("pending"),
+    firedAt: timestamp("fired_at", { withTimezone: true }),
+    dedupeKey: text("dedupe_key").notNull(),
+    titleSnapshot: text("title_snapshot").notNull(),
+    hrefSnapshot: text("href_snapshot"),
+    metadataSnapshotJson: jsonb("metadata_snapshot_json").$type<
+      Record<string, unknown>
+    >(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("user_reminders_dedupe_unique_idx").on(t.userId, t.dedupeKey),
+    index("user_reminders_user_status_idx").on(t.userId, t.status, t.fireAt),
+  ],
+);
+
+export const userDigestState = pgTable("user_digest_state", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  enabled: boolean("enabled").notNull().default(false),
+  frequency: text("frequency").notNull().default("daily"),
+  dayOfWeek: integer("day_of_week").notNull().default(1),
+  timeLocal: text("time_local").notNull().default("08:00"),
+  includeReleases: boolean("include_releases").notNull().default(true),
+  includeEvents: boolean("include_events").notNull().default(true),
+  includeWishlist: boolean("include_wishlist").notNull().default(true),
+  lastSentPeriodKey: text("last_sent_period_key"),
+  lastSentAt: timestamp("last_sent_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});

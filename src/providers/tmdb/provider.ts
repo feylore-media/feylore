@@ -25,7 +25,11 @@ interface TmdbMovieResponse {
   backdrop_path?: string | null;
   genres?: Array<{ id: number; name: string }>;
   production_companies?: Array<{ id: number; name: string }>;
-  belongs_to_collection?: { id: number; name: string; poster_path?: string | null } | null;
+  belongs_to_collection?: {
+    id: number;
+    name: string;
+    poster_path?: string | null;
+  } | null;
   external_ids?: { imdb_id?: string | null };
   credits?: {
     cast?: Array<{ name: string; character?: string; order?: number }>;
@@ -97,9 +101,45 @@ function buildTmdbRequest(
   };
 }
 
+const TMDB_RELEASE_TYPE: Record<number, string> = {
+  1: "premiere",
+  2: "theatrical_limited",
+  3: "theatrical",
+  4: "digital",
+  5: "physical",
+  6: "tv_broadcast",
+};
+
+function extractMovieReleaseEvents(
+  movie: TmdbMovieResponse,
+): Array<{ region: string; releaseType: string; date: string }> {
+  const out: Array<{ region: string; releaseType: string; date: string }> = [];
+  const seen = new Set<string>();
+  for (const country of movie.release_dates?.results ?? []) {
+    const region = (country.iso_3166_1 ?? "").toUpperCase();
+    for (const rawRd of country.release_dates ?? []) {
+      const rd = rawRd as {
+        certification?: string;
+        type?: number;
+        release_date?: string;
+      };
+      const typeName = TMDB_RELEASE_TYPE[rd.type ?? 0] ?? "primary";
+      const dateStr = rd.release_date?.slice(0, 10);
+      if (!dateStr) continue;
+      const key = `${region}:${typeName}:${dateStr}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ region, releaseType: typeName, date: dateStr });
+    }
+  }
+  return out;
+}
+
 function extractUsMovieCert(movie: TmdbMovieResponse): string | undefined {
   const us = movie.release_dates?.results?.find((r) => r.iso_3166_1 === "US");
-  const cert = us?.release_dates?.find((d) => d.certification?.trim())?.certification;
+  const cert = us?.release_dates?.find((d) =>
+    d.certification?.trim(),
+  )?.certification;
   return cert?.trim() || undefined;
 }
 
@@ -108,7 +148,9 @@ function extractUsTvRating(show: TmdbTvResponse): string | undefined {
   return us?.rating?.trim() || undefined;
 }
 
-export function mapTmdbMovieToResult(movie: TmdbMovieResponse): MetadataProviderResult {
+export function mapTmdbMovieToResult(
+  movie: TmdbMovieResponse,
+): MetadataProviderResult {
   const directors = (movie.credits?.crew ?? [])
     .filter((c) => c.job === "Director")
     .map((c) => c.name);
@@ -131,6 +173,7 @@ export function mapTmdbMovieToResult(movie: TmdbMovieResponse): MetadataProvider
     cast,
     studio: movie.production_companies?.[0]?.name,
     contentRating: extractUsMovieCert(movie),
+    releaseEvents: extractMovieReleaseEvents(movie),
     rating:
       typeof movie.vote_average === "number" && movie.vote_average > 0
         ? Math.round((movie.vote_average / 2) * 10) / 10
@@ -156,7 +199,9 @@ export function mapTmdbMovieToResult(movie: TmdbMovieResponse): MetadataProvider
   };
 }
 
-export function mapTmdbTvToResult(show: TmdbTvResponse): MetadataProviderResult {
+export function mapTmdbTvToResult(
+  show: TmdbTvResponse,
+): MetadataProviderResult {
   const creators = (show.created_by ?? []).map((c) => c.name);
   const cast = (show.credits?.cast ?? [])
     .slice(0, 20)
@@ -188,7 +233,9 @@ export function mapTmdbTvToResult(show: TmdbTvResponse): MetadataProviderResult 
       : undefined,
     externalIds: {
       tmdb: String(show.id),
-      ...(show.external_ids?.imdb_id ? { imdb: show.external_ids.imdb_id } : {}),
+      ...(show.external_ids?.imdb_id
+        ? { imdb: show.external_ids.imdb_id }
+        : {}),
       ...(show.external_ids?.tvdb_id
         ? { tvdb: String(show.external_ids.tvdb_id) }
         : {}),
@@ -309,7 +356,10 @@ export const tmdbProvider: MetadataProvider = {
     const apiKey =
       typeof config?.apiKey === "string" ? config.apiKey.trim() : "";
     if (!apiKey) {
-      return { ok: false, message: "TMDB API key or Read Access Token is required" };
+      return {
+        ok: false,
+        message: "TMDB API key or Read Access Token is required",
+      };
     }
     const req = buildTmdbRequest("/configuration", {}, apiKey);
     await outboundFetchJson(req.url, {

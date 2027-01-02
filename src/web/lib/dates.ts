@@ -30,7 +30,7 @@ export function monthLabel(month: string): string {
   const [year, monthIndex] = month.split("-").map(Number);
   return new Date(Date.UTC(year, monthIndex - 1, 1)).toLocaleDateString(
     undefined,
-    { month: "long", year: "numeric" },
+    { month: "long", year: "numeric", timeZone: "UTC" },
   );
 }
 
@@ -58,12 +58,14 @@ export function formatDayHeader(date: string): string {
     weekday: "long",
     month: "long",
     day: "numeric",
+    timeZone: "UTC",
   });
 }
 
 export function formatDayCell(date: string): string {
   return new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, {
     day: "numeric",
+    timeZone: "UTC",
   });
 }
 

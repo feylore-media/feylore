@@ -248,7 +248,8 @@ export function ProfileView({ handle }: { handle: string }) {
         text: currentlyMuted
           ? t("unmutedUser", { defaultValue: "User unmuted." })
           : t("mutedUser", {
-              defaultValue: "User muted. Their activity is hidden from your feed.",
+              defaultValue:
+                "User muted. Their activity is hidden from your feed.",
             }),
         tone: "info",
       });
@@ -386,7 +387,9 @@ export function ProfileView({ handle }: { handle: string }) {
       data-surface={profile.appearance.surfaceTreatment ?? "default"}
       data-cards={profile.appearance.cardStyle ?? "flat"}
       data-hero={heroTreatment}
-      data-profile-theme={profile.appearance.cosmetics.profileTheme ?? "default"}
+      data-profile-theme={
+        profile.appearance.cosmetics.profileTheme ?? "default"
+      }
       data-pattern={profile.appearance.cosmetics.backgroundPattern ?? "none"}
       data-bg-tone={profile.appearance.cosmetics.backgroundTone ?? "default"}
       style={
@@ -480,7 +483,9 @@ export function ProfileView({ handle }: { handle: string }) {
             <div className={styles.ownerActions}>
               <ButtonLink to="/settings/profile" variant="tonal" size="sm">
                 <Icon icon={UiPenIcon} size="sm" />
-                <span>{t("editProfile", { defaultValue: "Edit profile" })}</span>
+                <span>
+                  {t("editProfile", { defaultValue: "Edit profile" })}
+                </span>
               </ButtonLink>
               <ButtonLink
                 to="/settings/profile?section=customize"
@@ -669,7 +674,8 @@ export function ProfileView({ handle }: { handle: string }) {
             ) : (
               <ul className={styles.dialogList}>
                 {followList.map((person) => {
-                  const personId = person.userId ?? person.id ?? person.displayName;
+                  const personId =
+                    person.userId ?? person.id ?? person.displayName;
                   return (
                     <li key={personId}>
                       <UserIdentity
@@ -723,9 +729,7 @@ function MediaPreferencesBar({
   return (
     <div className={styles.mediaPreferences} aria-label="Media interests">
       {preferences.topDomains.map(({ domain }) => (
-        <Tag key={domain}>
-          {DOMAIN_LABELS[domain] ?? domain}
-        </Tag>
+        <Tag key={domain}>{DOMAIN_LABELS[domain] ?? domain}</Tag>
       ))}
     </div>
   );

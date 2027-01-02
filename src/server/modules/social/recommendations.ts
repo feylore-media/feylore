@@ -90,7 +90,8 @@ export class RecommendationService {
         state: "pending",
       });
     } catch (error) {
-      const code = (error as { code?: string; cause?: { code?: string } })?.code ??
+      const code =
+        (error as { code?: string; cause?: { code?: string } })?.code ??
         (error as { cause?: { code?: string } })?.cause?.code;
       if (code === "23505") {
         const list = await this.listForUser(sender, "sent", "pending", 50);

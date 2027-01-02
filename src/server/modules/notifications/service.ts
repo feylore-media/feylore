@@ -118,11 +118,18 @@ export class NotificationService {
       eq(schema.notifications.hidden, false),
     ];
     if (options.cursor) {
-      const parsed = new Date(options.cursor);
+      const [tsPart, idPart] = options.cursor.split("|");
+      const parsed = new Date(tsPart ?? options.cursor);
       if (Number.isNaN(parsed.getTime())) {
         throw new ValidationError("Invalid notification cursor");
       }
-      conditions.push(lt(schema.notifications.createdAt, parsed));
+      if (idPart) {
+        conditions.push(
+          sql`(${schema.notifications.createdAt}, ${schema.notifications.id}) < (${parsed}, ${idPart}::uuid)`,
+        );
+      } else {
+        conditions.push(lt(schema.notifications.createdAt, parsed));
+      }
     }
     if (options.types && options.types.length > 0) {
       conditions.push(inArray(schema.notifications.type, options.types));
@@ -140,7 +147,10 @@ export class NotificationService {
         eq(schema.users.id, schema.notifications.actorUserId),
       )
       .where(and(...conditions))
-      .orderBy(desc(schema.notifications.createdAt))
+      .orderBy(
+        desc(schema.notifications.createdAt),
+        desc(schema.notifications.id),
+      )
       .limit(limit + 1);
 
     const items = rows
@@ -149,9 +159,10 @@ export class NotificationService {
         this.toPublic(row, actorDisplayName, actorAvatarFileId),
       );
     const hasMore = rows.length > limit;
+    const last = items.at(-1);
     return {
       items,
-      nextCursor: hasMore && items.length > 0 ? items.at(-1)!.createdAt : null,
+      nextCursor: hasMore && last ? `${last.createdAt}|${last.id}` : null,
     };
   }
 
@@ -235,6 +246,30 @@ export class NotificationService {
       )
       .returning({ id: schema.notifications.id });
     if (rows.length === 0) throw new NotFoundError("Notification not found");
+  }
+
+  async dismiss(userId: string, id: string): Promise<void> {
+    const rows = await this.db
+      .update(schema.notifications)
+      .set({ hidden: true, updatedAt: new Date() })
+      .where(
+        and(
+          eq(schema.notifications.id, id),
+          eq(schema.notifications.recipientUserId, userId),
+          eq(schema.notifications.hidden, false),
+        ),
+      )
+      .returning({ id: schema.notifications.id });
+    if (rows.length === 0) throw new NotFoundError("Notification not found");
+    if (this.realtimeHub) {
+      const unreadCount = await this.unreadCountForUser(userId);
+      void this.realtimeHub.publishSignal({
+        topic: "notifications",
+        eventType: "notification.unread_count",
+        targetUserIds: [userId],
+        meta: { unreadCount },
+      });
+    }
   }
 
   /** Read full settings (catalog-shaped preferences + pause) for a user. */
@@ -489,6 +524,16 @@ export class NotificationService {
             updatedAt: new Date(),
           })
           .where(eq(schema.notifications.id, aggregate[0]!.id));
+        if (this.realtimeHub) {
+          const unreadCount = await this.unreadCountForUser(recipientUserId);
+          void this.realtimeHub.publishSignal({
+            topic: "notifications",
+            eventType: "notification.created",
+            targetUserIds: [recipientUserId],
+            entityId: aggregate[0]!.id,
+            meta: { unreadCount },
+          });
+        }
         return null;
       }
     }

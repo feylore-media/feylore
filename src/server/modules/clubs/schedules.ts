@@ -1,7 +1,8 @@
-import { eq, and, asc, lte, lt, isNull, sql } from "drizzle-orm";
+import { eq, and, asc, lte, lt, isNull, inArray, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
+import { localDayKey, zonedWallTimeToUtc } from "../../../shared/timezone.js";
 import {
   ForbiddenError,
   NotFoundError,
@@ -151,11 +152,13 @@ export class ClubScheduleService {
     return { hours: h ?? 19, minutes: m ?? 0 };
   }
 
-  private applyTimeOfDay(date: Date, timeOfDay: string): Date {
-    const { hours, minutes } = this.parseTimeOfDay(timeOfDay);
-    const result = new Date(date);
-    result.setUTCHours(hours, minutes, 0, 0);
-    return result;
+  private applyTimeOfDay(
+    date: Date,
+    timeOfDay: string,
+    timeZone = "UTC",
+  ): Date {
+    const dayIso = localDayKey(date, timeZone);
+    return zonedWallTimeToUtc(dayIso, timeOfDay, timeZone);
   }
 
   private nextOccurrenceDate(
@@ -163,49 +166,54 @@ export class ClubScheduleService {
     from: Date,
     sequenceNumber: number,
   ): Date {
-    const base = new Date(schedule.startsAt);
-    const { hours, minutes } = this.parseTimeOfDay(schedule.timeOfDay);
+    const tz = schedule.timezone || "UTC";
+    const baseDay = localDayKey(new Date(schedule.startsAt), tz);
+    const [by, bm, bd] = baseDay.split("-").map(Number);
 
     if (schedule.frequency === "once") {
-      const once = new Date(schedule.startsAt);
-      once.setUTCHours(hours, minutes, 0, 0);
-      return once;
+      return zonedWallTimeToUtc(baseDay, schedule.timeOfDay, tz);
     }
 
     const interval = schedule.interval;
-    const result = new Date(base);
-    result.setUTCHours(hours, minutes, 0, 0);
+    const pad = (n: number) => String(n).padStart(2, "0");
 
     switch (schedule.frequency) {
       case "daily": {
-        result.setUTCDate(
-          result.getUTCDate() + (sequenceNumber - 1) * interval,
+        const d = new Date(
+          Date.UTC(by, bm - 1, bd + (sequenceNumber - 1) * interval),
         );
-        return result;
+        const dayIso = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+        return zonedWallTimeToUtc(dayIso, schedule.timeOfDay, tz);
       }
       case "weekly": {
-        const targetDow = schedule.dayOfWeek ?? result.getUTCDay();
-        const first = new Date(schedule.startsAt);
-        first.setUTCHours(hours, minutes, 0, 0);
-        const daysUntilFirst = (targetDow - first.getUTCDay() + 7) % 7;
-        first.setUTCDate(first.getUTCDate() + daysUntilFirst);
-        if (sequenceNumber > 1) {
-          first.setUTCDate(
-            first.getUTCDate() + (sequenceNumber - 1) * 7 * interval,
-          );
-        }
-        return first;
+        const baseDow = new Date(Date.UTC(by, bm - 1, bd)).getUTCDay();
+        const targetDow = schedule.dayOfWeek ?? baseDow;
+        const daysUntilFirst = (targetDow - baseDow + 7) % 7;
+        const d = new Date(
+          Date.UTC(
+            by,
+            bm - 1,
+            bd + daysUntilFirst + (sequenceNumber - 1) * 7 * interval,
+          ),
+        );
+        const dayIso = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+        return zonedWallTimeToUtc(dayIso, schedule.timeOfDay, tz);
       }
       case "monthly": {
-        const dom = schedule.dayOfMonth ?? result.getUTCDate();
-        result.setUTCMonth(
-          result.getUTCMonth() + (sequenceNumber - 1) * interval,
+        const dom = schedule.dayOfMonth ?? bd;
+        const targetMonthDate = new Date(
+          Date.UTC(by, bm - 1 + (sequenceNumber - 1) * interval, 1),
         );
         const maxDom = new Date(
-          Date.UTC(result.getUTCFullYear(), result.getUTCMonth() + 1, 0),
+          Date.UTC(
+            targetMonthDate.getUTCFullYear(),
+            targetMonthDate.getUTCMonth() + 1,
+            0,
+          ),
         ).getUTCDate();
-        result.setUTCDate(Math.min(dom, maxDom));
-        return result;
+        const clampedDom = Math.min(dom, maxDom);
+        const dayIso = `${targetMonthDate.getUTCFullYear()}-${pad(targetMonthDate.getUTCMonth() + 1)}-${pad(clampedDom)}`;
+        return zonedWallTimeToUtc(dayIso, schedule.timeOfDay, tz);
       }
       default:
         return from;
@@ -508,10 +516,12 @@ export class ClubScheduleService {
     const existing = await this.db
       .select({
         maxSeq: sql<number>`coalesce(max(${schema.clubScheduleOccurrences.sequenceNumber}), 0)::int`,
+        upcomingCount: sql<number>`count(*) filter (where ${schema.clubScheduleOccurrences.status} in ('upcoming', 'open'))::int`,
       })
       .from(schema.clubScheduleOccurrences)
       .where(eq(schema.clubScheduleOccurrences.scheduleId, scheduleId));
     const startSeq = (existing[0]?.maxSeq ?? 0) + 1;
+    const upcomingCount = existing[0]?.upcomingCount ?? 0;
 
     let workRef = await this.works.resolveWorkForClubWorkId(
       schedule.clubWorkId,
@@ -566,8 +576,10 @@ export class ClubScheduleService {
 
     let targetCount =
       schedule.frequency === "once"
-        ? 1
-        : Math.max(0, OCCURRENCE_HORIZON - (startSeq - 1));
+        ? startSeq === 1
+          ? 1
+          : 0
+        : Math.max(0, OCCURRENCE_HORIZON - upcomingCount);
     if (orderEntries) {
       targetCount = Math.min(
         targetCount,
@@ -727,18 +739,7 @@ export class ClubScheduleService {
       .where(
         and(
           lt(schema.clubScheduleOccurrences.scheduledAt, now),
-          eq(schema.clubScheduleOccurrences.status, "open"),
-        ),
-      );
-
-    await this.db
-      .update(schema.clubScheduleOccurrences)
-      .set({ status: "completed", updatedAt: new Date() })
-      .where(
-        and(
-          lt(schema.clubScheduleOccurrences.scheduledAt, now),
-          eq(schema.clubScheduleOccurrences.status, "upcoming"),
-          sql`${schema.clubScheduleOccurrences.topicId} IS NOT NULL`,
+          inArray(schema.clubScheduleOccurrences.status, ["open", "upcoming"]),
         ),
       );
   }

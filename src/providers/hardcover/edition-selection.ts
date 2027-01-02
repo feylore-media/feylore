@@ -8,12 +8,18 @@ function editionId(edition: HardcoverEdition): number {
   return edition.id ?? Number.MAX_SAFE_INTEGER;
 }
 
-function editionMatchesIsbn13(edition: HardcoverEdition, isbn13: string): boolean {
+function editionMatchesIsbn13(
+  edition: HardcoverEdition,
+  isbn13: string,
+): boolean {
   if (!edition.isbn_13) return false;
   return normalizeIsbn13(edition.isbn_13) === isbn13;
 }
 
-function editionMatchesIsbn10(edition: HardcoverEdition, isbn10: string): boolean {
+function editionMatchesIsbn10(
+  edition: HardcoverEdition,
+  isbn10: string,
+): boolean {
   if (!edition.isbn_10) return false;
   return normalizeIsbn10(edition.isbn_10) === isbn10;
 }
@@ -55,7 +61,9 @@ export function selectEdition(
   }
 
   const isbnHint =
-    typeof hints?.isbn === "string" ? hints.isbn.replace(/[-\s]/g, "") : undefined;
+    typeof hints?.isbn === "string"
+      ? hints.isbn.replace(/[-\s]/g, "")
+      : undefined;
   if (isbnHint) {
     const asIsbn13 = normalizeIsbn13(isbnHint);
     if (asIsbn13) {

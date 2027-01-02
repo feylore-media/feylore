@@ -3,6 +3,9 @@ import { and, eq, lte, or, isNull } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { outboundFetchJson } from "../metadata/outbound-fetch.js";
+import { MetadataProviderInfrastructure } from "../metadata/provider-infrastructure.js";
+import type { MetadataProviderRegistry } from "../metadata/registry.js";
+import type { MetadataProvider } from "../../../shared/metadata-contract/index.js";
 import { PersonActivityService } from "./activity.js";
 import { PeopleService } from "./service.js";
 import { JOB_TYPES } from "../jobs/types.js";
@@ -45,11 +48,13 @@ export interface PeopleEnrichmentDeps {
   tmdbApiKey?: string;
   hardcoverApiKey?: string;
   events?: DomainEventBus;
+  metadataRegistry?: MetadataProviderRegistry;
 }
 
 export class PersonEnrichmentService {
   private readonly activity: PersonActivityService;
   private readonly people: PeopleService;
+  private readonly infra: MetadataProviderInfrastructure;
 
   constructor(
     private readonly db: Database,
@@ -57,6 +62,44 @@ export class PersonEnrichmentService {
   ) {
     this.activity = new PersonActivityService(db);
     this.people = new PeopleService(db);
+    this.infra =
+      deps.metadataRegistry?.infrastructure ??
+      new MetadataProviderInfrastructure(db, "");
+  }
+
+  private async fetchProviderJson<T>(
+    providerKey: "tmdb" | "open-library" | "musicbrainz" | "tvmaze",
+    url: string,
+    init?: Parameters<typeof outboundFetchJson>[1],
+  ): Promise<T> {
+    const registered = this.deps.metadataRegistry?.get(providerKey);
+    const provider: MetadataProvider =
+      registered ??
+      ({
+        key: providerKey,
+        name: providerKey,
+        plugin: {
+          upstreamId: providerKey,
+          mediaModules: ["people"],
+          lookupMethods: [],
+          sourceCategory: "external",
+          implemented: true,
+          requires: { fields: [] },
+          infrastructure: {
+            minIntervalMs: providerKey === "musicbrainz" ? 1100 : 500,
+          },
+        },
+        fetch: async () => null,
+      } as unknown as MetadataProvider);
+    return this.infra.executeRequests(
+      provider,
+      {
+        operation: "metadata-lookup",
+        mediaModule: "people",
+        subjectType: "person",
+      },
+      () => outboundFetchJson<T>(url, init),
+    );
   }
 
   async getIntervals(): Promise<PeopleEnrichmentIntervals> {
@@ -390,7 +433,7 @@ export class PersonEnrichmentService {
     } else {
       qs.set("api_key", apiKey);
     }
-    const data = await outboundFetchJson<{
+    const data = await this.fetchProviderJson<{
       combined_credits?: {
         cast?: Array<{
           id: number;
@@ -413,6 +456,7 @@ export class PersonEnrichmentService {
         }>;
       };
     }>(
+      "tmdb",
       `https://api.themoviedb.org/3/person/${encodeURIComponent(tmdbId)}?${qs.toString()}`,
       {
         headers,
@@ -475,13 +519,14 @@ export class PersonEnrichmentService {
     olid: string,
   ): Promise<number> {
     const cleanId = olid.replace(/^\/authors\//, "");
-    const data = await outboundFetchJson<{
+    const data = await this.fetchProviderJson<{
       entries?: Array<{
         key: string;
         title?: string;
         first_publish_date?: string;
       }>;
     }>(
+      "open-library",
       `https://openlibrary.org/authors/${encodeURIComponent(cleanId)}/works.json?limit=25`,
       { headers: { Accept: "application/json", "User-Agent": "Feylore/1.0" } },
     );
@@ -510,13 +555,14 @@ export class PersonEnrichmentService {
     personId: string,
     mbid: string,
   ): Promise<number> {
-    const data = await outboundFetchJson<{
+    const data = await this.fetchProviderJson<{
       "release-groups"?: Array<{
         id: string;
         title?: string;
         "first-release-date"?: string;
       }>;
     }>(
+      "musicbrainz",
       `https://musicbrainz.org/ws/2/release-group?artist=${encodeURIComponent(mbid)}&fmt=json&limit=25`,
       {
         headers: {
@@ -549,7 +595,7 @@ export class PersonEnrichmentService {
     personId: string,
     tvMazePersonId: string,
   ): Promise<number> {
-    const data = await outboundFetchJson<
+    const data = await this.fetchProviderJson<
       Array<{
         _embedded?: {
           show?: {
@@ -561,6 +607,7 @@ export class PersonEnrichmentService {
         };
       }>
     >(
+      "tvmaze",
       `https://api.tvmaze.com/people/${encodeURIComponent(tvMazePersonId)}/castcredits?embed=show`,
       { headers: { Accept: "application/json", "User-Agent": "Feylore/1.0" } },
     );

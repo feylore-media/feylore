@@ -430,11 +430,13 @@ export class LiveTvService {
     if (input.name !== undefined) updates.name = input.name;
     if (input.sourceKind !== undefined) updates.sourceKind = input.sourceKind;
     if (input.sourceUrl !== undefined) {
+      await assertStaticSafeHttpUrl(input.sourceUrl);
       updates.sourceUrl = input.sourceUrl;
       updates.etag = null;
       updates.lastModified = null;
     }
     if (input.epgUrl !== undefined) {
+      if (input.epgUrl) await assertStaticSafeHttpUrl(input.epgUrl);
       updates.epgUrl = input.epgUrl;
       updates.epgEtag = null;
       updates.epgLastModified = null;
@@ -1696,6 +1698,40 @@ export class LiveTvService {
 
         let activeChannels = existing;
 
+        let preservedProgramsByTvgKey: Map<
+          string,
+          (typeof schema.liveTvPrograms.$inferSelect)[]
+        > | null = null;
+        if (
+          parsedEntries !== null &&
+          guideProgramsByTvgKey === null &&
+          existing.length > 0
+        ) {
+          const oldPrograms = await tx
+            .select()
+            .from(schema.liveTvPrograms)
+            .where(
+              inArray(
+                schema.liveTvPrograms.channelId,
+                existing.map((c) => c.id),
+              ),
+            );
+          if (oldPrograms.length > 0) {
+            const oldChannelById = new Map(existing.map((c) => [c.id, c]));
+            preservedProgramsByTvgKey = new Map();
+            for (const prog of oldPrograms) {
+              const ch = oldChannelById.get(prog.channelId);
+              const key = (ch?.tvgId || ch?.tvgName || ch?.name || "")
+                .toLowerCase()
+                .trim();
+              if (!key) continue;
+              const arr = preservedProgramsByTvgKey.get(key) ?? [];
+              arr.push(prog);
+              preservedProgramsByTvgKey.set(key, arr);
+            }
+          }
+        }
+
         if (parsedEntries !== null) {
           type Channel = (typeof existing)[number];
           const remaining = new Set(existing);
@@ -1807,6 +1843,44 @@ export class LiveTvService {
                 iconUrl: prog.iconUrl,
                 startsAt: prog.startsAt,
                 endsAt: prog.endsAt,
+                programKey: `${channel.tvgId || channel.id}:${prog.startsAt.toISOString()}`,
+              });
+              if (batch.length === 500) {
+                await tx.insert(schema.liveTvPrograms).values(batch);
+                batch = [];
+              }
+            }
+          }
+          if (batch.length) {
+            await tx.insert(schema.liveTvPrograms).values(batch);
+          }
+        } else if (
+          preservedProgramsByTvgKey &&
+          preservedProgramsByTvgKey.size > 0 &&
+          activeChannels.length > 0
+        ) {
+          let batch: (typeof schema.liveTvPrograms.$inferInsert)[] = [];
+          for (const channel of activeChannels) {
+            const key = (channel.tvgId || channel.tvgName || channel.name || "")
+              .toLowerCase()
+              .trim();
+            const list = key ? preservedProgramsByTvgKey.get(key) : undefined;
+            if (!list) continue;
+            for (const prog of list) {
+              batch.push({
+                id: prog.id,
+                channelId: channel.id,
+                title: prog.title,
+                description: prog.description,
+                category: prog.category,
+                episodeNum: prog.episodeNum,
+                iconUrl: prog.iconUrl,
+                startsAt: prog.startsAt,
+                endsAt: prog.endsAt,
+                programKey:
+                  prog.programKey ??
+                  `${channel.tvgId || channel.id}:${prog.startsAt.toISOString()}`,
+                createdAt: prog.createdAt,
               });
               if (batch.length === 500) {
                 await tx.insert(schema.liveTvPrograms).values(batch);

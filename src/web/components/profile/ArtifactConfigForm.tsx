@@ -316,7 +316,9 @@ export function ArtifactConfigForm({
       {normalized === "custom-note" && (
         <>
           <FormField
-            label={t("artifactNoteTitle", { defaultValue: "Heading (optional)" })}
+            label={t("artifactNoteTitle", {
+              defaultValue: "Heading (optional)",
+            })}
             htmlFor={`note-title-${artifactId}`}
           >
             <Input

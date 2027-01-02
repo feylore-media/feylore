@@ -51,7 +51,13 @@ describe("groupNotificationTypesByCategory", () => {
   it("orders groups by the category catalog, omitting empty categories", () => {
     const groups = groupNotificationTypesByCategory(NOTIFICATION_TYPE_LIST);
     const categories = groups.map(([category]) => category);
-    expect(categories).toEqual(["system", "club", "library", "social"]);
+    expect(categories).toEqual([
+      "system",
+      "club",
+      "library",
+      "social",
+      "calendar",
+    ]);
     const system = groups[0]![1].map((d) => d.key);
     expect(system).toContain("system.announcement");
     const library = groups[2]![1].map((d) => d.key);
@@ -62,7 +68,7 @@ describe("groupNotificationTypesByCategory", () => {
       groupNotificationTypesByCategory(
         NOTIFICATION_TYPE_LIST.filter((d) => d.category !== "library"),
       ).map(([category]) => category),
-    ).toEqual(["system", "club", "social"]);
+    ).toEqual(["system", "club", "social", "calendar"]);
   });
 
   it("keeps a stable catalog order for each category", () => {

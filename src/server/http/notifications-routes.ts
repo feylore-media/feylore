@@ -68,6 +68,14 @@ export async function registerNotificationsRoutes(
     return { data: { seen: true } };
   });
 
+  app.post("/api/v1/notifications/:id/dismiss", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.NOTIFICATIONS_READ_OWN);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    await ctx.notifications.dismiss(user.id, id);
+    return { data: { dismissed: true } };
+  });
+
   app.get("/api/v1/settings/notifications", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.NOTIFICATIONS_READ_OWN);

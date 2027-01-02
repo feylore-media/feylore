@@ -44,12 +44,16 @@ import {
   CoverStack,
   DataTable,
   DateField,
+  DatePicker,
   Disclosure,
   FileTriggerButton,
   FilterChip,
   FormField,
   FormSection,
   Menu,
+  MiniCalendar,
+  TimeField,
+  ToggleChip,
   Notice,
   NumberField,
   Pagination,
@@ -706,11 +710,38 @@ export function UiPreviewPage() {
           }
         />
         <Disclosure title="Advanced options">
-          <DateField
-            label="Scheduled date"
-            value={previewDate}
-            onChange={(value) => setPreviewDate(value ?? "")}
-          />
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "1rem",
+              alignItems: "flex-start",
+            }}
+          >
+            <DateField
+              label="Scheduled date"
+              value={previewDate}
+              onChange={(value) => setPreviewDate(value ?? "")}
+            />
+            <DatePicker
+              label="Pick date"
+              value={previewDate}
+              onChange={(value) => setPreviewDate(value ?? "")}
+            />
+            <TimeField
+              label="Start time"
+              value="19:30"
+              onChange={() => undefined}
+            />
+            <ToggleChip isSelected={true} onChange={() => undefined} count={4}>
+              Toggle chip
+            </ToggleChip>
+            <MiniCalendar
+              value={previewDate}
+              onChange={(value) => setPreviewDate(value)}
+              ariaLabel="Preview calendar"
+            />
+          </div>
         </Disclosure>
       </section>
 

@@ -108,6 +108,7 @@ export const serverUnitTestFiles = [
   "tests/home-layout-contract.test.ts",
   "tests/shelf-artwork-validation.test.ts",
   "tests/universes-unit.test.ts",
+  "tests/module20-calendar-unit.test.ts",
 ] as const;
 
 export function unitTestFiles(): string[] {
@@ -217,6 +218,7 @@ export const userIntegrationTestFiles = [
   "tests/stats-api.test.ts",
   "tests/wave0-foundation-acceptance.test.ts",
   "tests/module18-acceptance.test.ts",
+  "tests/module20-acceptance.test.ts",
   "tests/theme-persistence.test.ts",
   "tests/user-lifecycle.test.ts",
   "tests/user-preference-json-atomicity.test.ts",

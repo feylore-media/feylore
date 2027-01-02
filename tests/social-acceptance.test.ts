@@ -546,7 +546,11 @@ describe("Module 15 Social — PG16 End-to-End Acceptance & HTTP Benchmarks", ()
     const matching = (
       receivedRes.json().data as Array<{
         targetId: string;
-        target: { title: string; subtitle: string | null; href: string | null } | null;
+        target: {
+          title: string;
+          subtitle: string | null;
+          href: string | null;
+        } | null;
       }>
     ).filter((r) => r.targetId === bookId);
 

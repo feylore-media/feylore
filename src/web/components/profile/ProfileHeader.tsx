@@ -127,7 +127,9 @@ export function ProfileHeader({
               {identity.discriminator && (
                 <p className={styles.profileHandle}>{identity.discriminator}</p>
               )}
-              {badges ? <div className={styles.identityBadges}>{badges}</div> : null}
+              {badges ? (
+                <div className={styles.identityBadges}>{badges}</div>
+              ) : null}
             </div>
             {actions}
           </div>

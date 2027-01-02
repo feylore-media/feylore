@@ -5,11 +5,12 @@ import type { AuthUser } from "../authorization/service.js";
 import { ClubUpcomingService } from "../clubs/upcoming.js";
 import type { GoalService } from "../goals/service.js";
 import type { ChallengeService } from "../challenges/service.js";
+import type { SystemSettingsService } from "../settings/system-service.js";
+import type { PersonalCalendarService } from "./personal.js";
 import { PERMISSIONS } from "../../../shared/permissions.js";
 import {
-  CALENDAR_DOMAINS,
-  CALENDAR_DEFAULT_DOMAINS,
   CALENDAR_DEFAULT_SOURCES,
+  CALENDAR_DOMAINS,
   CALENDAR_PREFERENCES_KEY,
   CALENDAR_SOURCES,
   parseReleaseDate,
@@ -29,13 +30,21 @@ import {
   type UpcomingEvent,
 } from "../../../shared/upcoming.js";
 import {
+  localDayBoundsUtc,
+  localDayKey,
+  DEFAULT_TIMEZONE,
+} from "../../../shared/timezone.js";
+import {
+  resolveGoalPeriodWindow,
+  type GoalRecurrenceKind,
+} from "../../../shared/goal-periods.js";
+import {
   readUserPreferenceJsonKey,
   setUserPreferenceJsonKey,
 } from "../settings/user-preference-json.js";
 
-const dayStr = (date: Date) => date.toISOString().slice(0, 10);
+const dayStr = (date: Date, tz = DEFAULT_TIMEZONE) => localDayKey(date, tz);
 
-/** Prefer the most authoritative provider payload, like people/service. */
 function providerPriority(subjectType: string, providerKey: string): number {
   const order =
     subjectType === "audiobook"
@@ -45,7 +54,6 @@ function providerPriority(subjectType: string, providerKey: string): number {
   return priority < 0 ? -1 : priority;
 }
 
-/** Include a release when its known precision overlaps the [from, to] range. */
 function releaseInWindow(
   release: ParsedReleaseDate,
   from: string,
@@ -67,6 +75,7 @@ function releaseInWindow(
 }
 
 interface ReleaseEventInput {
+  id?: string;
   domain: CalendarDomain;
   kind: string;
   release: ParsedReleaseDate;
@@ -83,10 +92,16 @@ interface ReleaseEventInput {
   series?: CalendarSeriesRef[];
   reasons: string[];
   source: string;
+  status?: EventStatus;
+  previousReleaseDate?: string | null;
+  previousReleaseBucket?: string | null;
+  releaseType?: string | null;
+  region?: string | null;
 }
 
 function releaseEvent(input: ReleaseEventInput): UpcomingEvent {
   const {
+    id,
     domain,
     kind,
     release,
@@ -103,17 +118,30 @@ function releaseEvent(input: ReleaseEventInput): UpcomingEvent {
     series = [],
     reasons,
     source,
+    status: explicitStatus,
+    previousReleaseDate = null,
+    previousReleaseBucket = null,
+    releaseType = null,
+    region = null,
   } = input;
   const day = release.precision === "day" ? release.day : null;
   const precision: DatePrecision =
     release.precision === "day" ? "day" : release.precision;
   const status: EventStatus =
-    release.precision === "day"
-      ? ("confirmed" as const)
-      : ("tentative" as const);
-  const seed = [source, kind, workId, release.bucket ?? release.day ?? "u"]
-    .join(":")
-    .replace(/\s+/g, "-");
+    explicitStatus ?? (release.precision === "day" ? "confirmed" : "tentative");
+  const seed =
+    id ??
+    [
+      source,
+      kind,
+      workId,
+      releaseType ?? "primary",
+      region ?? "",
+      release.bucket ?? release.day ?? "u",
+    ]
+      .filter((part, idx) => idx < 4 || part !== "")
+      .join(":")
+      .replace(/\s+/g, "-");
   return {
     id: seed,
     domain,
@@ -142,12 +170,22 @@ function releaseEvent(input: ReleaseEventInput): UpcomingEvent {
     source,
     discoveredAt,
     updatedAt,
+    previousReleaseDate,
+    previousReleaseBucket,
+    releaseType,
+    region,
   };
 }
 
-function clubEventToUpcoming(event: ClubEvent): UpcomingEvent {
+function clubEventToUpcoming(
+  event: ClubEvent,
+  viewerTz: string,
+): UpcomingEvent {
   const dayBound =
     event.kind === "club_read_start" || event.kind === "club_read_end";
+  const localDay = dayBound
+    ? event.startsAt.slice(0, 10)
+    : localDayKey(new Date(event.startsAt), viewerTz);
   return {
     id: event.id,
     domain: "club",
@@ -155,11 +193,11 @@ function clubEventToUpcoming(event: ClubEvent): UpcomingEvent {
     startsAt: event.startsAt,
     endsAt: null,
     datePrecision: dayBound ? "day" : "timestamp",
-    releaseDate: dayBound ? event.startsAt.slice(0, 10) : null,
+    releaseDate: dayBound ? localDay : null,
     releaseEndDate: null,
-    releaseBucket: event.startsAt.slice(0, 10),
+    releaseBucket: localDay,
     releaseWindowLabel: null,
-    timezone: null,
+    timezone: viewerTz,
     label: event.label,
     title: null,
     href: event.href,
@@ -181,9 +219,9 @@ function clubEventToUpcoming(event: ClubEvent): UpcomingEvent {
 
 /**
  * Composes every authorized calendar event source for the current user:
- * club schedule projections and media release dates derived from the user's
- * own library memberships and podcast subscriptions. The media release
- * providers never invent precision for a partial date.
+ * club schedule projections, personal events, goals, challenges, followed
+ * subjects, programming, and media release dates derived from the user's own
+ * library memberships and subscriptions.
  */
 export class CalendarService {
   constructor(
@@ -191,127 +229,427 @@ export class CalendarService {
     private readonly clubUpcoming: ClubUpcomingService,
     private readonly goals?: GoalService,
     private readonly challenges?: ChallengeService,
+    private readonly systemSettings?: SystemSettingsService,
+    private readonly personalCalendar?: PersonalCalendarService,
   ) {}
+
+  private async getUserTimezone(userId: string): Promise<string> {
+    const row = await this.db.query.userPreferences.findFirst({
+      where: eq(schema.userPreferences.userId, userId),
+      columns: { timezone: true },
+    });
+    return row?.timezone || DEFAULT_TIMEZONE;
+  }
+
+  private async getEnabledModules(): Promise<{
+    media: Set<string>;
+    features: Set<string>;
+  }> {
+    if (!this.systemSettings) {
+      return {
+        media: new Set([
+          "books",
+          "comics",
+          "audiobooks",
+          "music",
+          "video",
+          "people",
+        ]),
+        features: new Set(["achievements", "challenges"]),
+      };
+    }
+    const [mediaList, featureList] = await Promise.all([
+      this.systemSettings.getEnabledModules(),
+      this.systemSettings.getEnabledFeatureModules(),
+    ]);
+    return { media: new Set(mediaList), features: new Set(featureList) };
+  }
 
   async list(
     user: AuthUser,
     filters: CalendarFilters,
   ): Promise<UpcomingEvent[]> {
     const { domains, sources, from, to, limit } = filters;
-    const events: UpcomingEvent[] = [];
-    const takeLibrary =
-      (sources === null || sources.includes("library")) &&
-      (domains === null || domains.length > 0);
-    const takeClub =
-      (sources === null || sources.includes("club")) &&
-      (domains === null || domains.includes("club"));
-    const takePeople =
-      (sources === null || sources.includes("people")) &&
-      (domains === null || domains.length > 0);
+    const [viewerTz, enabled] = await Promise.all([
+      this.getUserTimezone(user.id),
+      this.getEnabledModules(),
+    ]);
+    const fromUtc = localDayBoundsUtc(from, viewerTz).start;
+    const toUtc = localDayBoundsUtc(to, viewerTz).end;
 
-    if (takeClub) {
-      const clubEvents = await this.clubUpcoming.globalRange(
-        user,
-        new Date(`${from}T00:00:00.000Z`),
-        new Date(`${to}T23:59:59.999Z`),
-      );
-      events.push(...clubEvents.map(clubEventToUpcoming));
+    const effectiveSources: readonly CalendarSourceId[] =
+      sources && sources.length > 0 ? sources : CALENDAR_DEFAULT_SOURCES;
+    const hasSource = (id: CalendarSourceId) => effectiveSources.includes(id);
+    const hasDomain = (id: CalendarDomain) =>
+      domains === null || domains.length === 0 || domains.includes(id);
+
+    const takeLibrary = hasSource("library");
+    const takeClub = hasSource("club") && hasDomain("club");
+    const takeFollowing = hasSource("following") && enabled.media.has("people");
+    const takeProgramming = hasSource("programming");
+    const takePersonal = hasSource("personal") && hasDomain("personal");
+
+    const tasks: Array<{ name: string; run: () => Promise<UpcomingEvent[]> }> =
+      [];
+
+    if (takePersonal && this.personalCalendar) {
+      tasks.push({
+        name: "personal",
+        run: () =>
+          this.personalCalendar!.projectEvents(user.id, from, to, viewerTz),
+      });
     }
 
-    if (takePeople) {
-      events.push(...(await this.peopleUpcoming(user, from, to, domains)));
+    if (takeClub) {
+      tasks.push({
+        name: "club",
+        run: async () => {
+          const clubEvents = await this.clubUpcoming.globalRange(
+            user,
+            fromUtc,
+            toUtc,
+          );
+          return clubEvents.map((e) => clubEventToUpcoming(e, viewerTz));
+        },
+      });
+    }
+
+    if (takeFollowing) {
+      tasks.push({
+        name: "following",
+        run: () => this.peopleUpcoming(user, from, to, domains, enabled.media),
+      });
     }
 
     if (takeLibrary) {
-      const media: CalendarDomain[] = domains ?? [
-        "book",
-        "audiobook",
-        "music",
-        "movie",
-        "tv",
-        "podcast",
-        "comic",
-      ];
-      const jobs: Promise<UpcomingEvent[]>[] = [];
-      if (media.includes("book") || media.includes("audiobook")) {
-        jobs.push(this.booksAndAudiobooks(user, from, to, media));
+      if (
+        (hasDomain("book") &&
+          enabled.media.has("books") &&
+          user.permissions.has(PERMISSIONS.BOOKS_READ)) ||
+        (hasDomain("audiobook") &&
+          enabled.media.has("audiobooks") &&
+          user.permissions.has(PERMISSIONS.AUDIOBOOKS_READ))
+      ) {
+        const allowedBookDomains: CalendarDomain[] = [];
+        if (
+          hasDomain("book") &&
+          enabled.media.has("books") &&
+          user.permissions.has(PERMISSIONS.BOOKS_READ)
+        ) {
+          allowedBookDomains.push("book");
+        }
+        if (
+          hasDomain("audiobook") &&
+          enabled.media.has("audiobooks") &&
+          user.permissions.has(PERMISSIONS.AUDIOBOOKS_READ)
+        ) {
+          allowedBookDomains.push("audiobook");
+        }
+        tasks.push({
+          name: "booksAndAudiobooks",
+          run: () =>
+            this.booksAndAudiobooks(user, from, to, allowedBookDomains),
+        });
       }
-      if (media.includes("music")) jobs.push(this.albums(user, from, to));
-      if (media.includes("movie")) jobs.push(this.movies(user, from, to));
-      if (media.includes("tv")) {
-        jobs.push(this.tv(user, from, to));
-        jobs.push(this.feyloreChannelEvents(user, from, to));
+      if (
+        hasDomain("music") &&
+        enabled.media.has("music") &&
+        user.permissions.has(PERMISSIONS.MUSIC_READ)
+      ) {
+        tasks.push({ name: "music", run: () => this.albums(user, from, to) });
       }
-      if (media.includes("podcast")) jobs.push(this.podcasts(user, from, to));
-      if (media.includes("comic")) jobs.push(this.comics(user, from, to));
+      if (
+        hasDomain("movie") &&
+        enabled.media.has("video") &&
+        user.permissions.has(PERMISSIONS.MOVIES_READ)
+      ) {
+        tasks.push({ name: "movie", run: () => this.movies(user, from, to) });
+      }
+      if (
+        hasDomain("tv") &&
+        enabled.media.has("video") &&
+        user.permissions.has(PERMISSIONS.TV_READ)
+      ) {
+        tasks.push({
+          name: "tv",
+          run: () => this.tv(user, from, to, viewerTz),
+        });
+      }
+      if (
+        hasDomain("podcast") &&
+        user.permissions.has(PERMISSIONS.PODCASTS_READ)
+      ) {
+        tasks.push({
+          name: "podcast",
+          run: () => this.podcasts(user, from, to, fromUtc, toUtc, viewerTz),
+        });
+      }
+      if (
+        hasDomain("comic") &&
+        enabled.media.has("comics") &&
+        user.permissions.has(PERMISSIONS.COMICS_READ)
+      ) {
+        tasks.push({
+          name: "comic",
+          run: () => this.comics(user, from, to, fromUtc, toUtc, viewerTz),
+        });
+      }
       if (
         this.goals &&
-        (domains === null || domains.includes("goal")) &&
+        hasDomain("goal") &&
         user.permissions.has(PERMISSIONS.GOALS_READ)
       ) {
-        jobs.push(this.goalDeadlines(user, from, to));
+        tasks.push({
+          name: "goal",
+          run: () => this.goalDeadlines(user, from, to, viewerTz),
+        });
       }
-      if (
-        this.challenges &&
-        (domains === null || domains.includes("challenge")) &&
-        user.permissions.has(PERMISSIONS.CHALLENGES_READ)
-      ) {
-        jobs.push(this.challengeMilestones(user, from, to));
-      }
-      const results = await Promise.all(jobs);
-      for (const group of results) events.push(...group);
     }
 
-    events.sort(
+    if (
+      this.challenges &&
+      enabled.features.has("challenges") &&
+      hasDomain("challenge") &&
+      user.permissions.has(PERMISSIONS.CHALLENGES_READ) &&
+      (takeLibrary || takeClub)
+    ) {
+      tasks.push({
+        name: "challenge",
+        run: () =>
+          this.challengeMilestones(
+            user,
+            from,
+            to,
+            fromUtc,
+            toUtc,
+            viewerTz,
+            takeLibrary,
+            takeClub,
+          ),
+      });
+    }
+
+    if (
+      hasDomain("tv") &&
+      enabled.media.has("video") &&
+      user.permissions.has(PERMISSIONS.TV_READ) &&
+      (takeProgramming || takeLibrary)
+    ) {
+      tasks.push({
+        name: "channels",
+        run: () =>
+          this.feyloreChannelEvents(user, from, to, fromUtc, toUtc, viewerTz),
+      });
+      if (takeProgramming) {
+        tasks.push({
+          name: "liveTvEpg",
+          run: () => this.liveTvEvents(user, fromUtc, toUtc, viewerTz),
+        });
+      }
+    }
+
+    const settled = await Promise.allSettled(tasks.map((t) => t.run()));
+    const rawEvents: UpcomingEvent[] = [];
+    for (let i = 0; i < settled.length; i++) {
+      const res = settled[i]!;
+      if (res.status === "fulfilled") {
+        rawEvents.push(...res.value);
+      } else {
+        console.warn(
+          `[calendar] Provider "${tasks[i]!.name}" failed:`,
+          res.reason,
+        );
+      }
+    }
+
+    // Load per-event user overrides (hide / mute)
+    const overrides = await this.db
+      .select()
+      .from(schema.userCalendarEventOverrides)
+      .where(eq(schema.userCalendarEventOverrides.userId, user.id));
+    const overrideMap = new Map(overrides.map((o) => [o.eventKey, o]));
+
+    // Deduplicate library + following events targeting the same canonical workId + bucket
+    const deduped = this.deduplicateEvents(rawEvents, overrideMap);
+
+    deduped.sort(
       (a, b) =>
         eventSortKey(a).localeCompare(eventSortKey(b)) ||
         a.id.localeCompare(b.id),
     );
-    if (limit && events.length > limit) return events.slice(0, limit);
-    return events;
+    if (limit && deduped.length > limit) return deduped.slice(0, limit);
+    return deduped;
+  }
+
+  private deduplicateEvents(
+    events: UpcomingEvent[],
+    overrides: Map<
+      string,
+      typeof schema.userCalendarEventOverrides.$inferSelect
+    >,
+  ): UpcomingEvent[] {
+    const out: UpcomingEvent[] = [];
+    const byWorkBucket = new Map<string, UpcomingEvent>();
+
+    for (const ev of events) {
+      const ov = overrides.get(ev.id);
+      if (ov?.hidden) continue;
+      const withMute = ov?.mutedNotifications
+        ? { ...ev, mutedNotifications: true }
+        : ev;
+
+      if (
+        withMute.workId &&
+        (withMute.source.startsWith("library.") || withMute.source === "people")
+      ) {
+        const key = `${withMute.domain}:${withMute.workId}:${withMute.releaseBucket ?? "u"}`;
+        const existing = byWorkBucket.get(key);
+        if (existing) {
+          for (const r of withMute.reasons) {
+            if (!existing.reasons.includes(r)) existing.reasons.push(r);
+          }
+          if (
+            existing.source === "people" &&
+            withMute.source.startsWith("library.")
+          ) {
+            // Prefer canonical library identity/artwork while keeping merged reasons
+            const mergedReasons = [...existing.reasons];
+            Object.assign(existing, withMute, { reasons: mergedReasons });
+          }
+          continue;
+        }
+        byWorkBucket.set(key, withMute);
+      }
+      out.push(withMute);
+    }
+    return out;
   }
 
   private async goalDeadlines(
     user: AuthUser,
     from: string,
     to: string,
+    viewerTz: string,
   ): Promise<UpcomingEvent[]> {
     if (!this.goals) return [];
-    const accessible = await this.goals.listAccessible(user);
+    const ownGoals = await this.goals.listUserCalendarGoals(user.id);
     const events: UpcomingEvent[] = [];
-    for (const goal of accessible) {
-      if (!goal.endsAt) continue;
-      const day = goal.endsAt.slice(0, 10);
-      if (day < from || day > to) continue;
-      events.push({
-        id: `goal:deadline:${goal.id}:${day}`,
-        domain: "goal",
-        kind: "goal.deadline",
-        startsAt: goal.endsAt,
-        endsAt: goal.endsAt,
-        datePrecision: "day",
-        releaseDate: day,
-        releaseEndDate: null,
-        releaseBucket: day,
-        releaseWindowLabel: null,
-        timezone: goal.timezone ?? null,
-        label: `Goal deadline: ${goal.title}`,
-        title: goal.title,
-        href: `/goals/${goal.id}`,
-        description: goal.description,
-        artworkFileId: null,
-        workId: null,
-        expressionId: null,
-        manifestationId: null,
-        people: [],
-        series: [],
-        reasons: ["Active goal deadline"],
-        userIntent: null,
-        status: "confirmed",
-        source: "library",
-        discoveredAt: goal.createdAt,
-        updatedAt: goal.updatedAt,
-      });
+    const seen = new Set<string>();
+
+    for (const goal of ownGoals) {
+      const tz = goal.timezone || viewerTz;
+      if (goal.recurrenceKind === "none") {
+        if (!goal.endsAt) continue;
+        const day = localDayKey(new Date(goal.endsAt), tz);
+        if (day < from || day > to) continue;
+        const id = `goal:deadline:${goal.id}:${day}`;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        events.push({
+          id,
+          domain: "goal",
+          kind: "goal.deadline",
+          startsAt: goal.endsAt,
+          endsAt: goal.endsAt,
+          datePrecision: "day",
+          releaseDate: day,
+          releaseEndDate: null,
+          releaseBucket: day,
+          releaseWindowLabel: null,
+          timezone: tz,
+          label: `Goal deadline: ${goal.title}`,
+          title: goal.title,
+          href: `/goals/${goal.id}`,
+          description: goal.description,
+          artworkFileId: null,
+          workId: null,
+          expressionId: null,
+          manifestationId: null,
+          people: [],
+          series: [],
+          reasons: ["goal"],
+          userIntent: null,
+          status: "confirmed",
+          source: "library",
+          discoveredAt: goal.createdAt,
+          updatedAt: goal.updatedAt,
+        });
+        continue;
+      }
+
+      // Project recurring goal period end dates inside [from, to]
+      const [fy, fm, fd] = from.split("-").map(Number);
+      const [ty, tm, td] = to.split("-").map(Number);
+      const startMs = Date.UTC(fy, fm - 1, fd);
+      const endMs = Date.UTC(ty, tm - 1, td);
+      const stepDays =
+        goal.recurrenceKind === "daily"
+          ? 1
+          : goal.recurrenceKind === "weekly"
+            ? 7
+            : goal.recurrenceKind === "monthly"
+              ? 28
+              : goal.recurrenceKind === "yearly"
+                ? 365
+                : Math.max(1, goal.recurrenceInterval || 7);
+
+      let cursorMs = startMs;
+      let guard = 0;
+      while (cursorMs <= endMs && guard++ < 420) {
+        const ref = new Date(cursorMs + 12 * 3600_000);
+        const win = resolveGoalPeriodWindow(
+          {
+            startsAt: goal.startsAt,
+            endsAt: goal.endsAt,
+            recurrenceKind: goal.recurrenceKind as GoalRecurrenceKind,
+            recurrenceInterval: goal.recurrenceInterval,
+            timezone: tz,
+          },
+          ref,
+        );
+        if (win.endsAt) {
+          const deadlineInstant = new Date(
+            new Date(win.endsAt).getTime() - 1000,
+          );
+          const day = localDayKey(deadlineInstant, tz);
+          if (day >= from && day <= to) {
+            const id = `goal:deadline:${goal.id}:${win.periodKey}`;
+            if (!seen.has(id)) {
+              seen.add(id);
+              events.push({
+                id,
+                domain: "goal",
+                kind: "goal.deadline",
+                startsAt: deadlineInstant.toISOString(),
+                endsAt: deadlineInstant.toISOString(),
+                datePrecision: "day",
+                releaseDate: day,
+                releaseEndDate: null,
+                releaseBucket: day,
+                releaseWindowLabel: null,
+                timezone: tz,
+                label: `Goal deadline: ${goal.title}`,
+                title: goal.title,
+                href: `/goals/${goal.id}`,
+                description: goal.description,
+                artworkFileId: null,
+                workId: null,
+                expressionId: null,
+                manifestationId: null,
+                people: [],
+                series: [],
+                reasons: ["goal"],
+                userIntent: null,
+                status: "confirmed",
+                source: "library",
+                discoveredAt: goal.createdAt,
+                updatedAt: goal.updatedAt,
+              });
+            }
+          }
+        }
+        cursorMs += stepDays * 86400_000;
+      }
     }
     return events;
   }
@@ -320,20 +658,23 @@ export class CalendarService {
     user: AuthUser,
     from: string,
     to: string,
+    fromUtc: Date,
+    toUtc: Date,
+    viewerTz: string,
+    takeLibrary: boolean,
+    takeClub: boolean,
   ): Promise<UpcomingEvent[]> {
     if (!this.challenges) return [];
-    let accessible: Awaited<ReturnType<ChallengeService["listAccessible"]>>;
-    try {
-      accessible = await this.challenges.listAccessible(user);
-    } catch {
-      return [];
-    }
+    const accessible = await this.challenges.listUserCalendarChallenges(
+      user.id,
+      fromUtc,
+      toUtc,
+    );
     const events: UpcomingEvent[] = [];
     for (const ch of accessible) {
-      if (ch.effectiveState === "cancelled" || ch.effectiveState === "draft") {
-        continue;
-      }
-      const startDay = ch.startsAt.slice(0, 10);
+      if (ch.clubId && !takeClub) continue;
+      if (!ch.clubId && !takeLibrary) continue;
+      const startDay = localDayKey(new Date(ch.startsAt), viewerTz);
       if (startDay >= from && startDay <= to) {
         events.push({
           id: `challenge:start:${ch.id}:${startDay}`,
@@ -346,7 +687,7 @@ export class CalendarService {
           releaseEndDate: null,
           releaseBucket: startDay,
           releaseWindowLabel: null,
-          timezone: null,
+          timezone: viewerTz,
           label: `Challenge starts: ${ch.title}`,
           title: ch.title,
           href: `/challenges/${ch.id}`,
@@ -357,7 +698,7 @@ export class CalendarService {
           manifestationId: null,
           people: [],
           series: [],
-          reasons: [ch.clubId ? "Club challenge" : "Challenge start"],
+          reasons: [ch.clubId ? "club" : "challenge"],
           userIntent: null,
           status: "confirmed",
           source: ch.clubId ? "club" : "library",
@@ -365,7 +706,7 @@ export class CalendarService {
           updatedAt: ch.updatedAt,
         });
       }
-      const endDay = ch.endsAt.slice(0, 10);
+      const endDay = localDayKey(new Date(ch.endsAt), viewerTz);
       if (endDay >= from && endDay <= to) {
         events.push({
           id: `challenge:deadline:${ch.id}:${endDay}`,
@@ -378,7 +719,7 @@ export class CalendarService {
           releaseEndDate: null,
           releaseBucket: endDay,
           releaseWindowLabel: null,
-          timezone: null,
+          timezone: viewerTz,
           label: `Challenge ends: ${ch.title}`,
           title: ch.title,
           href: `/challenges/${ch.id}`,
@@ -389,9 +730,7 @@ export class CalendarService {
           manifestationId: null,
           people: [],
           series: [],
-          reasons: [
-            ch.clubId ? "Club challenge deadline" : "Challenge deadline",
-          ],
+          reasons: [ch.clubId ? "club" : "challenge"],
           userIntent: null,
           status: "confirmed",
           source: ch.clubId ? "club" : "library",
@@ -410,9 +749,10 @@ export class CalendarService {
     limit = 30,
   ): Promise<UpcomingEvent[]> {
     if (!user.permissions.has(PERMISSIONS.CLUBS_READ)) return [];
+    const viewerTz = await this.getUserTimezone(user.id);
     const clubEvents = await this.clubUpcoming.global(user, now, limit);
     return clubEvents
-      .map(clubEventToUpcoming)
+      .map((e) => clubEventToUpcoming(e, viewerTz))
       .sort((a, b) => eventSortKey(a).localeCompare(eventSortKey(b)));
   }
 
@@ -425,9 +765,18 @@ export class CalendarService {
       CALENDAR_PREFERENCES_KEY,
     )) as Partial<CalendarPreferences> | undefined;
     return {
-      view: stored?.view === "month" ? "month" : "agenda",
-      domains: this.sanitizeDomains(stored?.domains),
-      sources: this.sanitizeSources(stored?.sources),
+      view:
+        stored?.view === "month" ||
+        stored?.view === "week" ||
+        stored?.view === "day"
+          ? stored.view
+          : "agenda",
+      domains: Array.isArray(stored?.domains)
+        ? this.sanitizeDomains(stored.domains)
+        : [],
+      sources: Array.isArray(stored?.sources)
+        ? this.sanitizeSources(stored.sources)
+        : [],
     };
   }
 
@@ -436,30 +785,33 @@ export class CalendarService {
     prefs: CalendarPreferences,
   ): Promise<void> {
     await setUserPreferenceJsonKey(this.db, userId, CALENDAR_PREFERENCES_KEY, {
-      view: prefs.view === "month" ? "month" : "agenda",
+      view:
+        prefs.view === "month" || prefs.view === "week" || prefs.view === "day"
+          ? prefs.view
+          : "agenda",
       domains: this.sanitizeDomains(prefs.domains),
       sources: this.sanitizeSources(prefs.sources),
     });
   }
 
   private sanitizeDomains(values: unknown): CalendarDomain[] {
-    if (!Array.isArray(values)) return [...CALENDAR_DEFAULT_DOMAINS];
-    const out = values.filter(
+    if (!Array.isArray(values)) return [];
+    return values.filter(
       (value): value is CalendarDomain =>
         typeof value === "string" &&
         (CALENDAR_DOMAINS as readonly string[]).includes(value),
     );
-    return out.length ? out : [...CALENDAR_DEFAULT_DOMAINS];
   }
 
   private sanitizeSources(values: unknown): CalendarSourceId[] {
-    if (!Array.isArray(values)) return [...CALENDAR_DEFAULT_SOURCES];
-    const out = values.filter(
-      (value): value is CalendarSourceId =>
-        typeof value === "string" &&
-        (CALENDAR_SOURCES as readonly string[]).includes(value),
-    );
-    return out.length ? out : [...CALENDAR_DEFAULT_SOURCES];
+    if (!Array.isArray(values)) return [];
+    return values
+      .map((v) => (v === "people" ? "following" : v))
+      .filter(
+        (value): value is CalendarSourceId =>
+          typeof value === "string" &&
+          (CALENDAR_SOURCES as readonly string[]).includes(value),
+      );
   }
 
   // --- Media release providers -------------------------------------------------
@@ -468,6 +820,9 @@ export class CalendarService {
     user: AuthUser,
     from: string,
     to: string,
+    fromUtc: Date,
+    toUtc: Date,
+    viewerTz: string,
   ): Promise<UpcomingEvent[]> {
     const memberships = await this.db
       .select({
@@ -488,6 +843,7 @@ export class CalendarService {
         and(
           eq(schema.libraryMemberships.userId, user.id),
           eq(schema.libraryMemberships.targetType, "comic"),
+          isNotNull(schema.comics.releaseDate),
         ),
       );
     const events: UpcomingEvent[] = [];
@@ -542,14 +898,8 @@ export class CalendarService {
           eq(schema.publicationFollows.userId, user.id),
           isNotNull(schema.publicationSources.publicationKind),
           isNotNull(schema.publicationReleases.publishedAt),
-          gte(
-            schema.publicationReleases.publishedAt,
-            new Date(`${from}T00:00:00.000Z`),
-          ),
-          lte(
-            schema.publicationReleases.publishedAt,
-            new Date(`${to}T23:59:59.999Z`),
-          ),
+          gte(schema.publicationReleases.publishedAt, fromUtc),
+          lte(schema.publicationReleases.publishedAt, toUtc),
         ),
       )
       .orderBy(asc(schema.publicationReleases.publishedAt))
@@ -566,7 +916,7 @@ export class CalendarService {
       ].join(":");
       if (seen.has(identity)) continue;
       seen.add(identity);
-      const day = dayStr(item.publishedAt);
+      const day = dayStr(item.publishedAt, viewerTz);
       events.push({
         id: `comic-feed:${item.id}`,
         domain: "comic",
@@ -615,6 +965,62 @@ export class CalendarService {
     to: string,
     allowed: CalendarDomain[],
   ): Promise<UpcomingEvent[]> {
+    if (!allowed.length) return [];
+
+    // Fast indexed path: query work_release_dates joined with library_memberships
+    const bucketFromMonth = from.slice(0, 7);
+    const bucketToMonth = to.slice(0, 7);
+    const bucketFromYear = from.slice(0, 4);
+    const bucketToYear = to.slice(0, 4);
+
+    const projectedRows = await this.db
+      .select({
+        proj: schema.workReleaseDates,
+        addedAt: schema.libraryMemberships.addedAt,
+      })
+      .from(schema.workReleaseDates)
+      .innerJoin(
+        schema.libraryMemberships,
+        and(
+          eq(schema.libraryMemberships.userId, user.id),
+          eq(
+            schema.libraryMemberships.targetType,
+            schema.workReleaseDates.workType,
+          ),
+          eq(
+            schema.libraryMemberships.targetId,
+            schema.workReleaseDates.workId,
+          ),
+        ),
+      )
+      .where(
+        and(
+          inArray(schema.workReleaseDates.workType, allowed),
+          isNotNull(schema.workReleaseDates.releaseBucket),
+          or(
+            and(
+              eq(schema.workReleaseDates.datePrecision, "day"),
+              gte(schema.workReleaseDates.releaseBucket, from),
+              lte(schema.workReleaseDates.releaseBucket, to),
+            ),
+            and(
+              inArray(schema.workReleaseDates.datePrecision, [
+                "month",
+                "season",
+              ]),
+              gte(schema.workReleaseDates.releaseBucket, bucketFromMonth),
+              lte(schema.workReleaseDates.releaseBucket, bucketToMonth),
+            ),
+            and(
+              eq(schema.workReleaseDates.datePrecision, "year"),
+              gte(schema.workReleaseDates.releaseBucket, bucketFromYear),
+              lte(schema.workReleaseDates.releaseBucket, bucketToYear),
+            ),
+          ),
+        ),
+      );
+
+    // Fallback for unprojected rows (e.g., direct test inserts bypassing MetadataService)
     const memberships = await this.db
       .select()
       .from(schema.libraryMemberships)
@@ -626,47 +1032,63 @@ export class CalendarService {
       );
     if (!memberships.length) return [];
 
+    const projectedIds = new Set(projectedRows.map((r) => r.proj.workId));
+    const unprojected = memberships.filter(
+      (m) => !projectedIds.has(m.targetId),
+    );
+
+    const releases = new Map<string, ParsedReleaseDate>();
+    for (const { proj } of projectedRows) {
+      releases.set(proj.workId, {
+        precision: proj.datePrecision as ParsedReleaseDate["precision"],
+        day: proj.releaseDate,
+        bucket: proj.releaseBucket,
+        label: proj.releaseWindowLabel,
+      });
+    }
+    if (unprojected.length > 0) {
+      const fallback = await this.resolveWorkReleaseDates(
+        unprojected.map((m) => ({
+          targetType: m.targetType,
+          targetId: m.targetId,
+        })),
+      );
+      for (const [k, v] of fallback) {
+        if (releaseInWindow(v, from, to)) releases.set(k, v);
+      }
+    }
+
+    const matchedIds = [...releases.keys()];
+    if (!matchedIds.length) return [];
+
     const bookIds = memberships
-      .filter((m) => m.targetType === "book")
+      .filter((m) => m.targetType === "book" && releases.has(m.targetId))
       .map((m) => m.targetId);
     const audiobookIds = memberships
-      .filter((m) => m.targetType === "audiobook")
+      .filter((m) => m.targetType === "audiobook" && releases.has(m.targetId))
       .map((m) => m.targetId);
 
-    const [bookRows, audiobookRows] = await Promise.all([
-      bookIds.length
-        ? this.db
-            .select()
-            .from(schema.books)
-            .where(inArray(schema.books.id, bookIds))
-        : Promise.resolve([] as (typeof schema.books.$inferSelect)[]),
-      audiobookIds.length
-        ? this.db
-            .select()
-            .from(schema.audiobooks)
-            .where(inArray(schema.audiobooks.id, audiobookIds))
-        : Promise.resolve([] as (typeof schema.audiobooks.$inferSelect)[]),
-    ]);
+    const [bookRows, audiobookRows, authors, narrators, series, expressions] =
+      await Promise.all([
+        bookIds.length
+          ? this.db
+              .select()
+              .from(schema.books)
+              .where(inArray(schema.books.id, bookIds))
+          : Promise.resolve([] as (typeof schema.books.$inferSelect)[]),
+        audiobookIds.length
+          ? this.db
+              .select()
+              .from(schema.audiobooks)
+              .where(inArray(schema.audiobooks.id, audiobookIds))
+          : Promise.resolve([] as (typeof schema.audiobooks.$inferSelect)[]),
+        this.bookPeople(bookIds, "author"),
+        this.bookPeople(audiobookIds, "narrator"),
+        this.seriesFor(bookIds, audiobookIds),
+        this.expressionMap(["book", "audiobook"], matchedIds),
+      ]);
 
     const addedAt = new Map(memberships.map((m) => [m.targetId, m.addedAt]));
-    const releases = await this.resolveWorkReleaseDates([
-      ...bookRows.map((r) => ({ targetType: "book" as const, targetId: r.id })),
-      ...audiobookRows.map((r) => ({
-        targetType: "audiobook" as const,
-        targetId: r.id,
-      })),
-    ]);
-
-    const [authors, narrators, series, expressions] = await Promise.all([
-      this.bookPeople(bookIds, "author"),
-      this.bookPeople(audiobookIds, "narrator"),
-      this.seriesFor(bookIds, audiobookIds),
-      this.expressionMap(
-        ["book", "audiobook"],
-        memberships.map((m) => m.targetId),
-      ),
-    ]);
-
     const events: UpcomingEvent[] = [];
     const now = new Date();
     for (const row of bookRows) {
@@ -684,7 +1106,7 @@ export class CalendarService {
           artworkFileId: row.coverFileId,
           workId: row.id,
           expressionId: expressions.get(row.id)?.expressionId ?? null,
-          discoveredAt: addedAt.get(row.id)?.toISOString() ?? dayStr(now),
+          discoveredAt: addedAt.get(row.id)?.toISOString() ?? now.toISOString(),
           updatedAt: row.updatedAt.toISOString(),
           people: authors.get(row.id) ?? [],
           series: series.get(row.id) ?? [],
@@ -708,7 +1130,7 @@ export class CalendarService {
           artworkFileId: row.coverFileId,
           workId: row.id,
           expressionId: expressions.get(row.id)?.expressionId ?? null,
-          discoveredAt: addedAt.get(row.id)?.toISOString() ?? dayStr(now),
+          discoveredAt: addedAt.get(row.id)?.toISOString() ?? now.toISOString(),
           updatedAt: row.updatedAt.toISOString(),
           people: narrators.get(row.id) ?? [],
           series: series.get(row.id) ?? [],
@@ -920,56 +1342,54 @@ export class CalendarService {
     to: string,
   ): Promise<UpcomingEvent[]> {
     const memberships = await this.db
-      .select()
+      .select({
+        album: schema.albums,
+        addedAt: schema.libraryMemberships.addedAt,
+      })
       .from(schema.libraryMemberships)
+      .innerJoin(
+        schema.albums,
+        eq(schema.libraryMemberships.targetId, schema.albums.id),
+      )
       .where(
         and(
           eq(schema.libraryMemberships.userId, user.id),
           eq(schema.libraryMemberships.targetType, "album"),
+          isNotNull(schema.albums.releaseDate),
         ),
       );
-    if (!memberships.length) return [];
-    const ids = memberships.map((m) => m.targetId);
-    const [albumRows, artistRows, expressions, addedAt] = await Promise.all([
-      this.db
-        .select()
-        .from(schema.albums)
-        .where(inArray(schema.albums.id, ids)),
+    const inWin = memberships.filter(({ album }) => {
+      const release = parseReleaseDate(album.releaseDate);
+      return (
+        release.precision !== "unknown" && releaseInWindow(release, from, to)
+      );
+    });
+    if (!inWin.length) return [];
+    const ids = inWin.map(({ album }) => album.id);
+    const [artistRows, expressions] = await Promise.all([
       this.albumArtistNames(ids),
       this.expressionMap(["album"], ids),
-      Promise.resolve(new Map(memberships.map((m) => [m.targetId, m.addedAt]))),
     ]);
-    const events: UpcomingEvent[] = [];
-    const now = new Date();
-    for (const album of albumRows) {
+    return inWin.map(({ album, addedAt }) => {
       const release = parseReleaseDate(album.releaseDate);
-      if (
-        release.precision === "unknown" ||
-        !releaseInWindow(release, from, to)
-      ) {
-        continue;
-      }
-      events.push(
-        releaseEvent({
-          domain: "music",
-          kind: "release",
-          release,
-          label: album.title,
-          title: album.title,
-          href: `/music/albums/${album.slug}`,
-          description: album.description,
-          artworkFileId: album.coverFileId,
-          workId: album.id,
-          expressionId: expressions.get(album.id)?.expressionId ?? null,
-          discoveredAt: addedAt.get(album.id)?.toISOString() ?? dayStr(now),
-          updatedAt: album.updatedAt.toISOString(),
-          people: artistRows.get(album.id) ?? [],
-          reasons: ["library"],
-          source: "library.album",
-        }),
-      );
-    }
-    return events;
+      return releaseEvent({
+        domain: "music",
+        kind: "release",
+        release,
+        label: album.title,
+        title: album.title,
+        href: `/music/albums/${album.slug}`,
+        description: album.description,
+        artworkFileId: album.coverFileId,
+        workId: album.id,
+        expressionId: expressions.get(album.id)?.expressionId ?? null,
+        discoveredAt: addedAt.toISOString(),
+        updatedAt: album.updatedAt.toISOString(),
+        people: artistRows.get(album.id) ?? [],
+        reasons: ["library"],
+        source: "library.album",
+      });
+    });
   }
 
   private async albumArtistNames(
@@ -1004,56 +1424,54 @@ export class CalendarService {
     to: string,
   ): Promise<UpcomingEvent[]> {
     const memberships = await this.db
-      .select()
+      .select({
+        movie: schema.movies,
+        addedAt: schema.libraryMemberships.addedAt,
+      })
       .from(schema.libraryMemberships)
+      .innerJoin(
+        schema.movies,
+        eq(schema.libraryMemberships.targetId, schema.movies.id),
+      )
       .where(
         and(
           eq(schema.libraryMemberships.userId, user.id),
           eq(schema.libraryMemberships.targetType, "movie"),
+          isNotNull(schema.movies.releaseDate),
         ),
       );
-    if (!memberships.length) return [];
-    const ids = memberships.map((m) => m.targetId);
-    const [rows, people, expressions, addedAt] = await Promise.all([
-      this.db
-        .select()
-        .from(schema.movies)
-        .where(inArray(schema.movies.id, ids)),
+    const inWin = memberships.filter(({ movie }) => {
+      const release = parseReleaseDate(movie.releaseDate);
+      return (
+        release.precision !== "unknown" && releaseInWindow(release, from, to)
+      );
+    });
+    if (!inWin.length) return [];
+    const ids = inWin.map(({ movie }) => movie.id);
+    const [people, expressions] = await Promise.all([
       this.moviePeople(ids),
       this.expressionMap(["movie"], ids),
-      Promise.resolve(new Map(memberships.map((m) => [m.targetId, m.addedAt]))),
     ]);
-    const events: UpcomingEvent[] = [];
-    const now = new Date();
-    for (const movie of rows) {
+    return inWin.map(({ movie, addedAt }) => {
       const release = parseReleaseDate(movie.releaseDate);
-      if (
-        release.precision === "unknown" ||
-        !releaseInWindow(release, from, to)
-      ) {
-        continue;
-      }
-      events.push(
-        releaseEvent({
-          domain: "movie",
-          kind: "release",
-          release,
-          label: movie.title,
-          title: movie.title,
-          href: `/movies/${movie.slug}`,
-          description: movie.description,
-          artworkFileId: movie.coverFileId,
-          workId: movie.id,
-          expressionId: expressions.get(movie.id)?.expressionId ?? null,
-          discoveredAt: addedAt.get(movie.id)?.toISOString() ?? dayStr(now),
-          updatedAt: movie.updatedAt.toISOString(),
-          people: people.get(movie.id) ?? [],
-          reasons: ["library"],
-          source: "library.movie",
-        }),
-      );
-    }
-    return events;
+      return releaseEvent({
+        domain: "movie",
+        kind: "release",
+        release,
+        label: movie.title,
+        title: movie.title,
+        href: `/movies/${movie.slug}`,
+        description: movie.description,
+        artworkFileId: movie.coverFileId,
+        workId: movie.id,
+        expressionId: expressions.get(movie.id)?.expressionId ?? null,
+        discoveredAt: addedAt.toISOString(),
+        updatedAt: movie.updatedAt.toISOString(),
+        people: people.get(movie.id) ?? [],
+        reasons: ["library"],
+        source: "library.movie",
+      });
+    });
   }
 
   private async peopleUpcoming(
@@ -1061,10 +1479,15 @@ export class CalendarService {
     from: string,
     to: string,
     domains: CalendarDomain[] | null,
+    enabledMedia: Set<string>,
   ): Promise<UpcomingEvent[]> {
     const out: UpcomingEvent[] = [];
+    const bucketFromMonth = from.slice(0, 7);
+    const bucketToMonth = to.slice(0, 7);
+    const bucketFromYear = from.slice(0, 4);
+    const bucketToYear = to.slice(0, 4);
 
-    // 1. Followed People's upcoming external releases (deduplicated by release ID)
+    // 1. Followed People's upcoming external releases (SQL-filtered by bucket + deduplicated)
     const releaseRows = await this.db
       .select({
         release: schema.externalReleases,
@@ -1094,8 +1517,30 @@ export class CalendarService {
           eq(schema.userReleaseTracks.userId, user.id),
           eq(schema.userReleaseTracks.subjectType, "person"),
           eq(schema.userReleaseTracks.showInCalendar, true),
+          isNotNull(schema.externalReleases.releaseBucket),
+          or(
+            and(
+              eq(schema.externalReleases.datePrecision, "day"),
+              gte(schema.externalReleases.releaseBucket, from),
+              lte(schema.externalReleases.releaseBucket, to),
+            ),
+            and(
+              inArray(schema.externalReleases.datePrecision, [
+                "month",
+                "season",
+              ]),
+              gte(schema.externalReleases.releaseBucket, bucketFromMonth),
+              lte(schema.externalReleases.releaseBucket, bucketToMonth),
+            ),
+            and(
+              eq(schema.externalReleases.datePrecision, "year"),
+              gte(schema.externalReleases.releaseBucket, bucketFromYear),
+              lte(schema.externalReleases.releaseBucket, bucketToYear),
+            ),
+          ),
         ),
-      );
+      )
+      .limit(400);
 
     const byReleaseId = new Map<
       string,
@@ -1109,7 +1554,8 @@ export class CalendarService {
       const domain = (
         row.release.mediaDomain === "tvShow" ? "tv" : row.release.mediaDomain
       ) as CalendarDomain;
-      if (domains && !domains.includes(domain)) continue;
+      if (domains && domains.length > 0 && !domains.includes(domain)) continue;
+      if (!this.isDomainPermitted(user, domain, enabledMedia)) continue;
       if (
         row.mediaDomainsFilter &&
         row.mediaDomainsFilter.length > 0 &&
@@ -1169,12 +1615,16 @@ export class CalendarService {
         manifestationId: null,
         people,
         series: [],
-        reasons: ["people"],
+        reasons: ["following"],
         userIntent: null,
         status: release.status as EventStatus,
         source: "people",
         discoveredAt: release.createdAt.toISOString(),
         updatedAt: release.updatedAt.toISOString(),
+        previousReleaseDate: release.previousReleaseDate,
+        previousReleaseBucket: release.previousReleaseBucket,
+        releaseType: release.releaseType,
+        region: release.region,
       });
     }
 
@@ -1203,13 +1653,15 @@ export class CalendarService {
           eq(schema.userPersonActivityState.addedToCalendar, true),
           eq(schema.userPersonActivityState.dismissed, false),
         ),
-      );
+      )
+      .limit(200);
 
     for (const { item, personName, personSlug } of pinnedRows) {
       const domain = (
         item.mediaDomain === "tvShow" ? "tv" : (item.mediaDomain ?? "book")
       ) as CalendarDomain;
-      if (domains && !domains.includes(domain)) continue;
+      if (domains && domains.length > 0 && !domains.includes(domain)) continue;
+      if (!this.isDomainPermitted(user, domain, enabledMedia)) continue;
       const parsed = parseReleaseDate(
         item.releaseDate ?? item.releaseWindowLabel ?? item.releaseBucket,
       );
@@ -1241,7 +1693,7 @@ export class CalendarService {
         manifestationId: null,
         people: [{ name: personName, href: `/people/${personSlug}` }],
         series: [],
-        reasons: ["people", "pinned"],
+        reasons: ["following", "pinned"],
         userIntent: null,
         status: item.status as EventStatus,
         source: "people",
@@ -1251,6 +1703,48 @@ export class CalendarService {
     }
 
     return out;
+  }
+
+  private isDomainPermitted(
+    user: AuthUser,
+    domain: CalendarDomain,
+    enabledMedia: Set<string>,
+  ): boolean {
+    switch (domain) {
+      case "book":
+        return (
+          enabledMedia.has("books") &&
+          user.permissions.has(PERMISSIONS.BOOKS_READ)
+        );
+      case "audiobook":
+        return (
+          enabledMedia.has("audiobooks") &&
+          user.permissions.has(PERMISSIONS.AUDIOBOOKS_READ)
+        );
+      case "comic":
+        return (
+          enabledMedia.has("comics") &&
+          user.permissions.has(PERMISSIONS.COMICS_READ)
+        );
+      case "music":
+        return (
+          enabledMedia.has("music") &&
+          user.permissions.has(PERMISSIONS.MUSIC_READ)
+        );
+      case "movie":
+        return (
+          enabledMedia.has("video") &&
+          user.permissions.has(PERMISSIONS.MOVIES_READ)
+        );
+      case "tv":
+        return (
+          enabledMedia.has("video") && user.permissions.has(PERMISSIONS.TV_READ)
+        );
+      case "podcast":
+        return user.permissions.has(PERMISSIONS.PODCASTS_READ);
+      default:
+        return true;
+    }
   }
 
   private async moviePeople(
@@ -1296,6 +1790,7 @@ export class CalendarService {
     user: AuthUser,
     from: string,
     to: string,
+    _viewerTz: string,
   ): Promise<UpcomingEvent[]> {
     const memberships = await this.db
       .select()
@@ -1340,7 +1835,8 @@ export class CalendarService {
           artworkFileId: show.coverFileId,
           workId: show.id,
           expressionId: expressions.get(show.id)?.expressionId ?? null,
-          discoveredAt: addedAt.get(show.id)?.toISOString() ?? dayStr(now),
+          discoveredAt:
+            addedAt.get(show.id)?.toISOString() ?? now.toISOString(),
           updatedAt: show.updatedAt.toISOString(),
           reasons: ["library"],
           source: "library.show",
@@ -1385,6 +1881,7 @@ export class CalendarService {
       const season = seasonNumber.get(episode.seasonId) ?? "";
       events.push(
         releaseEvent({
+          id: `library.episode:${episode.id}:${release.day ?? release.bucket ?? "u"}`,
           domain: "tv",
           kind: "episode",
           release,
@@ -1395,7 +1892,8 @@ export class CalendarService {
           artworkFileId: show.coverFileId,
           workId: show.id,
           expressionId: expressions.get(show.id)?.expressionId ?? null,
-          discoveredAt: addedAt.get(show.id)?.toISOString() ?? dayStr(now),
+          discoveredAt:
+            addedAt.get(show.id)?.toISOString() ?? now.toISOString(),
           updatedAt: episode.updatedAt.toISOString(),
           reasons: ["library"],
           source: "library.episode",
@@ -1409,22 +1907,51 @@ export class CalendarService {
     user: AuthUser,
     from: string,
     to: string,
+    fromUtc: Date,
+    toUtc: Date,
+    viewerTz: string,
   ): Promise<UpcomingEvent[]> {
-    const followed = await this.db
-      .select({ channelId: schema.feyloreChannelFollowers.channelId })
-      .from(schema.feyloreChannelFollowers)
-      .where(eq(schema.feyloreChannelFollowers.userId, user.id));
-    const followedIds = followed.map((f) => f.channelId);
+    const [followed, memberChannels, joinedClubs] = await Promise.all([
+      this.db
+        .select({ channelId: schema.feyloreChannelFollowers.channelId })
+        .from(schema.feyloreChannelFollowers)
+        .where(eq(schema.feyloreChannelFollowers.userId, user.id)),
+      this.db
+        .select({ channelId: schema.feyloreChannelMembers.channelId })
+        .from(schema.feyloreChannelMembers)
+        .where(eq(schema.feyloreChannelMembers.userId, user.id)),
+      this.db
+        .select({ clubId: schema.clubMembers.clubId })
+        .from(schema.clubMembers)
+        .where(eq(schema.clubMembers.userId, user.id)),
+    ]);
 
-    const visibleClauses = [
-      eq(schema.feyloreChannels.ownerUserId, user.id),
-      eq(schema.feyloreChannels.visibility, "instance"),
-    ];
+    const followedIds = followed.map((f) => f.channelId);
+    const memberIds = memberChannels.map((m) => m.channelId);
+    const clubIds = joinedClubs.map((c) => c.clubId);
+
+    const visibleClauses = [eq(schema.feyloreChannels.ownerUserId, user.id)];
     if (followedIds.length > 0) {
       visibleClauses.push(
         and(
           inArray(schema.feyloreChannels.id, followedIds),
-          inArray(schema.feyloreChannels.visibility, ["instance", "shared"]),
+          eq(schema.feyloreChannels.visibility, "instance"),
+        )!,
+      );
+    }
+    if (memberIds.length > 0) {
+      visibleClauses.push(
+        and(
+          inArray(schema.feyloreChannels.id, memberIds),
+          eq(schema.feyloreChannels.visibility, "shared"),
+        )!,
+      );
+    }
+    if (clubIds.length > 0) {
+      visibleClauses.push(
+        and(
+          inArray(schema.feyloreChannels.clubId, clubIds),
+          eq(schema.feyloreChannels.visibility, "club"),
         )!,
       );
     }
@@ -1445,7 +1972,8 @@ export class CalendarService {
           eq(schema.feyloreChannelBlocks.blockKind, "fixed_event"),
           or(...visibleClauses),
         ),
-      );
+      )
+      .limit(200);
 
     const events: UpcomingEvent[] = [];
     const now = new Date();
@@ -1455,14 +1983,29 @@ export class CalendarService {
         fixedEndAt?: string;
       };
       if (!rule.fixedStartAt) continue;
-      const day = rule.fixedStartAt.slice(0, 10);
-      if (day < from || day > to) continue;
-      const release = parseReleaseDate(day);
-      if (release.precision === "unknown") continue;
-      const ev = releaseEvent({
+      const startInstant = new Date(rule.fixedStartAt);
+      if (
+        Number.isNaN(startInstant.getTime()) ||
+        startInstant < fromUtc ||
+        startInstant > toUtc
+      ) {
+        continue;
+      }
+      const localDay = localDayKey(startInstant, viewerTz);
+      if (localDay < from || localDay > to) continue;
+
+      events.push({
+        id: `channels:fixed:${block.id}:${localDay}`,
         domain: "tv",
         kind: "channel_event",
-        release,
+        startsAt: rule.fixedStartAt,
+        endsAt: rule.fixedEndAt ?? null,
+        datePrecision: "timestamp",
+        releaseDate: null,
+        releaseEndDate: null,
+        releaseBucket: localDay,
+        releaseWindowLabel: null,
+        timezone: viewerTz,
         label: `${channel.name}: ${block.name}`,
         title: block.name,
         href: `/channels/${channel.slug}`,
@@ -1470,24 +2013,116 @@ export class CalendarService {
         artworkFileId: null,
         workId: channel.id,
         expressionId: null,
-        discoveredAt: dayStr(now),
-        updatedAt: channel.updatedAt.toISOString(),
+        manifestationId: null,
+        people: [],
+        series: [],
         reasons: ["following"],
-        source: "channels.fixed_event",
-      });
-      events.push({
-        ...ev,
-        startsAt: rule.fixedStartAt,
-        endsAt: rule.fixedEndAt ?? null,
+        userIntent: null,
+        status: "confirmed",
+        source: "programming",
+        discoveredAt: now.toISOString(),
+        updatedAt: channel.updatedAt.toISOString(),
       });
     }
     return events;
+  }
+
+  private async liveTvEvents(
+    user: AuthUser,
+    fromUtc: Date,
+    toUtc: Date,
+    viewerTz: string,
+  ): Promise<UpcomingEvent[]> {
+    // Cap EPG window to 14 days to prevent massive EPG sweeps on broad calendar views
+    const maxEnd = new Date(fromUtc.getTime() + 14 * 86_400_000);
+    const boundedToUtc = toUtc > maxEnd ? maxEnd : toUtc;
+
+    const favChannels = await this.db
+      .select({ targetId: schema.userFavorites.subjectId })
+      .from(schema.userFavorites)
+      .where(
+        and(
+          eq(schema.userFavorites.userId, user.id),
+          eq(schema.userFavorites.subjectType, "live_tv_channel"),
+        ),
+      );
+    const channelIds = favChannels.map((f) => f.targetId);
+    if (channelIds.length === 0) return [];
+
+    const rows = await this.db
+      .select({
+        program: schema.liveTvPrograms,
+        channel: schema.liveTvChannels,
+        playlist: schema.liveTvPlaylists,
+      })
+      .from(schema.liveTvPrograms)
+      .innerJoin(
+        schema.liveTvChannels,
+        eq(schema.liveTvPrograms.channelId, schema.liveTvChannels.id),
+      )
+      .innerJoin(
+        schema.liveTvPlaylists,
+        eq(schema.liveTvChannels.playlistId, schema.liveTvPlaylists.id),
+      )
+      .where(
+        and(
+          inArray(schema.liveTvPrograms.channelId, channelIds),
+          eq(schema.liveTvChannels.enabled, true),
+          or(
+            eq(schema.liveTvPlaylists.visibility, "instance"),
+            eq(schema.liveTvPlaylists.ownerUserId, user.id),
+          ),
+          gte(schema.liveTvPrograms.endsAt, fromUtc),
+          lte(schema.liveTvPrograms.startsAt, boundedToUtc),
+        ),
+      )
+      .orderBy(asc(schema.liveTvPrograms.startsAt))
+      .limit(300);
+
+    const now = new Date().toISOString();
+    return rows.map(({ program, channel }) => {
+      const localDay = localDayKey(program.startsAt, viewerTz);
+      const key =
+        program.programKey ?? `${channel.id}:${program.startsAt.toISOString()}`;
+      return {
+        id: `livetv:program:${key}`,
+        domain: "tv",
+        kind: "channel_event",
+        startsAt: program.startsAt.toISOString(),
+        endsAt: program.endsAt.toISOString(),
+        datePrecision: "timestamp",
+        releaseDate: null,
+        releaseEndDate: null,
+        releaseBucket: localDay,
+        releaseWindowLabel: null,
+        timezone: viewerTz,
+        label: `${channel.name}: ${program.title}`,
+        title: program.title,
+        href: `/tv/live?channel=${encodeURIComponent(channel.id)}`,
+        description: program.description,
+        artworkFileId: null,
+        workId: channel.id,
+        expressionId: null,
+        manifestationId: null,
+        people: [],
+        series: [],
+        reasons: ["following"],
+        userIntent: null,
+        status: "confirmed",
+        source: "programming",
+        discoveredAt: now,
+        updatedAt: now,
+      };
+    });
   }
 
   private async podcasts(
     user: AuthUser,
     from: string,
     to: string,
+    fromUtc: Date,
+    toUtc: Date,
+    viewerTz: string,
   ): Promise<UpcomingEvent[]> {
     const subscriptions = await this.db
       .select()
@@ -1509,14 +2144,8 @@ export class CalendarService {
         .where(
           and(
             inArray(schema.podcastEpisodes.showId, showIds),
-            gte(
-              schema.podcastEpisodes.publishedAt,
-              new Date(`${from}T00:00:00.000Z`),
-            ),
-            lte(
-              schema.podcastEpisodes.publishedAt,
-              new Date(`${to}T23:59:59.999Z`),
-            ),
+            gte(schema.podcastEpisodes.publishedAt, fromUtc),
+            lte(schema.podcastEpisodes.publishedAt, toUtc),
           ),
         )
         .orderBy(asc(schema.podcastEpisodes.publishedAt))
@@ -1528,26 +2157,29 @@ export class CalendarService {
     for (const episode of episodes) {
       const show = showByMap.get(episode.showId);
       if (!show || !episode.publishedAt) continue;
+      const day = dayStr(episode.publishedAt, viewerTz);
       const release: ParsedReleaseDate = {
         precision: "day",
-        day: dayStr(episode.publishedAt),
-        bucket: dayStr(episode.publishedAt),
+        day,
+        bucket: day,
         label: null,
       };
       if (!releaseInWindow(release, from, to)) continue;
       events.push(
         releaseEvent({
+          id: `podcast:episode:${episode.id}`,
           domain: "podcast",
           kind: "episode",
           release,
           label: episode.title,
           title: episode.title,
-          href: `/audiobooks/podcasts/${show.slug}/${episode.slug}`,
+          href: `/podcasts/${show.slug}/${episode.slug}`,
           description: episode.description,
           artworkFileId: show.coverFileId,
           workId: show.id,
           expressionId: null,
-          discoveredAt: subscribedAt.get(show.id)?.toISOString() ?? dayStr(now),
+          discoveredAt:
+            subscribedAt.get(show.id)?.toISOString() ?? now.toISOString(),
           updatedAt: episode.updatedAt.toISOString(),
           people: show.author ? [{ name: show.author }] : [],
           reasons: ["library"],

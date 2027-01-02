@@ -2,6 +2,10 @@ import { ClubSelectionExperienceService } from "./modules/clubs/selection-experi
 import { ClubExperienceService } from "./modules/clubs/experience.js";
 import { ClubUpcomingService } from "./modules/clubs/upcoming.js";
 import { CalendarService } from "./modules/calendar/service.js";
+import { PersonalCalendarService } from "./modules/calendar/personal.js";
+import { ReminderService } from "./modules/calendar/reminders.js";
+import { CalendarFeedService } from "./modules/calendar/feeds.js";
+import { WishlistService } from "./modules/wishlist/service.js";
 import { ClubPresenceService } from "./modules/clubs/presence.js";
 import { ClubSelectionService } from "./modules/clubs/selection.js";
 import { ClubReadsService } from "./modules/clubs/reads.js";
@@ -207,6 +211,10 @@ export interface AppContext {
   clubExperience: ClubExperienceService;
   clubUpcoming: ClubUpcomingService;
   calendar: CalendarService;
+  personalCalendar: PersonalCalendarService;
+  reminders: ReminderService;
+  calendarFeeds: CalendarFeedService;
+  wishlist: WishlistService;
   clubPresence: ClubPresenceService;
   clubSelection: ClubSelectionService;
   clubSelectionExperience: ClubSelectionExperienceService;
@@ -769,7 +777,18 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const ratingsConfig = new RatingConfigService(db);
   const userRatings = new UserRatingService(db);
   const clubUpcoming = new ClubUpcomingService(db, clubs);
-  const calendar = new CalendarService(db, clubUpcoming, goals, challenges);
+  const personalCalendar = new PersonalCalendarService(db);
+  const wishlist = new WishlistService(db, audience);
+  const calendar = new CalendarService(
+    db,
+    clubUpcoming,
+    goals,
+    challenges,
+    systemSettings,
+    personalCalendar,
+  );
+  const reminders = new ReminderService(db, notifications, calendar);
+  const calendarFeeds = new CalendarFeedService(db, calendar, authz);
   const clubExperience = new ClubExperienceService(
     db,
     clubs,
@@ -941,6 +960,10 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     clubExperience,
     clubUpcoming,
     calendar,
+    personalCalendar,
+    reminders,
+    calendarFeeds,
+    wishlist,
     clubPresence,
     clubSelection,
     clubSelectionExperience,

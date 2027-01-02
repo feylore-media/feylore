@@ -718,8 +718,10 @@ export class ComicsService {
 
   async listSeriesForUser(userId: string, query: ComicSeriesListQuery) {
     const isFollowing = sql<boolean>`EXISTS (
-      SELECT 1 FROM comic_series_follows sf
-      WHERE sf.user_id = ${userId} AND sf.series_id = ${schema.comicSeries.id}
+      SELECT 1 FROM user_release_tracks urt
+      WHERE urt.user_id = ${userId}
+        AND urt.subject_type = 'comic_series'
+        AND urt.subject_id = ${schema.comicSeries.id}::text
     )`;
     const filters = [
       eq(schema.libraryMemberships.userId, userId),
@@ -949,8 +951,13 @@ export class ComicsService {
       .limit(1);
     if (!visible[0]) throw new NotFoundError("Comic series not found");
     await this.db
-      .insert(schema.comicSeriesFollows)
-      .values({ userId, seriesId })
+      .insert(schema.userReleaseTracks)
+      .values({
+        id: randomUUID(),
+        userId,
+        subjectType: "comic_series",
+        subjectId: seriesId,
+      })
       .onConflictDoNothing();
   }
 
@@ -991,12 +998,13 @@ export class ComicsService {
         ...query,
       }),
       this.db
-        .select({ seriesId: schema.comicSeriesFollows.seriesId })
-        .from(schema.comicSeriesFollows)
+        .select({ seriesId: schema.userReleaseTracks.subjectId })
+        .from(schema.userReleaseTracks)
         .where(
           and(
-            eq(schema.comicSeriesFollows.userId, userId),
-            eq(schema.comicSeriesFollows.seriesId, found.id),
+            eq(schema.userReleaseTracks.userId, userId),
+            eq(schema.userReleaseTracks.subjectType, "comic_series"),
+            eq(schema.userReleaseTracks.subjectId, found.id),
           ),
         )
         .limit(1),
@@ -1051,11 +1059,12 @@ export class ComicsService {
 
   async unfollowSeries(userId: string, seriesId: string): Promise<void> {
     await this.db
-      .delete(schema.comicSeriesFollows)
+      .delete(schema.userReleaseTracks)
       .where(
         and(
-          eq(schema.comicSeriesFollows.userId, userId),
-          eq(schema.comicSeriesFollows.seriesId, seriesId),
+          eq(schema.userReleaseTracks.userId, userId),
+          eq(schema.userReleaseTracks.subjectType, "comic_series"),
+          eq(schema.userReleaseTracks.subjectId, seriesId),
         ),
       );
   }

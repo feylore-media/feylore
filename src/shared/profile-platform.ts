@@ -54,6 +54,8 @@ export const profileArtifactTypes = [
   "stats",
   "yearly-wrapped-summary",
   "reading-challenge-bingo",
+  "upcoming-calendar",
+  "wishlist-picks",
 ] as const;
 export type ProfileArtifactType = (typeof profileArtifactTypes)[number];
 
@@ -180,6 +182,8 @@ export const PROFILE_ARTIFACT_ALLOWED_SIZES: Record<
   stats: ["small", "medium"],
   "yearly-wrapped-summary": ["medium", "wide"],
   "reading-challenge-bingo": ["medium", "wide"],
+  "upcoming-calendar": ["medium", "wide"],
+  "wishlist-picks": ["medium", "wide"],
 };
 
 export function isAllowedArtifactSize(

@@ -7,12 +7,7 @@ export interface ParsedOpenLibrarySubjects {
   universe?: string;
 }
 
-const OMIT_PREFIXES = new Set([
-  "form",
-  "audible",
-  "notes",
-  "note",
-]);
+const OMIT_PREFIXES = new Set(["form", "audible", "notes", "note"]);
 
 export function parseOpenLibrarySubjects(
   subjects: string[] | undefined,
@@ -44,7 +39,10 @@ export function parseOpenLibrarySubjects(
         case "series":
           if (!series) {
             series = trimTrailingPunctuation(value);
-          } else if (seriesPosition === undefined && isNumericSeriesToken(value)) {
+          } else if (
+            seriesPosition === undefined &&
+            isNumericSeriesToken(value)
+          ) {
             seriesPosition = Number(value);
           }
           break;

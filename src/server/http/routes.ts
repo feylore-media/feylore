@@ -239,6 +239,8 @@ import { registerClubsRoutes } from "./clubs-routes.js";
 import { registerOrdersRoutes } from "./orders-routes.js";
 import { registerUniversesRoutes } from "./universes-routes.js";
 import { registerCalendarRoutes } from "./calendar-routes.js";
+import { registerFollowingRoutes } from "./following-routes.js";
+import { registerWishlistRoutes } from "./wishlist-routes.js";
 import { registerApplicationConfigRoutes } from "./application-config-routes.js";
 import { registerReadingProgressRoutes } from "./reading-progress-routes.js";
 import { registerReadingHistoryRoutes } from "./reading-history-routes.js";
@@ -5784,6 +5786,8 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   await registerOrdersRoutes(app, ctx);
   await registerUniversesRoutes(app, ctx);
   await registerCalendarRoutes(app, ctx);
+  await registerFollowingRoutes(app, ctx);
+  await registerWishlistRoutes(app, ctx);
   await registerApplicationConfigRoutes(app, ctx);
   await registerReadingProgressRoutes(app, ctx);
   await registerReadingHistoryRoutes(app, ctx);

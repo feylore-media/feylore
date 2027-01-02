@@ -1,6 +1,11 @@
 import type { OpenLibraryRecords } from "./types.js";
 import { pickUniverse } from "./canonical-map.js";
-import { bareOpenLibraryKey, extractTextValue, joinList, serializeRawValue } from "./utils.js";
+import {
+  bareOpenLibraryKey,
+  extractTextValue,
+  joinList,
+  serializeRawValue,
+} from "./utils.js";
 
 /** Third-party identifier schemes mapped to open-library.* provider fields. */
 export const OPEN_LIBRARY_THIRD_PARTY_IDENTIFIER_SCHEMES = [
@@ -143,9 +148,7 @@ export function mapProviderFields(
     payload[OPEN_LIBRARY_PROVIDER_FIELD_KEYS.otherTitles] = otherTitles;
   }
 
-  const subjectPlaces = joinList(
-    edition.subject_place ?? work?.subject_places,
-  );
+  const subjectPlaces = joinList(edition.subject_place ?? work?.subject_places);
   if (subjectPlaces) {
     payload[OPEN_LIBRARY_PROVIDER_FIELD_KEYS.subjectPlaces] = subjectPlaces;
   }

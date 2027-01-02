@@ -1,4 +1,15 @@
-import { and, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  inArray,
+  lte,
+  ne,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
@@ -2906,6 +2917,47 @@ export class ChallengeService {
   // Lifecycle sweep (1.3): started + ending-soon, idempotent
   // ------------------------------------------------------------------
 
+  async listUserCalendarChallenges(userId: string, from: Date, to: Date) {
+    if (!(await this.isEnabled())) return [];
+    const joined = await this.db
+      .select({ challengeId: schema.challengeParticipants.challengeId })
+      .from(schema.challengeParticipants)
+      .where(
+        and(
+          eq(schema.challengeParticipants.userId, userId),
+          ne(schema.challengeParticipants.state, "left"),
+        ),
+      );
+    const joinedIds = joined.map((r) => r.challengeId);
+    const rows = await this.db
+      .select()
+      .from(schema.challenges)
+      .where(
+        and(
+          notInArray(schema.challenges.state, ["draft", "cancelled"]),
+          lte(schema.challenges.startsAt, to),
+          gte(schema.challenges.endsAt, from),
+          joinedIds.length > 0
+            ? or(
+                eq(schema.challenges.creatorUserId, userId),
+                inArray(schema.challenges.id, joinedIds),
+              )
+            : eq(schema.challenges.creatorUserId, userId),
+        ),
+      );
+    return rows.map((ch) => ({
+      id: ch.id,
+      title: ch.title,
+      description: ch.description,
+      clubId: ch.clubId,
+      startsAt: ch.startsAt.toISOString(),
+      endsAt: ch.endsAt.toISOString(),
+      effectiveState: this.effective(ch),
+      createdAt: ch.createdAt.toISOString(),
+      updatedAt: ch.updatedAt.toISOString(),
+    }));
+  }
+
   private async lifecycleMarkers(): Promise<Set<string>> {
     const rows = await this.db
       .select({
@@ -2917,6 +2969,7 @@ export class ChallengeService {
         inArray(schema.activityEvents.type, [
           CHALLENGE_EVENT_TYPES.STARTED,
           CHALLENGE_EVENT_TYPES.ENDING_SOON,
+          CHALLENGE_EVENT_TYPES.ENDED,
         ]),
       );
     const markers = new Set<string>();
@@ -2945,7 +2998,10 @@ export class ChallengeService {
     }
     const ENDING_SOON_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
     const markers = await this.lifecycleMarkers();
-    const rows = await this.db.select().from(schema.challenges);
+    const rows = await this.db
+      .select()
+      .from(schema.challenges)
+      .where(inArray(schema.challenges.state, ["upcoming", "active"]));
     const started: string[] = [];
     const endingSoon: string[] = [];
     const ended: string[] = [];

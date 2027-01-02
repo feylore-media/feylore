@@ -145,8 +145,18 @@ for (const u of USERS) {
 const sharedBookId = generateId().replace(/-/g, "").slice(-6);
 const secretBookId = generateId().replace(/-/g, "").slice(-6);
 await db.insert(schema.books).values([
-  { id: sharedBookId, title: "Piranesi", slug: sharedBookId, slugStatus: "canonical" },
-  { id: secretBookId, title: "Secret Restricted Folio", slug: secretBookId, slugStatus: "canonical" },
+  {
+    id: sharedBookId,
+    title: "Piranesi",
+    slug: sharedBookId,
+    slugStatus: "canonical",
+  },
+  {
+    id: secretBookId,
+    title: "Secret Restricted Folio",
+    slug: secretBookId,
+    slugStatus: "canonical",
+  },
 ]);
 
 const artistId = generateId().replace(/-/g, "").slice(-6);
@@ -262,7 +272,10 @@ await db.insert(schema.userProfileArtifacts).values([
     id: generateId(),
     userId: ids.alice,
     artifactType: "custom-note",
-    config: { title: "Reading Manifesto", body: "Slow fantasy & annotated hardcovers." },
+    config: {
+      title: "Reading Manifesto",
+      body: "Slow fantasy & annotated hardcovers.",
+    },
     sortOrder: 2,
     size: "small",
     isVisible: true,
@@ -271,7 +284,10 @@ await db.insert(schema.userProfileArtifacts).values([
     id: generateId(),
     userId: ids.alice,
     artifactType: "custom-note",
-    config: { title: "Currently Seeking", body: "First-edition folios and illustrated myths." },
+    config: {
+      title: "Currently Seeking",
+      body: "First-edition folios and illustrated myths.",
+    },
     sortOrder: 3,
     size: "small",
     isVisible: true,
@@ -367,12 +383,17 @@ async function checkOverflow(page, label) {
 
 async function maybeShot(page, filename) {
   if (!SCREENSHOT_DIR) return;
-  await page.screenshot({ path: path.join(SCREENSHOT_DIR, filename), fullPage: false });
+  await page.screenshot({
+    path: path.join(SCREENSHOT_DIR, filename),
+    fullPage: false,
+  });
 }
 
 try {
   // 1. Alice own-profile experience + customization + visual editor
-  const aliceCtx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+  const aliceCtx = await browser.newContext({
+    viewport: { width: 1366, height: 900 },
+  });
   const alicePage = await aliceCtx.newPage();
   const aliceConsoleErrors = [];
   alicePage.on("console", (msg) => {
@@ -382,16 +403,33 @@ try {
   await login(alicePage, "accept-alice@test.local");
 
   const t0 = performance.now();
-  await alicePage.goto(`${baseUrl}/u/alice_accept`, { waitUntil: "networkidle" });
-  results.latenciesMs.push({ label: "own-profile-load", ms: Math.round(performance.now() - t0) });
+  await alicePage.goto(`${baseUrl}/u/alice_accept`, {
+    waitUntil: "networkidle",
+  });
+  results.latenciesMs.push({
+    label: "own-profile-load",
+    ms: Math.round(performance.now() - t0),
+  });
 
   const ownText = await alicePage.textContent("main");
   assert(ownText.includes("Alice Ashford"), "Owner sees own display name");
-  assert(ownText.includes("Reading Manifesto"), "First custom-note instance rendered");
-  assert(ownText.includes("Currently Seeking"), "Second custom-note instance rendered");
-  assert(ownText.includes("Featured friends"), "Top 8 Featured friends rendered");
+  assert(
+    ownText.includes("Reading Manifesto"),
+    "First custom-note instance rendered",
+  );
+  assert(
+    ownText.includes("Currently Seeking"),
+    "Second custom-note instance rendered",
+  );
+  assert(
+    ownText.includes("Featured friends"),
+    "Top 8 Featured friends rendered",
+  );
   assert(ownText.includes("Piranesi"), "Owner sees favorites");
-  assert(ownText.includes("The Beauty of the House is immeasurable"), "Owner sees journal quote");
+  assert(
+    ownText.includes("The Beauty of the House is immeasurable"),
+    "Owner sees journal quote",
+  );
   await maybeShot(alicePage, "01-alice-book-profile-desktop.png");
   results.checks.push("persona-book-library-verified");
 
@@ -399,7 +437,10 @@ try {
   for (const themeId of ["feylore:blossom", "feylore:dark", "feylore:light"]) {
     await alicePage.evaluate((id) => {
       document.documentElement.setAttribute("data-theme-id", id);
-      document.documentElement.setAttribute("data-theme", id === "feylore:light" ? "light" : "dark");
+      document.documentElement.setAttribute(
+        "data-theme",
+        id === "feylore:light" ? "light" : "dark",
+      );
     }, themeId);
     for (const [vpName, vp] of [
       ["wide-1366", { width: 1366, height: 900 }],
@@ -422,40 +463,78 @@ try {
 
   // Visual editor (/settings/profile) — verify zero customCss, zero guestbook, structured controls
   await alicePage.setViewportSize({ width: 1366, height: 900 });
-  await alicePage.goto(`${baseUrl}/settings/profile?section=appearance`, { waitUntil: "networkidle" });
+  await alicePage.goto(`${baseUrl}/settings/profile?section=appearance`, {
+    waitUntil: "networkidle",
+  });
   const editorText = await alicePage.textContent("main");
-  assert(editorText.includes("Profile theme"), "Structured profile theme control present");
+  assert(
+    editorText.includes("Profile theme"),
+    "Structured profile theme control present",
+  );
   assert(editorText.includes("Avatar frame"), "Avatar frame control present");
-  assert(editorText.includes("Background pattern"), "Background pattern control present");
-  assert(editorText.includes("Reset appearance"), "Reset appearance control present");
-  assert(!editorText.toLowerCase().includes("advanced css"), "Raw custom CSS removed");
-  assert(!editorText.toLowerCase().includes("guestbook"), "Stale guestbook copy removed");
+  assert(
+    editorText.includes("Background pattern"),
+    "Background pattern control present",
+  );
+  assert(
+    editorText.includes("Reset appearance"),
+    "Reset appearance control present",
+  );
+  assert(
+    !editorText.toLowerCase().includes("advanced css"),
+    "Raw custom CSS removed",
+  );
+  assert(
+    !editorText.toLowerCase().includes("guestbook"),
+    "Stale guestbook copy removed",
+  );
   await checkOverflow(alicePage, "settings-profile@1366");
   await maybeShot(alicePage, "03-visual-profile-editor.png");
   results.checks.push("visual-editor-verified");
 
-  assert.equal(aliceConsoleErrors.length, 0, `Console errors: ${aliceConsoleErrors.join("; ")}`);
+  assert.equal(
+    aliceConsoleErrors.length,
+    0,
+    `Console errors: ${aliceConsoleErrors.join("; ")}`,
+  );
   await aliceCtx.close();
 
   // 2. Bob viewing Alice, Clara (Music + Soundtrack), Marcus (Minimal), and Diana (Private)
-  const bobCtx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+  const bobCtx = await browser.newContext({
+    viewport: { width: 1366, height: 900 },
+  });
   const bobPage = await bobCtx.newPage();
   await login(bobPage, "accept-bob@test.local");
 
   // Alice visitor view
   const t1 = performance.now();
   await bobPage.goto(`${baseUrl}/u/alice_accept`, { waitUntil: "networkidle" });
-  results.latenciesMs.push({ label: "visitor-profile-load", ms: Math.round(performance.now() - t1) });
+  results.latenciesMs.push({
+    label: "visitor-profile-load",
+    ms: Math.round(performance.now() - t1),
+  });
   const bobAliceText = await bobPage.textContent("main");
-  assert(!bobAliceText.includes("Secret Restricted Folio"), "Restricted book hidden");
-  assert(!bobAliceText.includes("Private journal note"), "Private journal note hidden");
+  assert(
+    !bobAliceText.includes("Secret Restricted Folio"),
+    "Restricted book hidden",
+  );
+  assert(
+    !bobAliceText.includes("Private journal note"),
+    "Private journal note hidden",
+  );
   assert(bobAliceText.includes("In common"), "Shared interests rendered");
 
   // Clara music profile + visitor-initiated soundtrack (never autoplay)
   await bobPage.goto(`${baseUrl}/u/clara_music`, { waitUntil: "networkidle" });
   const claraText = await bobPage.textContent("main");
-  assert(claraText.includes("Light of Nibel"), "Soundtrack track title rendered");
-  assert(claraText.includes("Play soundtrack"), "Visitor-initiated Play soundtrack button rendered");
+  assert(
+    claraText.includes("Light of Nibel"),
+    "Soundtrack track title rendered",
+  );
+  assert(
+    claraText.includes("Play soundtrack"),
+    "Visitor-initiated Play soundtrack button rendered",
+  );
   const audioAutoplay = await bobPage.evaluate(() => {
     const audio = document.querySelector("audio");
     return audio ? audio.autoplay || !audio.paused : false;
@@ -465,15 +544,23 @@ try {
   results.checks.push("persona-music-soundtrack-no-autoplay");
 
   // Marcus minimal profile
-  await bobPage.goto(`${baseUrl}/u/marcus_minimal`, { waitUntil: "networkidle" });
+  await bobPage.goto(`${baseUrl}/u/marcus_minimal`, {
+    waitUntil: "networkidle",
+  });
   const marcusText = await bobPage.textContent("main");
-  assert(marcusText.includes("Marcus Reid"), "Minimal profile renders display name");
+  assert(
+    marcusText.includes("Marcus Reid"),
+    "Minimal profile renders display name",
+  );
   results.checks.push("persona-minimal-verified");
 
   // Diana private profile -> 404 empty state
   await bobPage.goto(`${baseUrl}/u/diana_accept`, { waitUntil: "networkidle" });
   const dianaText = await bobPage.textContent("main");
-  assert(dianaText.includes("Profile not found"), "Private profile renders not-found state");
+  assert(
+    dianaText.includes("Profile not found"),
+    "Private profile renders not-found state",
+  );
   assert(!dianaText.includes("Top secret bio"), "Private bio never leaks");
   results.checks.push("persona-private-404-verified");
 
@@ -490,12 +577,17 @@ try {
     return times;
   });
   apiSamples.sort((a, b) => a - b);
-  const p95 = Number(apiSamples[Math.floor(apiSamples.length * 0.95)].toFixed(2));
+  const p95 = Number(
+    apiSamples[Math.floor(apiSamples.length * 0.95)].toFixed(2),
+  );
   results.latenciesMs.push({ label: "api-full-profile-p95", ms: p95 });
   assert(p95 < 200, `Profile /full p95 latency ${p95}ms exceeded 200ms`);
 
   await bobCtx.close();
-  console.log("PROFILES_FINAL_ACCEPTANCE_PASSED", JSON.stringify(results, null, 2));
+  console.log(
+    "PROFILES_FINAL_ACCEPTANCE_PASSED",
+    JSON.stringify(results, null, 2),
+  );
 } finally {
   await browser.close();
   await app.close();

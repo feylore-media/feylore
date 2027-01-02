@@ -32,7 +32,9 @@ if (marker.kind !== "feylore-synthetic-epub" || marker.root !== root) {
 
 const url = process.env.DATABASE_URL;
 if (!url || !/^\/feylore_(?:test|bench)_/.test(new URL(url).pathname)) {
-  throw new Error("Isolated DATABASE_URL required (feylore_test_* or feylore_bench_*)");
+  throw new Error(
+    "Isolated DATABASE_URL required (feylore_test_* or feylore_bench_*)",
+  );
 }
 
 const count = Number(marker.options.count);

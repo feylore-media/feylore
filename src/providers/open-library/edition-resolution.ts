@@ -17,14 +17,11 @@ export interface EditionCandidate {
 
 const AUDIOBOOK_FORMAT_RE =
   /\b(audiobook|audio\s*book|eaudiobook|e-audiobook|audio\s*cd|mp3|audible)\b/i;
-const EBOOK_FORMAT_RE =
-  /\b(ebook|e-book|kindle|epub|digital|nook)\b/i;
+const EBOOK_FORMAT_RE = /\b(ebook|e-book|kindle|epub|digital|nook)\b/i;
 const PRINT_FORMAT_RE =
   /\b(hardcover|paperback|mass\s*market|trade\s*paperback|board\s*book|cloth)\b/i;
 
-function normalizeFormatText(
-  edition: EditionCandidate,
-): string {
+function normalizeFormatText(edition: EditionCandidate): string {
   const parts = [
     edition.physical_format,
     ...(edition.publishers ?? []),

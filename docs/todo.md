@@ -1100,7 +1100,7 @@ See [playback and import notes](PLAYBACK.md) for supported formats, import steps
 
 - [x] Verify watch/listen session launch within existing playback boundary; no advanced synchronized parties required. (Shared `PlaybackPartyService` via SSE + REST verified for video watch parties; audio listening parties deferred to V2.)
 
-- [ ] Implement canonical Calendar/Upcoming for Club and other approved V1 events, including occurrence timing and visibility; wishlist/release tracking remains V2.
+- [x] Implement canonical Calendar/Upcoming for Club and other approved V1 events, including occurrence timing and visibility, plus Wishlist/Following/iCalendar/Reminders in Module 20 ([CALENDAR.md](./CALENDAR.md)).
 
 - [ ] Implement basic notification infrastructure for V1 events, mentions/invites and preferences; verify privacy and deduplication.
 

@@ -1327,8 +1327,7 @@ export class PresenceService implements PresenceSnapshotResolver {
       prefsRows.map((r) => [
         r.userId,
         (r.settingsJson as Record<string, unknown> | null)?.presence as
-          | { enabled?: boolean; visibility?: string }
-          | undefined,
+          { enabled?: boolean; visibility?: string } | undefined,
       ]),
     );
     const stateMap = new Map(stateRows.map((r) => [r.userId, r]));
