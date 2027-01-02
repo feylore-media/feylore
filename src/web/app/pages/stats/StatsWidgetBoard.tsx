@@ -175,6 +175,9 @@ function hasSignalData(
           return false;
         }
         break;
+      case "channels":
+        if ((data.extended?.topChannels.length ?? 0) === 0) return false;
+        break;
       default:
         break;
     }
@@ -843,6 +846,74 @@ function renderStatsWidgetBody(
         previousValue={String(ext.playMetrics.uniqueTracks)}
         baselineLabel="Unique tracks"
         deltaText={`${ext.playMetrics.repeatPlayCount} repeated`}
+      />
+    );
+  }
+  if (slug === "repeat-listening-rate" && ext?.playMetrics) {
+    const unique = ext.playMetrics.uniqueTracks;
+    const repeated = ext.playMetrics.repeatPlayCount;
+    return (
+      <DonutChart
+        slices={[
+          { key: "repeat", label: "Repeated tracks", value: repeated },
+          {
+            key: "single",
+            label: "Single-play tracks",
+            value: Math.max(0, unique - repeated),
+          },
+        ]}
+        centerLabel={String(unique)}
+      />
+    );
+  }
+  if (
+    (slug === "favorite-channels" || slug === "user-created-channels") &&
+    ext
+  ) {
+    const list =
+      slug === "user-created-channels"
+        ? ext.topChannels.filter((c) => c.isUserCreated)
+        : ext.topChannels;
+    return (
+      <HorizontalBarChart
+        items={list.slice(0, limit).map((c) => ({
+          key: c.key,
+          label: c.title,
+          value: Math.round(c.seconds / 60),
+          displayValue: formatStatsDuration(c.seconds),
+        }))}
+      />
+    );
+  }
+  if (slug === "live-vs-feylore-channels" && ext) {
+    const feyloreSec = ext.topChannels
+      .filter((c) => c.isUserCreated)
+      .reduce((s, c) => s + c.seconds, 0);
+    const extSec = ext.topChannels
+      .filter((c) => !c.isUserCreated)
+      .reduce((s, c) => s + c.seconds, 0);
+    return (
+      <DonutChart
+        slices={[
+          { key: "feylore", label: "Feylore Channels", value: feyloreSec },
+          { key: "external", label: "External Live TV", value: extSec },
+        ]}
+      />
+    );
+  }
+  if (slug === "video-vs-audio-channels" && ext) {
+    const videoSec = ext.topChannels
+      .filter((c) => c.mediaKind === "video")
+      .reduce((s, c) => s + c.seconds, 0);
+    const audioSec = ext.topChannels
+      .filter((c) => c.mediaKind === "audio")
+      .reduce((s, c) => s + c.seconds, 0);
+    return (
+      <DonutChart
+        slices={[
+          { key: "video", label: "Video Channels", value: videoSec },
+          { key: "audio", label: "Audio Channels", value: audioSec },
+        ]}
       />
     );
   }

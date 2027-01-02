@@ -348,31 +348,65 @@ export async function computeStatsExtendedMetrics(params: {
   }
 
   // 5. Music play metrics (strictly separating track plays vs sessions)
-  const playTrackCounts = new Map<string, number>();
+  const playTrackCounts = new Map<string, { title: string; count: number }>();
   for (const p of plays) {
-    playTrackCounts.set(
-      p.subjectId,
-      (playTrackCounts.get(p.subjectId) ?? 0) + 1,
-    );
+    const tTitle =
+      typeof p.snapshot.title === "string" && p.snapshot.title.trim()
+        ? p.snapshot.title.trim()
+        : p.subjectId;
+    const cur = playTrackCounts.get(p.subjectId) ?? {
+      title: tTitle,
+      count: 0,
+    };
+    cur.count += 1;
+    playTrackCounts.set(p.subjectId, cur);
   }
   const playMetrics =
     plays.length > 0
       ? {
           totalPlays: plays.length,
           uniqueTracks: playTrackCounts.size,
-          repeatPlayCount: [...playTrackCounts.values()].filter((c) => c > 1)
-            .length,
+          repeatPlayCount: [...playTrackCounts.values()].filter(
+            (v) => v.count > 1,
+          ).length,
         }
       : null;
 
   const topTracks = [...playTrackCounts.entries()]
-    .sort((a, b) => b[1] - a[1])
+    .sort((a, b) => b[1].count - a[1].count)
     .slice(0, 12)
-    .map(([id, count]) => ({
+    .map(([id, v]) => ({
       key: id,
-      title: id,
-      count,
+      title: v.title,
+      count: v.count,
     }));
+
+  const channelMap = new Map<
+    string,
+    {
+      key: string;
+      title: string;
+      seconds: number;
+      isUserCreated: boolean;
+      mediaKind: "video" | "audio";
+    }
+  >();
+  for (const s of sessions) {
+    if (s.mediaType !== "live_tv") continue;
+    const cTitle =
+      typeof s.snapshot.title === "string" && s.snapshot.title.trim()
+        ? s.snapshot.title.trim()
+        : s.subjectId;
+    const cur = channelMap.get(s.subjectId) ?? {
+      key: s.subjectId,
+      title: cTitle,
+      seconds: 0,
+      isUserCreated: s.subjectType === "feylore_channel",
+      mediaKind: s.snapshot.mediaKind === "audio" ? "audio" : "video",
+    };
+    cur.seconds += s.value || 0;
+    channelMap.set(s.subjectId, cur);
+  }
 
   // 6. Personal records
   const records: StatsExtendedMetrics["records"] = [];
@@ -703,7 +737,9 @@ export async function computeStatsExtendedMetrics(params: {
     topShows: [...topShowsMap.values()]
       .sort((a, b) => b.count - a.count)
       .slice(0, 10),
-    topChannels: [],
+    topChannels: [...channelMap.values()]
+      .sort((a, b) => b.seconds - a.seconds)
+      .slice(0, 12),
     playMetrics,
   };
 }
