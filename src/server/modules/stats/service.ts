@@ -7,6 +7,7 @@ import {
   isNull,
   lte,
   or,
+  sql,
   type SQL,
 } from "drizzle-orm";
 import {
@@ -73,6 +74,7 @@ export interface FactRow {
   ratingScale: number | null;
   canonicalScore?: number | null;
   occurrenceNumber?: number;
+  sessionCount?: number;
   snapshot: Record<string, unknown>;
 }
 
@@ -85,6 +87,32 @@ interface SnapshotData {
   coverFileId?: string | null;
   creators?: Array<{ role?: string; name?: string; peopleId?: string | null }>;
   genres?: Array<{ name?: string }>;
+}
+
+function subjectTypesForStatsDomain(
+  domain: StatsMediaType | null,
+): string[] | null {
+  if (!domain) return null;
+  switch (domain) {
+    case "books":
+      return ["book"];
+    case "comics":
+      return ["comic"];
+    case "audiobooks":
+      return ["audiobook"];
+    case "podcasts":
+      return ["podcast", "podcast_show", "podcast_episode"];
+    case "music":
+      return ["album", "track"];
+    case "movies":
+      return ["movie"];
+    case "tv":
+      return ["tv_show", "tv_episode", "show", "episode"];
+    case "live_tv":
+      return ["feylore_channel", "live_tv_channel", "live_tv"];
+    case "ttrpg":
+      return ["ttrpg_module", "ttrpg"];
+  }
 }
 
 export function resolveStatsRequestRange(
@@ -323,6 +351,7 @@ export class StatsService {
         range,
         timezone,
         canSeeRatings,
+        domainFilter,
       );
       const disclosedHighlights: StatsResponse["highlights"] = [];
       if (canSeeRatings && viewerId != null && enriched.highlights.length > 0) {
@@ -387,6 +416,7 @@ export class StatsService {
       range,
       timezone,
       true,
+      domainFilter,
     );
 
     return {
@@ -537,6 +567,7 @@ export class StatsService {
     range: StatsRange,
     timezone: string,
     includeRatings: boolean,
+    domainFilter: StatsMediaType | null = null,
   ): Promise<Omit<StatsResponse, "profile" | "range">> {
     const completed = facts.filter((f) => f.kind === "completed");
     const sessions = facts.filter((f) => f.kind === "session");
@@ -615,6 +646,27 @@ export class StatsService {
     const cawpileDimensions: StatsCawpileDimension[] = [];
     const experienceAttributes: StatsExperienceAttributeSummary[] = [];
     if (includeRatings) {
+      const allowedSubjectTypes = subjectTypesForStatsDomain(domainFilter);
+      const fromDate =
+        range.from && range.from !== STATS_ALL_TIME_FROM
+          ? localDayBoundsUtc(range.from, timezone).start
+          : null;
+      const toDate =
+        range.to !== null ? localDayBoundsUtc(range.to, timezone).end : null;
+
+      const advWhere: SQL[] = [eq(schema.userAdvancedRatings.userId, userId)];
+      if (allowedSubjectTypes) {
+        advWhere.push(
+          inArray(schema.userAdvancedRatings.subjectType, allowedSubjectTypes),
+        );
+      }
+      if (fromDate) {
+        advWhere.push(gte(schema.userAdvancedRatings.updatedAt, fromDate));
+      }
+      if (toDate) {
+        advWhere.push(lte(schema.userAdvancedRatings.updatedAt, toDate));
+      }
+
       const advRows = await this.db
         .select({
           criteriaScoresJson: schema.userAdvancedRatings.criteriaScoresJson,
@@ -628,7 +680,7 @@ export class StatsService {
             schema.ratingTemplateRevisions.id,
           ),
         )
-        .where(eq(schema.userAdvancedRatings.userId, userId))
+        .where(and(...advWhere))
         .limit(500);
       const dimAgg = new Map<
         string,
@@ -658,10 +710,28 @@ export class StatsService {
         });
       }
 
+      const expWhere: SQL[] = [
+        eq(schema.userExperienceAttributes.userId, userId),
+      ];
+      if (allowedSubjectTypes) {
+        expWhere.push(
+          inArray(
+            schema.userExperienceAttributes.subjectType,
+            allowedSubjectTypes,
+          ),
+        );
+      }
+      if (fromDate) {
+        expWhere.push(gte(schema.userExperienceAttributes.updatedAt, fromDate));
+      }
+      if (toDate) {
+        expWhere.push(lte(schema.userExperienceAttributes.updatedAt, toDate));
+      }
+
       const expRows = await this.db
         .select()
         .from(schema.userExperienceAttributes)
-        .where(eq(schema.userExperienceAttributes.userId, userId))
+        .where(and(...expWhere))
         .limit(500);
       const expAgg = new Map<
         string,
@@ -1140,49 +1210,97 @@ export class StatsService {
       );
     }
 
-    const [occurrences, allOccWorkKeys, sessions, progressRows, ratingRows] =
-      await Promise.all([
-        includeHistory
-          ? this.db
-              .select()
-              .from(schema.consumptionOccurrences)
-              .where(and(...occWhere))
-          : Promise.resolve([]),
-        includeHistory
-          ? this.db
-              .selectDistinct({
-                workType: schema.consumptionOccurrences.workType,
-                workId: schema.consumptionOccurrences.workId,
-              })
-              .from(schema.consumptionOccurrences)
-              .where(eq(schema.consumptionOccurrences.userId, userId))
-          : Promise.resolve([]),
-        this.db
+    const [
+      occurrences,
+      allOccWorkKeys,
+      sessCountRows,
+      progressRows,
+      ratingRows,
+    ] = await Promise.all([
+      includeHistory
+        ? this.db
+            .select()
+            .from(schema.consumptionOccurrences)
+            .where(and(...occWhere))
+        : Promise.resolve([]),
+      includeHistory
+        ? this.db
+            .selectDistinct({
+              workType: schema.consumptionOccurrences.workType,
+              workId: schema.consumptionOccurrences.workId,
+            })
+            .from(schema.consumptionOccurrences)
+            .where(eq(schema.consumptionOccurrences.userId, userId))
+        : Promise.resolve([]),
+      this.db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(schema.consumptionSessions)
+        .where(and(...sessWhere)),
+      includeHistory
+        ? this.db
+            .select()
+            .from(schema.representationProgress)
+            .where(
+              and(
+                eq(schema.representationProgress.userId, userId),
+                isNotNull(schema.representationProgress.completedAt),
+                gte(schema.representationProgress.completedAt, fromDate),
+                ...(toDate !== null
+                  ? [lte(schema.representationProgress.completedAt, toDate)]
+                  : []),
+              ),
+            )
+        : Promise.resolve([]),
+      includeRatings
+        ? this.db
+            .select()
+            .from(schema.userRatings)
+            .where(and(...ratingWhere))
+        : Promise.resolve([]),
+    ]);
+
+    const totalSessCount = sessCountRows[0]?.count ?? 0;
+    const useSqlSessionRollup = totalSessCount > 2000;
+    const sessions = useSqlSessionRollup
+      ? []
+      : await this.db
           .select()
           .from(schema.consumptionSessions)
-          .where(and(...sessWhere)),
-        includeHistory
-          ? this.db
-              .select()
-              .from(schema.representationProgress)
-              .where(
-                and(
-                  eq(schema.representationProgress.userId, userId),
-                  isNotNull(schema.representationProgress.completedAt),
-                  gte(schema.representationProgress.completedAt, fromDate),
-                  ...(toDate !== null
-                    ? [lte(schema.representationProgress.completedAt, toDate)]
-                    : []),
-                ),
-              )
-          : Promise.resolve([]),
-        includeRatings
-          ? this.db
-              .select()
-              .from(schema.userRatings)
-              .where(and(...ratingWhere))
-          : Promise.resolve([]),
-      ]);
+          .where(and(...sessWhere));
+    const groupedSessions = useSqlSessionRollup
+      ? (
+          await this.db.$client.query<{
+            mediaType: string;
+            workType: string;
+            dayKey: string;
+            sessionCount: number;
+            totalSeconds: number;
+          }>(
+            `SELECT
+               media_type AS "mediaType",
+               work_type AS "workType",
+               to_char(started_at AT TIME ZONE $1, 'YYYY-MM-DD') AS "dayKey",
+               count(*)::int AS "sessionCount",
+               coalesce(sum(active_duration_seconds), 0)::double precision AS "totalSeconds"
+             FROM consumption_sessions
+             WHERE user_id = $2
+               AND dismissed_at IS NULL
+               AND merged_into_session_id IS NULL
+               AND started_at >= $3
+               AND ($4::timestamptz IS NULL OR started_at <= $4)
+               AND ($5::boolean OR visibility = ANY($6::text[]))
+             GROUP BY 1, 2, 3`,
+            [
+              timezone || "UTC",
+              userId,
+              fromDate,
+              toDate,
+              isOwner,
+              allowedVisibilities,
+            ],
+          )
+        ).rows
+      : [];
 
     // Fetch intervals only for sessions that actually carry interval rows,
     // and run interval lookup, snapshot resolution, and derived comic coverage in parallel.
@@ -1356,6 +1474,24 @@ export class StatsService {
 
     // Emit session facts + gather intervals for overlap-safe duration calculation
     const overlapSessions: SessionWithIntervals[] = [];
+
+    for (const gs of groupedSessions) {
+      const normType = normalizeSubjectType(gs.workType);
+      const mt = canonicalToStatsMediaType(gs.mediaType, normType);
+      if (mediaType !== null && mt !== mediaType) continue;
+      facts.push({
+        kind: "session",
+        mediaType: mt,
+        subjectType: normType,
+        subjectId: `${mt}:${gs.dayKey}`,
+        occurredAt: new Date(`${gs.dayKey}T12:00:00.000Z`),
+        value: gs.totalSeconds,
+        unit: "seconds",
+        ratingScale: null,
+        sessionCount: gs.sessionCount,
+        snapshot: {},
+      });
+    }
 
     for (const sess of sessions) {
       const normType = normalizeSubjectType(sess.workType);
@@ -1623,7 +1759,7 @@ function buildTimeSeries(
     }
     if (row.kind === "completed") bucket.completed += 1;
     else if (row.kind === "session") {
-      bucket.sessions += 1;
+      bucket.sessions += row.sessionCount ?? 1;
       bucket.readingSeconds += row.value || 0;
     } else if (row.kind === "play") bucket.plays += 1;
   }
@@ -1854,17 +1990,33 @@ function buildHeatmap(
 ): StatsResponse["heatmap"] {
   const toDate =
     range.to === null ? new Date() : new Date(`${range.to}T23:59:59.999Z`);
-  const windowStart = new Date(
-    Date.UTC(toDate.getUTCFullYear(), toDate.getUTCMonth(), 1),
-  );
-  windowStart.setUTCFullYear(windowStart.getUTCFullYear() - 1);
+  let windowStart: Date;
+  if (range.from && range.from !== STATS_ALL_TIME_FROM) {
+    const parsedFrom = new Date(`${range.from}T00:00:00.000Z`);
+    const spanDays = Math.round(
+      (toDate.getTime() - parsedFrom.getTime()) / 86_400_000,
+    );
+    if (spanDays <= 45) {
+      windowStart = parsedFrom;
+    } else {
+      windowStart = new Date(
+        Date.UTC(toDate.getUTCFullYear(), toDate.getUTCMonth(), 1),
+      );
+      windowStart.setUTCFullYear(windowStart.getUTCFullYear() - 1);
+    }
+  } else {
+    windowStart = new Date(
+      Date.UTC(toDate.getUTCFullYear(), toDate.getUTCMonth(), 1),
+    );
+    windowStart.setUTCFullYear(windowStart.getUTCFullYear() - 1);
+  }
   const windowStartKey = windowStart.toISOString().slice(0, 10);
 
   const days = new Map<string, number>();
   for (const row of rows) {
     const key = dayKeyInTz(row.occurredAt, timezone);
     if (key >= windowStartKey) {
-      days.set(key, (days.get(key) ?? 0) + 1);
+      days.set(key, (days.get(key) ?? 0) + (row.sessionCount ?? 1));
     }
   }
 

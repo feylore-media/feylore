@@ -205,6 +205,44 @@ export function Heatmap({
 
   if (days.length === 0) return null;
 
+  if (days.length <= 35) {
+    const first = new Date(`${days[0]!.day}T00:00:00.000Z`);
+    const leading = (first.getUTCDay() + 6) % 7;
+    const heatBg = (count: number) => {
+      const lvl = heatLevel(count);
+      return `var(--color-heat-${lvl})`;
+    };
+    const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    return (
+      <figure className={styles.heatmapFigure}>
+        <div className={styles.monthCalGrid} role="grid" aria-label={summary}>
+          {weekdays.map((w) => (
+            <span key={w} className={styles.monthCalHeader}>
+              {w}
+            </span>
+          ))}
+          {Array.from({ length: leading }).map((_, i) => (
+            <span key={`empty-${i}`} aria-hidden="true" />
+          ))}
+          {days.map((d) => {
+            const dayNum = Number(d.day.slice(8, 10));
+            return (
+              <div
+                key={d.day}
+                className={styles.monthCalCell}
+                style={{ background: heatBg(d.count) }}
+                title={dayLabel(d.day, d.count)}
+                aria-label={dayLabel(d.day, d.count)}
+              >
+                {dayNum}
+              </div>
+            );
+          })}
+        </div>
+      </figure>
+    );
+  }
+
   const pitch = 14;
   const size = 11;
   const width = weeks.length * pitch + 2;

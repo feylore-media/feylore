@@ -863,30 +863,45 @@ export const ARTIFACT_REGISTRY: Record<
       const ratings = typeof data.ratings === "number" ? data.ratings : 0;
       const favorites = typeof data.favorites === "number" ? data.favorites : 0;
       if (completed === 0 && ratings === 0 && favorites === 0) return null;
+      const year = new Date().getUTCFullYear();
       return (
-        <div className={styles.statGrid}>
-          <div className={styles.statCard}>
-            <strong>
-              <AnimatedNumber value={completed} />
-            </strong>
-            <p className={styles.artifactMeta}>Completed Works</p>
+        <div style={{ display: "grid", gap: "var(--space-3)" }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "baseline",
+            }}
+          >
+            <strong>{year} Year in Review</strong>
+            <Link to="/stats?view=recap" style={{ fontSize: "0.85rem" }}>
+              Open full recap →
+            </Link>
           </div>
-          <div className={styles.statCard}>
-            <strong>
-              <AnimatedNumber value={ratings} />
-            </strong>
-            <p className={styles.artifactMeta}>Ratings</p>
-          </div>
-          <div className={styles.statCard}>
-            <strong>
-              <AnimatedNumber value={favorites} />
-            </strong>
-            <p className={styles.artifactMeta}>Favorites</p>
+          <div className={styles.statGrid}>
+            <div className={styles.statCard}>
+              <strong>
+                <AnimatedNumber value={completed} />
+              </strong>
+              <p className={styles.artifactMeta}>Completed Works</p>
+            </div>
+            <div className={styles.statCard}>
+              <strong>
+                <AnimatedNumber value={ratings} />
+              </strong>
+              <p className={styles.artifactMeta}>Ratings</p>
+            </div>
+            <div className={styles.statCard}>
+              <strong>
+                <AnimatedNumber value={favorites} />
+              </strong>
+              <p className={styles.artifactMeta}>Favorites</p>
+            </div>
           </div>
         </div>
       );
     },
-    configHint: "Annual personal library highlights and consumption summary.",
+    configHint: "Annual personal library highlights and link to full Recap.",
   },
   "reading-challenge-bingo": {
     type: "reading-challenge-bingo",

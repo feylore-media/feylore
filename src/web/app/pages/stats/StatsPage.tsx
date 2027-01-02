@@ -474,6 +474,56 @@ export function StatsPage() {
               <ArtworkMosaic items={recap.mosaic} />
             </ChartFrame>
           ) : null}
+
+          <div className={styles.chartsGrid}>
+            {recap.topGenres.length > 0 ? (
+              <ChartFrame title="Top Genres">
+                <HorizontalBarChart
+                  items={recap.topGenres.map((g) => ({
+                    key: g.name,
+                    label: g.name,
+                    value: g.count,
+                  }))}
+                />
+              </ChartFrame>
+            ) : null}
+
+            {recap.topCreators.length > 0 ? (
+              <ChartFrame title="Top Creators">
+                <HorizontalBarChart
+                  items={recap.topCreators.map((c) => ({
+                    key: `${c.role}:${c.name}`,
+                    label: c.name,
+                    value: c.count,
+                  }))}
+                />
+              </ChartFrame>
+            ) : null}
+
+            {recap.completedChallenges.length > 0 ? (
+              <ChartFrame title="Completed Challenges">
+                <ul className={styles.barList}>
+                  {recap.completedChallenges.map((ch) => (
+                    <li key={ch.id}>
+                      <Link to={`/challenges/${ch.id}`}>{ch.title}</Link>
+                    </li>
+                  ))}
+                </ul>
+              </ChartFrame>
+            ) : null}
+
+            {recap.earnedAchievements.length > 0 ? (
+              <ChartFrame title="Earned Achievements">
+                <ul className={styles.barList}>
+                  {recap.earnedAchievements.map((a) => (
+                    <li key={a.id}>
+                      <strong>{a.name}</strong> (Tier {a.tier})
+                    </li>
+                  ))}
+                </ul>
+              </ChartFrame>
+            ) : null}
+          </div>
         </section>
       ) : null}
 
@@ -519,6 +569,127 @@ export function StatsPage() {
               </div>
             ) : null}
           </section>
+
+          {/* Domain-specific KPI strip when viewing a specific domain */}
+          {mediaType === "books" && !empty ? (
+            <div className={styles.streakHero} aria-label="Books breakdown">
+              <div className={styles.streakCard}>
+                <span className={styles.streakValue}>
+                  {data.repeatSummary?.originalCount ??
+                    data.headline.totalCompleted}
+                </span>
+                <span className={styles.streakLabel}>First-Time Reads</span>
+              </div>
+              <div className={styles.streakCard}>
+                <span className={styles.streakValue}>
+                  {data.repeatSummary?.repeatCount ?? 0}
+                </span>
+                <span className={styles.streakLabel}>Rereads</span>
+              </div>
+              {data.domainDetails?.pagesRead != null ? (
+                <div className={styles.streakCard}>
+                  <span className={styles.streakValue}>
+                    {data.domainDetails.pagesRead}
+                  </span>
+                  <span className={styles.streakLabel}>Pages Read</span>
+                </div>
+              ) : null}
+              {data.rating.avg != null ? (
+                <div className={styles.streakCard}>
+                  <span className={styles.streakValue}>
+                    {data.rating.avg}/{data.rating.bucketSize}
+                  </span>
+                  <span className={styles.streakLabel}>
+                    Average Rating ({data.rating.count})
+                  </span>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {mediaType === "music" && !empty ? (
+            <div className={styles.streakHero} aria-label="Music breakdown">
+              <div className={styles.streakCard}>
+                <span className={styles.streakValue}>
+                  {data.timeSeries.buckets.reduce(
+                    (s, b) => s + b.sessions + b.plays,
+                    0,
+                  )}
+                </span>
+                <span className={styles.streakLabel}>
+                  Listening Sessions &amp; Plays
+                </span>
+              </div>
+              <div className={styles.streakCard}>
+                <span className={styles.streakValue}>
+                  {data.creators.length}
+                </span>
+                <span className={styles.streakLabel}>Artists Explored</span>
+              </div>
+              <div className={styles.streakCard}>
+                <span className={styles.streakValue}>{data.genres.length}</span>
+                <span className={styles.streakLabel}>Genres</span>
+              </div>
+            </div>
+          ) : null}
+
+          {mediaType === "movies" && !empty ? (
+            <div className={styles.streakHero} aria-label="Movies breakdown">
+              <div className={styles.streakCard}>
+                <span className={styles.streakValue}>
+                  {data.repeatSummary?.originalCount ??
+                    data.headline.totalCompleted}
+                </span>
+                <span className={styles.streakLabel}>New Films Watched</span>
+              </div>
+              <div className={styles.streakCard}>
+                <span className={styles.streakValue}>
+                  {data.repeatSummary?.repeatCount ?? 0}
+                </span>
+                <span className={styles.streakLabel}>Rewatches</span>
+              </div>
+              {data.duration?.avgSeconds != null ? (
+                <div className={styles.streakCard}>
+                  <span className={styles.streakValue}>
+                    {formatAvgRuntime(data.duration.avgSeconds)}
+                  </span>
+                  <span className={styles.streakLabel}>Average Runtime</span>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {mediaType === "audiobooks" && !empty ? (
+            <div
+              className={styles.streakHero}
+              aria-label="Audiobooks breakdown"
+            >
+              <div className={styles.streakCard}>
+                <span className={styles.streakValue}>
+                  {data.headline.totalCompleted}
+                </span>
+                <span className={styles.streakLabel}>Audiobooks Finished</span>
+              </div>
+              {data.domainDetails?.contentDurationSeconds != null ? (
+                <div className={styles.streakCard}>
+                  <span className={styles.streakValue}>
+                    {formatStatsDuration(
+                      data.domainDetails.contentDurationSeconds,
+                    )}
+                  </span>
+                  <span className={styles.streakLabel}>Content Duration</span>
+                </div>
+              ) : null}
+              {data.domainDetails?.avgPlaybackSpeed != null ? (
+                <div className={styles.streakCard}>
+                  <span className={styles.streakValue}>
+                    {data.domainDetails.avgPlaybackSpeed}×
+                  </span>
+                  <span className={styles.streakLabel}>Avg Playback Speed</span>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
 
           {empty ? (
             <div className={styles.empty}>
@@ -606,7 +777,7 @@ export function StatsPage() {
                 ) : null}
 
                 {hasActivity ? (
-                  <ChartFrame title={t("activity")}>
+                  <ChartFrame title={t("sectionActivity")}>
                     <AreaLineChart
                       points={data.timeSeries.buckets.map((b) => ({
                         label: b.key,
@@ -616,20 +787,20 @@ export function StatsPage() {
                     <MonthBars
                       ticks={data.timeSeries.ticks}
                       buckets={data.timeSeries.buckets}
-                      summary={t("activity")}
+                      summary={t("sectionActivity")}
                     />
                   </ChartFrame>
                 ) : null}
 
                 {heatTotal > 0 ? (
                   <ChartFrame
-                    title={t("dailyCadence")}
+                    title={t("sectionHeatmap")}
                     note={t("daysActive", { count: data.headline.activeDays })}
                   >
                     <Heatmap
                       days={data.heatmap}
                       dayLabel={(date, count) => `${date}: ${count}`}
-                      summary={t("dailyCadence")}
+                      summary={t("sectionHeatmap")}
                     />
                   </ChartFrame>
                 ) : null}
@@ -645,7 +816,7 @@ export function StatsPage() {
 
                 {data.genres.length > 0 ? (
                   <ChartFrame
-                    title={t("genres")}
+                    title={t("sectionGenres")}
                     note="Overlapping tags; click to inspect works"
                   >
                     <HorizontalBarChart
@@ -665,7 +836,7 @@ export function StatsPage() {
 
                 {data.creators.length > 0 ? (
                   <ChartFrame
-                    title={t("creators")}
+                    title={t("sectionCreators")}
                     note="Click to inspect works"
                   >
                     <HorizontalBarChart
@@ -773,7 +944,7 @@ export function StatsPage() {
 
                 {data.releaseYears.length > 0 ? (
                   <ChartFrame
-                    title={t("releaseYears")}
+                    title={t("sectionReleaseYears")}
                     note="Click to inspect works"
                   >
                     <HorizontalBarChart
@@ -813,7 +984,7 @@ export function StatsPage() {
               ) : null}
 
               {data.highlights.length > 0 ? (
-                <ChartFrame title={t("highlights")}>
+                <ChartFrame title={t("sectionHighlights")}>
                   <ArtworkMosaic items={data.highlights} />
                 </ChartFrame>
               ) : null}

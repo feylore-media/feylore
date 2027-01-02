@@ -20,6 +20,12 @@
   "loadError": "Could not load your home page. Try again later.",
   "shortcut_search": "Search",
   "shortcut_books": "Books",
+  "shortcut_comics": "Comics",
   "shortcut_audiobooks": "Audiobooks",
+  "shortcut_podcasts": "Podcasts",
+  "shortcut_music": "Music",
+  "shortcut_movies": "Movies",
+  "shortcut_tv": "TV",
+  "shortcut_channels": "Channels",
   "shortcut_shelves": "Shelves"
 }

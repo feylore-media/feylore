@@ -1524,20 +1524,47 @@ async function resolveMediaPreferences(
       .groupBy(schema.userFavorites.subjectType),
   ]);
 
+  const normalizeDomainKey = (raw: string): string => {
+    switch (raw) {
+      case "book":
+        return "books";
+      case "comic":
+        return "comics";
+      case "audiobook":
+        return "audiobooks";
+      case "movie":
+        return "movies";
+      case "album":
+      case "track":
+        return "music";
+      case "tv_show":
+      case "tv_episode":
+      case "show":
+        return "tv";
+      case "podcast":
+      case "podcast_show":
+      case "podcast_episode":
+        return "podcasts";
+      case "feylore_channel":
+      case "live_tv_channel":
+      case "live_tv":
+        return "live_tv";
+      default:
+        return raw;
+    }
+  };
+
   for (const r of occRows) {
-    domainCounts.set(r.workType, (domainCounts.get(r.workType) ?? 0) + r.count);
+    const key = normalizeDomainKey(r.workType);
+    domainCounts.set(key, (domainCounts.get(key) ?? 0) + r.count);
   }
   for (const r of sessRows) {
-    domainCounts.set(
-      r.mediaType,
-      (domainCounts.get(r.mediaType) ?? 0) + r.count,
-    );
+    const key = normalizeDomainKey(r.mediaType);
+    domainCounts.set(key, (domainCounts.get(key) ?? 0) + r.count);
   }
   for (const r of favRows) {
-    domainCounts.set(
-      r.subjectType,
-      (domainCounts.get(r.subjectType) ?? 0) + r.count,
-    );
+    const key = normalizeDomainKey(r.subjectType);
+    domainCounts.set(key, (domainCounts.get(key) ?? 0) + r.count);
   }
 
   const topDomains = [...domainCounts.entries()]
