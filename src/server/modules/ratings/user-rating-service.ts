@@ -19,12 +19,15 @@ import {
   userRatingPreferencesSchema,
   type ExternalRatingProvenance,
   type RatingCriterion,
+  type RatingEventType,
   type RatingModuleId,
   type RatingSourceScale,
   type RatingTemplatePublic,
   type SimpleRatingScale,
   type SubjectRatingSummary,
   type UserAdvancedRatingPublic,
+  type UserExperienceAttributePublic,
+  type UserRatingEventPublic,
   type UserRatingPreferences,
 } from "../../../shared/user-ratings.js";
 import {
@@ -37,6 +40,7 @@ import type {
   createRatingTemplateSchema,
   updateRatingTemplateSchema,
   upsertAdvancedRatingSchema,
+  upsertExperienceAttributesSchema,
   upsertSimpleRatingSchema,
 } from "../../../shared/user-ratings.js";
 
@@ -525,35 +529,59 @@ export class UserRatingService {
     const canonicalScore = toCanonicalScore(input.value, input.scale);
     const starValue = canonicalToStars(canonicalScore);
     const now = new Date();
+    const resolvedEventType: RatingEventType =
+      input.eventType ??
+      (input.occurrenceId
+        ? "occurrence_rating"
+        : existing
+          ? "re_rating"
+          : "initial");
 
-    await this.db
-      .insert(schema.userRatings)
-      .values({
-        userId,
-        subjectType,
-        subjectId,
-        rating: starValue,
-        canonicalScore,
-        sourceScale: input.scale,
-        sourceValue: input.value,
-        externalProvenanceJson: input.externalProvenance ?? null,
-        updatedAt: now,
-      })
-      .onConflictDoUpdate({
-        target: [
-          schema.userRatings.userId,
-          schema.userRatings.subjectType,
-          schema.userRatings.subjectId,
-        ],
-        set: {
+    await this.db.transaction(async (tx) => {
+      await tx
+        .insert(schema.userRatings)
+        .values({
+          userId,
+          subjectType,
+          subjectId,
           rating: starValue,
           canonicalScore,
           sourceScale: input.scale,
           sourceValue: input.value,
           externalProvenanceJson: input.externalProvenance ?? null,
           updatedAt: now,
-        },
+        })
+        .onConflictDoUpdate({
+          target: [
+            schema.userRatings.userId,
+            schema.userRatings.subjectType,
+            schema.userRatings.subjectId,
+          ],
+          set: {
+            rating: starValue,
+            canonicalScore,
+            sourceScale: input.scale,
+            sourceValue: input.value,
+            externalProvenanceJson: input.externalProvenance ?? null,
+            updatedAt: now,
+          },
+        });
+
+      await tx.insert(schema.userRatingEvents).values({
+        id: generateId(),
+        userId,
+        subjectType,
+        subjectId,
+        eventType: resolvedEventType,
+        rating: starValue,
+        canonicalScore,
+        sourceScale: input.scale,
+        sourceValue: input.value,
+        occurrenceId: input.occurrenceId ?? null,
+        note: input.note ?? null,
+        recordedAt: now,
       });
+    });
 
     return {
       saved: true,
@@ -606,6 +634,20 @@ export class UserRatingService {
         : calculatedCanonicalScore;
     const starValue = canonicalToStars(effectiveCanonical);
     const now = new Date();
+    const existing = await this.db.query.userRatings.findFirst({
+      where: and(
+        eq(schema.userRatings.userId, userId),
+        eq(schema.userRatings.subjectType, subjectType),
+        eq(schema.userRatings.subjectId, subjectId),
+      ),
+    });
+    const resolvedEventType: RatingEventType =
+      input.eventType ??
+      (input.occurrenceId
+        ? "occurrence_rating"
+        : existing
+          ? "re_rating"
+          : "initial");
 
     await this.db.transaction(async (tx) => {
       await tx
@@ -668,6 +710,24 @@ export class UserRatingService {
             updatedAt: now,
           },
         });
+
+      await tx.insert(schema.userRatingEvents).values({
+        id: generateId(),
+        userId,
+        subjectType,
+        subjectId,
+        eventType: resolvedEventType,
+        rating: starValue,
+        canonicalScore: effectiveCanonical,
+        sourceScale: "advanced",
+        sourceValue: effectiveCanonical,
+        templateId: template.id,
+        templateRevisionId: revision.id,
+        criteriaScoresJson: input.criteriaScores,
+        occurrenceId: input.occurrenceId ?? null,
+        note: input.notes ?? null,
+        recordedAt: now,
+      });
     });
 
     return this.getSubjectRatingSummary(userId, subjectType, subjectId);
@@ -677,7 +737,15 @@ export class UserRatingService {
     userId: string,
     subjectType: string,
     subjectId: string,
+    options?: { note?: string | null },
   ): Promise<void> {
+    const existing = await this.db.query.userRatings.findFirst({
+      where: and(
+        eq(schema.userRatings.userId, userId),
+        eq(schema.userRatings.subjectType, subjectType),
+        eq(schema.userRatings.subjectId, subjectId),
+      ),
+    });
     await this.db.transaction(async (tx) => {
       await tx
         .delete(schema.userAdvancedRatings)
@@ -697,7 +765,118 @@ export class UserRatingService {
             eq(schema.userRatings.subjectId, subjectId),
           ),
         );
+      if (existing) {
+        await tx.insert(schema.userRatingEvents).values({
+          id: generateId(),
+          userId,
+          subjectType,
+          subjectId,
+          eventType: "removed",
+          rating: null,
+          canonicalScore: null,
+          sourceScale: existing.sourceScale,
+          sourceValue: null,
+          note: options?.note ?? null,
+          recordedAt: new Date(),
+        });
+      }
     });
+  }
+
+  async getRatingHistory(
+    userId: string,
+    subjectType: string,
+    subjectId: string,
+  ): Promise<UserRatingEventPublic[]> {
+    const rows = await this.db
+      .select()
+      .from(schema.userRatingEvents)
+      .where(
+        and(
+          eq(schema.userRatingEvents.userId, userId),
+          eq(schema.userRatingEvents.subjectType, subjectType),
+          eq(schema.userRatingEvents.subjectId, subjectId),
+        ),
+      )
+      .orderBy(desc(schema.userRatingEvents.recordedAt));
+    return rows.map((row) => ({
+      id: row.id,
+      eventType: row.eventType as RatingEventType,
+      rating: row.rating ?? null,
+      canonicalScore: row.canonicalScore ?? null,
+      sourceScale: row.sourceScale ?? null,
+      sourceValue: row.sourceValue ?? null,
+      templateId: row.templateId ?? null,
+      templateRevisionId: row.templateRevisionId ?? null,
+      criteriaScores: row.criteriaScoresJson ?? null,
+      occurrenceId: row.occurrenceId ?? null,
+      note: row.note ?? null,
+      recordedAt: row.recordedAt.toISOString(),
+    }));
+  }
+
+  async getExperienceAttributes(
+    userId: string,
+    subjectType: string,
+    subjectId: string,
+  ): Promise<UserExperienceAttributePublic[]> {
+    const rows = await this.db
+      .select()
+      .from(schema.userExperienceAttributes)
+      .where(
+        and(
+          eq(schema.userExperienceAttributes.userId, userId),
+          eq(schema.userExperienceAttributes.subjectType, subjectType),
+          eq(schema.userExperienceAttributes.subjectId, subjectId),
+        ),
+      )
+      .orderBy(asc(schema.userExperienceAttributes.attributeKey));
+    return rows.map((row) => ({
+      id: row.id,
+      key: row.attributeKey,
+      label: row.attributeLabel,
+      valueNumber: row.valueNumber ?? null,
+      valueText: row.valueText ?? null,
+      scaleMax: row.scaleMax ?? null,
+      updatedAt: row.updatedAt.toISOString(),
+    }));
+  }
+
+  async saveExperienceAttributes(
+    userId: string,
+    subjectType: string,
+    subjectId: string,
+    input: z.infer<typeof upsertExperienceAttributesSchema>,
+  ): Promise<UserExperienceAttributePublic[]> {
+    const now = new Date();
+    await this.db.transaction(async (tx) => {
+      await tx
+        .delete(schema.userExperienceAttributes)
+        .where(
+          and(
+            eq(schema.userExperienceAttributes.userId, userId),
+            eq(schema.userExperienceAttributes.subjectType, subjectType),
+            eq(schema.userExperienceAttributes.subjectId, subjectId),
+          ),
+        );
+      if (input.attributes.length > 0) {
+        await tx.insert(schema.userExperienceAttributes).values(
+          input.attributes.map((attr) => ({
+            id: generateId(),
+            userId,
+            subjectType,
+            subjectId,
+            attributeKey: attr.key,
+            attributeLabel: attr.label,
+            valueNumber: attr.valueNumber ?? null,
+            valueText: attr.valueText ?? null,
+            scaleMax: attr.scaleMax ?? null,
+            updatedAt: now,
+          })),
+        );
+      }
+    });
+    return this.getExperienceAttributes(userId, subjectType, subjectId);
   }
 }
 

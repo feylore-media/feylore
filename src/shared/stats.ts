@@ -6,6 +6,7 @@ export const STATS_MEDIA_TYPES = [
   "music",
   "movies",
   "tv",
+  "live_tv",
   "ttrpg",
 ] as const;
 
@@ -99,6 +100,127 @@ export interface StatsHeatDay {
   count: number;
 }
 
+export interface StatsFilterParams {
+  shelfId?: string | null;
+  universeId?: string | null;
+  genre?: string | null;
+  mood?: string | null;
+  theme?: string | null;
+  country?: string | null;
+  creator?: string | null;
+  format?: string | null;
+  consumptionKind?: "all" | "original" | "repeat";
+}
+
+export interface StatsDomainStreak {
+  mediaType: StatsMediaType;
+  currentStreak: number;
+  longestStreak: number;
+}
+
+export interface StatsStreakSummary {
+  currentOverallStreak: number;
+  longestStreakInRange: number;
+  domainStreaks: StatsDomainStreak[];
+}
+
+export interface StatsTimeOfDayCell {
+  dayOfWeek: number; // 0 = Sun .. 6 = Sat
+  hourBlock: number; // 0, 4, 8, 12, 16, 20
+  count: number;
+  seconds: number;
+}
+
+export interface StatsFormatSlice {
+  format: string;
+  count: number;
+}
+
+export interface StatsRepeatSummary {
+  originalCount: number;
+  repeatCount: number;
+}
+
+export interface StatsTaxonomyItem {
+  name: string;
+  count: number;
+  code?: string;
+}
+
+export interface StatsInsight {
+  id: string;
+  text: string;
+  tone: "neutral" | "positive" | "discovery";
+}
+
+export interface StatsCawpileDimension {
+  key: string;
+  name: string;
+  avgScore: number;
+  count: number;
+}
+
+export interface StatsDomainDetails {
+  pagesRead: number | null;
+  contentDurationSeconds: number | null;
+  avgPlaybackSpeed: number | null;
+  liveTvSeconds: number | null;
+  formats: StatsFormatSlice[];
+  countries: StatsTaxonomyItem[];
+  moods: StatsTaxonomyItem[];
+  themes: StatsTaxonomyItem[];
+}
+
+export interface StatsDrilldownWork {
+  subjectType: string;
+  subjectId: string;
+  title: string;
+  subtitle: string | null;
+  href: string | null;
+  coverFileId: string | null;
+  occurredAt: string;
+  rating: number | null;
+  isRepeat: boolean;
+}
+
+export interface StatsDrilldownResponse {
+  total: number;
+  items: StatsDrilldownWork[];
+}
+
+export interface StatsCollectionOverview {
+  totalWorks: number;
+  byDomain: Array<{
+    mediaType: StatsMediaType;
+    ownedCount: number;
+    unconsumedCount: number;
+  }>;
+}
+
+export interface StatsRecapResponse {
+  range: StatsRange;
+  totalCompleted: number;
+  activeDays: number;
+  readingSeconds: number;
+  previousPeriod: {
+    totalCompleted: number;
+    activeDays: number;
+    readingSeconds: number;
+  } | null;
+  mosaic: StatsHighlight[];
+  topGenres: StatsGenre[];
+  topCreators: StatsCreator[];
+  streaks: StatsStreakSummary;
+  completedChallenges: Array<{ id: string; title: string }>;
+  earnedAchievements: Array<{
+    id: string;
+    name: string;
+    tier: number;
+    earnedAt: string;
+  }>;
+  insights: StatsInsight[];
+}
+
 export interface StatsResponse {
   profile: {
     id: string;
@@ -106,6 +228,7 @@ export interface StatsResponse {
     discriminator: string;
     profileHandle: string;
   };
+  timezone?: string;
   range: StatsRange;
   headline: {
     domainCounts: StatsDomainCount[];
@@ -125,6 +248,12 @@ export interface StatsResponse {
   duration: StatsDuration | null;
   highlights: StatsHighlight[];
   heatmap: StatsHeatDay[];
+  streaks?: StatsStreakSummary;
+  timeOfDay?: StatsTimeOfDayCell[];
+  repeatSummary?: StatsRepeatSummary;
+  domainDetails?: StatsDomainDetails;
+  cawpileDimensions?: StatsCawpileDimension[];
+  insights?: StatsInsight[];
 }
 
 /**
@@ -190,6 +319,38 @@ const MONTH_ABBREVIATIONS = [
   "Nov",
   "Dec",
 ] as const;
+
+/**
+ * Resolve the current calendar month range in a given IANA timezone.
+ */
+export function resolveCurrentMonthRange(
+  timezone: string,
+  now: Date = new Date(),
+): StatsRange {
+  let dayStr: string;
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: timezone || "UTC",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(now);
+    const y = parts.find((p) => p.type === "year")?.value ?? "1970";
+    const m = parts.find((p) => p.type === "month")?.value ?? "01";
+    const d = parts.find((p) => p.type === "day")?.value ?? "01";
+    dayStr = `${y}-${m}-${d}`;
+  } catch {
+    dayStr = toStatsDate(now);
+  }
+  const parsed = parseStatsDate(dayStr) ?? now;
+  const from = toStatsDate(startOfMonth(parsed));
+  const to = toStatsDate(endOfMonth(parsed));
+  return {
+    from,
+    to,
+    label: formatStatsRangeLabel(from, to, parsed),
+  };
+}
 
 /**
  * Resolve a (possibly absent) from/to pair into a canonical, server-safe
@@ -379,6 +540,13 @@ export const STATS_DOMAIN_META: Record<
     unit: "items finished",
     hasDuration: false,
     hrefBase: "/ttrpg",
+  },
+  live_tv: {
+    plural: "Live TV & Channels",
+    singular: "Channel",
+    unit: "viewing sessions",
+    hasDuration: true,
+    hrefBase: "/tv/live",
   },
 };
 

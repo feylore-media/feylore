@@ -7,6 +7,7 @@ import { Button } from "../../components/primitives";
 import { EmptyState, ErrorState, LoadingState } from "../../components/states";
 import { Icon } from "../../components/icons/Icon";
 import { AnimatedNumber } from "../../motion";
+import { StatsNavShell } from "../../components/stats/StatsNavShell";
 import styles from "./achievements.module.css";
 
 interface CollectionGroup {
@@ -100,6 +101,8 @@ export function AchievementsPage() {
           </p>
         </div>
       </header>
+
+      <StatsNavShell active="achievements" />
 
       <section className={styles.summaryGrid} aria-label="Achievement summary">
         <div className={styles.statCard}>

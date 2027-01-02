@@ -69,6 +69,21 @@
   --color-overlay: rgb(0 0 0 / 55%);
   --cover-shadow: none;
 
+  /* Categorical Chart & Activity Heatmap Tokens */
+  --color-chart-1: #e8a3c2;
+  --color-chart-2: #7aa2f7;
+  --color-chart-3: #73daca;
+  --color-chart-4: #e0af68;
+  --color-chart-5: #bb9af7;
+  --color-chart-6: #ff9e64;
+  --color-chart-7: #9ece6a;
+  --color-chart-8: #f7768e;
+  --color-heat-0: rgb(241 220 228 / 7%);
+  --color-heat-1: rgb(232 163 194 / 26%);
+  --color-heat-2: rgb(232 163 194 / 48%);
+  --color-heat-3: rgb(232 163 194 / 72%);
+  --color-heat-4: #e8a3c2;
+
   /* Deprecated aliases — use --color-text / --color-text-muted */
   --color-ink: var(--color-text);
   --color-ink-muted: var(--color-text-muted);
@@ -134,4 +149,19 @@
 
   --color-overlay: rgb(26 24 32 / 40%);
   --cover-shadow: 0 2px 12px rgb(26 24 32 / 10%);
+
+  /* Categorical Chart & Activity Heatmap Tokens (Light) */
+  --color-chart-1: #6b4f8a;
+  --color-chart-2: #2f5fb3;
+  --color-chart-3: #1f7a4f;
+  --color-chart-4: #b25c16;
+  --color-chart-5: #9e3b68;
+  --color-chart-6: #267b87;
+  --color-chart-7: #5d7a1f;
+  --color-chart-8: #a83c3c;
+  --color-heat-0: rgb(26 24 32 / 6%);
+  --color-heat-1: rgb(107 79 138 / 22%);
+  --color-heat-2: rgb(107 79 138 / 45%);
+  --color-heat-3: rgb(107 79 138 / 70%);
+  --color-heat-4: #6b4f8a;
 }

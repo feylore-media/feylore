@@ -305,6 +305,9 @@ export function SettingsRatingsPage() {
                 )
               }
             >
+              <option value="disabled">
+                Disabled (Favorites &amp; reviews only)
+              </option>
               <option value="simple">Simple (Stars or 1–10)</option>
               <option value="advanced">
                 Advanced (CAWPILE Breakdown &amp; Radar Chart)
@@ -333,7 +336,12 @@ export function SettingsRatingsPage() {
               <option value="5_star_whole">
                 5 Stars (Whole-Star Increments)
               </option>
-              <option value="10_point">Numerical (1–10)</option>
+              <option value="10_point">
+                Numerical (1–10, Half Increments)
+              </option>
+              <option value="10_point_whole">
+                Numerical (1–10, Whole Increments)
+              </option>
             </Select>
           </FormField>
         </div>
@@ -381,6 +389,7 @@ export function SettingsRatingsPage() {
                   }
                 >
                   <option value="">Follow global ({prefs.mode})</option>
+                  <option value="disabled">Disabled</option>
                   <option value="simple">Simple</option>
                   <option value="advanced">Advanced</option>
                 </Select>
@@ -394,7 +403,8 @@ export function SettingsRatingsPage() {
                   <option value="">Follow global scale</option>
                   <option value="5_star_half">5 Stars (Half)</option>
                   <option value="5_star_whole">5 Stars (Whole)</option>
-                  <option value="10_point">1–10 Numerical</option>
+                  <option value="10_point">1–10 (Half)</option>
+                  <option value="10_point_whole">1–10 (Whole)</option>
                 </Select>
               </div>
             );

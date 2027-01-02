@@ -260,6 +260,13 @@
       "when": 1800182400000,
       "tag": "0036_module18_challenges_achievements_and_taxonomy",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1800268800000,
+      "tag": "0037_module19_ratings_history_and_stats",
+      "breakpoints": true
     }
   ]
 }

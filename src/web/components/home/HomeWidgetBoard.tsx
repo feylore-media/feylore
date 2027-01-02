@@ -323,6 +323,13 @@ export function HomeWidgetBoard({
             <a href="/achievements">View collectible achievements →</a>
           </div>
         );
+      case "feylore.stats.summary":
+      case "feylore.stats.domain":
+        return (
+          <div style={{ padding: "var(--space-2)" }}>
+            <a href="/stats">View personal stats, streaks &amp; recaps →</a>
+          </div>
+        );
       default:
         return null;
     }

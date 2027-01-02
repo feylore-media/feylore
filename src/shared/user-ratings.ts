@@ -4,6 +4,7 @@ export const SIMPLE_RATING_SCALES = [
   "5_star_half",
   "5_star_whole",
   "10_point",
+  "10_point_whole",
 ] as const;
 
 export type SimpleRatingScale = (typeof SIMPLE_RATING_SCALES)[number];
@@ -15,12 +16,13 @@ export const RATING_SOURCE_SCALES = [
 
 export type RatingSourceScale = (typeof RATING_SOURCE_SCALES)[number];
 
-export const USER_RATING_MODES = ["simple", "advanced"] as const;
+export const USER_RATING_MODES = ["disabled", "simple", "advanced"] as const;
 export type UserRatingMode = (typeof USER_RATING_MODES)[number];
 
 export const RATING_MODULE_IDS = [
   "movies",
   "tv",
+  "live_tv",
   "books",
   "audiobooks",
   "music",
@@ -51,7 +53,16 @@ export const userRatingPreferencesSchema = z.object({
 export type UserRatingPreferences = z.infer<typeof userRatingPreferencesSchema>;
 
 export const DEFAULT_USER_RATING_PREFERENCES: UserRatingPreferences =
-  userRatingPreferencesSchema.parse({});
+  userRatingPreferencesSchema.parse({
+    mode: "simple",
+    simpleScale: "5_star_half",
+    defaultTemplateId: null,
+    moduleOverrides: {
+      music: { mode: "disabled" },
+      podcasts: { mode: "disabled" },
+      live_tv: { mode: "disabled" },
+    },
+  });
 
 export const ratingCriterionSchema = z.object({
   key: z
@@ -96,12 +107,24 @@ export type ExternalRatingProvenance = z.infer<
   typeof externalRatingProvenanceSchema
 >;
 
+export const RATING_EVENT_TYPES = [
+  "initial",
+  "correction",
+  "re_rating",
+  "occurrence_rating",
+  "removed",
+] as const;
+export type RatingEventType = (typeof RATING_EVENT_TYPES)[number];
+
 export const upsertSimpleRatingSchema = z
   .object({
     mode: z.literal("simple").default("simple"),
     scale: z.enum(SIMPLE_RATING_SCALES).default("5_star_half"),
     value: z.number().min(0.5).max(10),
     externalProvenance: externalRatingProvenanceSchema.optional(),
+    eventType: z.enum(RATING_EVENT_TYPES).optional(),
+    occurrenceId: z.string().uuid().nullable().optional(),
+    note: z.string().max(500).nullable().optional(),
   })
   .superRefine((data, ctx) => {
     if (data.scale === "5_star_whole") {
@@ -122,6 +145,14 @@ export const upsertSimpleRatingSchema = z
           code: z.ZodIssueCode.custom,
           path: ["value"],
           message: "5-star ratings must be between 0.5 and 5 in 0.5 increments",
+        });
+      }
+    } else if (data.scale === "10_point_whole") {
+      if (data.value < 1 || data.value > 10 || !Number.isInteger(data.value)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["value"],
+          message: "10-point whole ratings must be an integer between 1 and 10",
         });
       }
     } else if (data.scale === "10_point") {
@@ -151,7 +182,51 @@ export const upsertAdvancedRatingSchema = z.object({
     .nullable()
     .optional(),
   notes: z.string().max(4000).nullable().optional(),
+  eventType: z.enum(RATING_EVENT_TYPES).optional(),
+  occurrenceId: z.string().uuid().nullable().optional(),
 });
+
+export const experienceAttributeInputSchema = z.object({
+  key: z
+    .string()
+    .trim()
+    .min(1)
+    .max(64)
+    .regex(/^[a-z0-9_]+$/),
+  label: z.string().trim().min(1).max(80),
+  valueNumber: z.number().min(0).max(10).nullable().optional(),
+  valueText: z.string().trim().max(120).nullable().optional(),
+  scaleMax: z.number().int().min(1).max(10).nullable().optional(),
+});
+
+export const upsertExperienceAttributesSchema = z.object({
+  attributes: z.array(experienceAttributeInputSchema).max(20),
+});
+
+export interface UserRatingEventPublic {
+  id: string;
+  eventType: RatingEventType;
+  rating: number | null;
+  canonicalScore: number | null;
+  sourceScale: string | null;
+  sourceValue: number | null;
+  templateId: string | null;
+  templateRevisionId: string | null;
+  criteriaScores: Record<string, number> | null;
+  occurrenceId: string | null;
+  note: string | null;
+  recordedAt: string;
+}
+
+export interface UserExperienceAttributePublic {
+  id: string;
+  key: string;
+  label: string;
+  valueNumber: number | null;
+  valueText: string | null;
+  scaleMax: number | null;
+  updatedAt: string;
+}
 
 export const upsertRatingInputSchema = z.union([
   upsertAdvancedRatingSchema,
@@ -212,7 +287,7 @@ export function toCanonicalScore(
   value: number,
   scale: SimpleRatingScale,
 ): number {
-  if (scale === "10_point") {
+  if (scale === "10_point" || scale === "10_point_whole") {
     return Math.round(Math.max(0, Math.min(100, value * 10)) * 100) / 100;
   }
   return Math.round(Math.max(0, Math.min(100, value * 20)) * 100) / 100;
@@ -233,8 +308,16 @@ export function displayOnSimpleScale(
   canonicalScore: number,
   scale: SimpleRatingScale,
 ): { value: number; max: number; formatted: string } {
-  if (scale === "10_point") {
+  if (scale === "10_point" || scale === "10_point_whole") {
     const v = Math.round((canonicalScore / 10) * 10) / 10;
+    const rounded = Math.round(v);
+    if (scale === "10_point_whole") {
+      return {
+        value: v,
+        max: 10,
+        formatted: Number.isInteger(v) ? `${rounded}/10` : `${v}/10`,
+      };
+    }
     return { value: v, max: 10, formatted: `${v}/10` };
   }
   if (scale === "5_star_whole") {
@@ -510,6 +593,77 @@ export const BUILTIN_RATING_TEMPLATES: Array<{
         key: "enjoyment",
         name: "Enjoyment",
         description: "Personal satisfaction and emotional resonance",
+        weight: 1,
+        minScore: 1,
+        maxScore: 10,
+        displayOrder: 6,
+      },
+    ],
+  },
+  {
+    moduleId: "books",
+    name: "Classic CAWPILE (Nonfiction)",
+    description:
+      "Clarity, Accuracy, Writing, Perspective, Insight, Logic, and Enjoyment.",
+    criteria: [
+      {
+        key: "clarity",
+        name: "Clarity",
+        description: "Structure, accessibility, and explanation of concepts",
+        weight: 1,
+        minScore: 1,
+        maxScore: 10,
+        displayOrder: 0,
+      },
+      {
+        key: "accuracy",
+        name: "Accuracy",
+        description: "Research rigor, citations, and factual grounding",
+        weight: 1,
+        minScore: 1,
+        maxScore: 10,
+        displayOrder: 1,
+      },
+      {
+        key: "writing",
+        name: "Writing",
+        description: "Prose style, voice, and craft",
+        weight: 1,
+        minScore: 1,
+        maxScore: 10,
+        displayOrder: 2,
+      },
+      {
+        key: "perspective",
+        name: "Perspective",
+        description: "Nuance, framing, and depth of analysis",
+        weight: 1,
+        minScore: 1,
+        maxScore: 10,
+        displayOrder: 3,
+      },
+      {
+        key: "insight",
+        name: "Insight",
+        description: "Original takeaways and memorable ideas",
+        weight: 1,
+        minScore: 1,
+        maxScore: 10,
+        displayOrder: 4,
+      },
+      {
+        key: "logic",
+        name: "Logic",
+        description: "Coherence of argument and evidence",
+        weight: 1,
+        minScore: 1,
+        maxScore: 10,
+        displayOrder: 5,
+      },
+      {
+        key: "enjoyment",
+        name: "Enjoyment",
+        description: "Personal engagement and satisfaction",
         weight: 1,
         minScore: 1,
         maxScore: 10,

@@ -15,6 +15,7 @@ import type { ClubListItem } from "@shared/clubs";
 import { api } from "../api";
 import { Button } from "../../components/primitives";
 import { ErrorState, LoadingState } from "../../components/states";
+import { StatsNavShell } from "../../components/stats/StatsNavShell";
 import { BingoBoardGrid } from "./BingoBoard";
 import { BingoBoardEditor } from "./BingoBoardEditor";
 import { QuestMap } from "./QuestMap";
@@ -175,7 +176,7 @@ export function ChallengesPage() {
         </Link>
       </header>
 
-      <GoalsChallengesTabs active="challenges" />
+      <StatsNavShell active="challenges" />
 
       {empty && (
         <section className={styles.section}>

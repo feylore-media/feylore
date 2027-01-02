@@ -45,6 +45,7 @@ export function SubjectRatingControl({
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
   const [scores, setScores] = useState<Record<string, number>>({});
   const [manualOverride, setManualOverride] = useState<string>("");
+  const [forceShowWhenDisabled, setForceShowWhenDisabled] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -105,10 +106,21 @@ export function SubjectRatingControl({
     void load();
   }, [load]);
 
+  const effectiveMode =
+    prefs?.moduleOverrides?.[moduleId]?.mode ?? prefs?.mode ?? "simple";
   const effectiveScale: SimpleRatingScale =
     prefs?.moduleOverrides?.[moduleId]?.simpleScale ??
     prefs?.simpleScale ??
     "5_star_half";
+
+  const fictionCawpile = useMemo(
+    () => templates.find((t) => t.name === "Classic CAWPILE"),
+    [templates],
+  );
+  const nonfictionCawpile = useMemo(
+    () => templates.find((t) => t.name === "Classic CAWPILE (Nonfiction)"),
+    [templates],
+  );
 
   const activeTemplate = useMemo(
     () => templates.find((t) => t.id === selectedTemplateId) ?? templates[0],
@@ -216,6 +228,32 @@ export function SubjectRatingControl({
     );
   }
 
+  if (
+    effectiveMode === "disabled" &&
+    !summary?.userRating &&
+    !forceShowWhenDisabled
+  ) {
+    if (compact) return null;
+    return (
+      <section className={styles.container} aria-label="Your rating">
+        <div className={styles.headerRow}>
+          <span className={styles.aggregate}>
+            Numerical ratings are disabled for this library. Favorites and
+            reviews remain available.
+          </span>
+          <Button
+            type="button"
+            variant="subtle"
+            size="sm"
+            onClick={() => setForceShowWhenDisabled(true)}
+          >
+            Rate this item
+          </Button>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className={styles.container} aria-label="Your rating">
       <div className={styles.headerRow}>
@@ -231,6 +269,37 @@ export function SubjectRatingControl({
           )}
         </div>
         <div className={styles.secondaryActions}>
+          {showAdvanced &&
+            moduleId === "books" &&
+            fictionCawpile &&
+            nonfictionCawpile && (
+              <>
+                <Button
+                  type="button"
+                  variant={
+                    activeTemplate?.id === fictionCawpile.id
+                      ? "primary"
+                      : "subtle"
+                  }
+                  size="sm"
+                  onClick={() => setSelectedTemplateId(fictionCawpile.id)}
+                >
+                  Fiction
+                </Button>
+                <Button
+                  type="button"
+                  variant={
+                    activeTemplate?.id === nonfictionCawpile.id
+                      ? "primary"
+                      : "subtle"
+                  }
+                  size="sm"
+                  onClick={() => setSelectedTemplateId(nonfictionCawpile.id)}
+                >
+                  Nonfiction
+                </Button>
+              </>
+            )}
           {templates.length > 0 && (
             <Button
               type="button"

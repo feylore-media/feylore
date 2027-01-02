@@ -189,6 +189,29 @@ export const widgetRegistry: readonly WidgetDefinition[] = [
     movable: true,
     allowMultiple: false,
   },
+  {
+    id: "feylore.stats.summary",
+    version: 1,
+    name: "Monthly Stats & Streaks",
+    supportedSurfaces: ["home"],
+    defaultSize: { w: 6, h: 4 },
+    minSize: { w: 4, h: 3 },
+    resizable: true,
+    movable: true,
+    allowMultiple: false,
+  },
+  {
+    id: "feylore.stats.domain",
+    version: 1,
+    name: "Domain Stats",
+    supportedSurfaces: ["home"],
+    defaultSize: { w: 6, h: 4 },
+    minSize: { w: 4, h: 3 },
+    resizable: true,
+    movable: true,
+    allowMultiple: true,
+    supportedModules: ["books", "audiobooks", "music", "movies", "tv"],
+  },
 ] as const;
 
 export function getWidgetDefinition(id: string): WidgetDefinition | undefined {

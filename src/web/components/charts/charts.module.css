@@ -1,0 +1,224 @@
+.frame {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  box-shadow: var(--shadow-control);
+  display: grid;
+  gap: var(--space-3);
+}
+
+.frameHeader {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.frameTitle {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.frameNote {
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+
+.barList {
+  display: grid;
+  gap: var(--space-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.barRowButton {
+  width: 100%;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: var(--space-1) var(--space-2);
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  display: grid;
+  grid-template-columns: minmax(7rem, 11rem) 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    border-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.barRowButton:hover,
+.barRowButton:focus-visible {
+  background: var(--color-surface-muted);
+  border-color: var(--color-border);
+  outline: none;
+}
+
+.barRowStatic {
+  display: grid;
+  grid-template-columns: minmax(7rem, 11rem) 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+}
+
+.barLabel {
+  font-size: 0.85rem;
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.barTrack {
+  height: 0.65rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-recessed);
+  overflow: hidden;
+}
+
+.barFill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  transition: width var(--motion-duration-normal) var(--motion-ease-standard);
+}
+
+.barCount {
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+.donutWrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-5);
+}
+
+.donutLegend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+  flex: 1 1 10rem;
+}
+
+.donutLegendItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: 0.84rem;
+}
+
+.swatch {
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.legendLabelWrap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.todGrid {
+  display: grid;
+  grid-template-columns: 2.5rem repeat(6, 1fr);
+  gap: 4px;
+  align-items: center;
+}
+
+.todHeader {
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.todDay {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.todCell {
+  height: 1.35rem;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--color-border-subtle);
+}
+
+.treemap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.treemapTile {
+  border-radius: var(--radius-sm);
+  padding: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 3.5rem;
+  color: var(--color-text);
+  border: 1px solid var(--color-border-subtle);
+  cursor: pointer;
+  text-align: left;
+}
+
+.treemapTile:hover,
+.treemapTile:focus-visible {
+  border-color: var(--color-accent);
+  outline: none;
+}
+
+.mosaicGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr));
+  gap: var(--space-2);
+}
+
+.mosaicItem {
+  display: block;
+  position: relative;
+  aspect-ratio: 2 / 3;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--color-surface-recessed);
+  border: 1px solid var(--color-border-subtle);
+  text-decoration: none;
+  color: var(--color-text);
+}
+
+.mosaicImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mosaicFallback {
+  padding: var(--space-2);
+  font-size: 0.75rem;
+  line-height: 1.25;
+  display: flex;
+  align-items: flex-end;
+  height: 100%;
+}
+
+.svgResponsive {
+  width: 100%;
+  height: auto;
+  display: block;
+}

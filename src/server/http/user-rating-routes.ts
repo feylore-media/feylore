@@ -7,6 +7,7 @@ import {
   createRatingTemplateSchema,
   RATING_MODULE_IDS,
   updateRatingTemplateSchema,
+  upsertExperienceAttributesSchema,
   upsertRatingInputSchema,
   userRatingPreferencesSchema,
 } from "../../shared/user-ratings.js";
@@ -154,6 +155,65 @@ export function registerUserRatingRoutes(
         params.subjectId,
       );
       return reply.status(204).send();
+    },
+  );
+
+  app.get(
+    "/api/v1/ratings/:subjectType/:subjectId/history",
+    async (request) => {
+      const user = requireAuth(request);
+      const params = z
+        .object({
+          subjectType: z.string().min(1).max(40),
+          subjectId: z.string().min(1).max(64),
+        })
+        .parse(request.params);
+      const data = await ctx.userRatings.getRatingHistory(
+        user.id,
+        params.subjectType,
+        params.subjectId,
+      );
+      return { data };
+    },
+  );
+
+  app.get(
+    "/api/v1/ratings/:subjectType/:subjectId/experience-attributes",
+    async (request) => {
+      const user = requireAuth(request);
+      const params = z
+        .object({
+          subjectType: z.string().min(1).max(40),
+          subjectId: z.string().min(1).max(64),
+        })
+        .parse(request.params);
+      const data = await ctx.userRatings.getExperienceAttributes(
+        user.id,
+        params.subjectType,
+        params.subjectId,
+      );
+      return { data };
+    },
+  );
+
+  app.put(
+    "/api/v1/ratings/:subjectType/:subjectId/experience-attributes",
+    async (request) => {
+      const user = requireAuth(request);
+      const params = z
+        .object({
+          subjectType: z.string().min(1).max(40),
+          subjectId: z.string().min(1).max(64),
+        })
+        .parse(request.params);
+      const body = upsertExperienceAttributesSchema.parse(request.body);
+      const data = await ctx.userRatings.saveExperienceAttributes(
+        user.id,
+        params.subjectType,
+        params.subjectId,
+        body,
+      );
+      return { data };
     },
   );
 }

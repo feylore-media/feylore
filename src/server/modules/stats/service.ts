@@ -13,14 +13,25 @@ import {
   isAllTimeRange,
   isStatsMediaType,
   resolveAllTimeRange,
+  resolveCurrentMonthRange,
   resolveStatsRange,
   STATS_ALL_TIME_FROM,
   STATS_MEDIA_TYPES,
+  type StatsCawpileDimension,
+  type StatsCollectionOverview,
+  type StatsDomainDetails,
+  type StatsDrilldownResponse,
   type StatsFactKind,
+  type StatsFilterParams,
+  type StatsInsight,
   type StatsMediaType,
   type StatsRange,
   type StatsRatingScale,
+  type StatsRecapResponse,
+  type StatsRepeatSummary,
   type StatsResponse,
+  type StatsStreakSummary,
+  type StatsTimeOfDayCell,
 } from "../../../shared/stats.js";
 import {
   localDayBoundsUtc,
@@ -48,6 +59,7 @@ import {
   SnapshotResolver,
   type SnapshotSubject,
 } from "./snapshot.js";
+import { SubjectTaxonomyService } from "../metadata/taxonomy-service.js";
 
 export interface FactRow {
   kind: StatsFactKind;
@@ -59,6 +71,7 @@ export interface FactRow {
   unit: string;
   ratingScale: number | null;
   canonicalScore?: number | null;
+  occurrenceNumber?: number;
   snapshot: Record<string, unknown>;
 }
 
@@ -76,9 +89,15 @@ interface SnapshotData {
 export function resolveStatsRequestRange(
   from: string | null,
   to: string | null,
-  now: Date = new Date(),
+  timezoneOrNow: string | Date = "UTC",
+  nowArg: Date = new Date(),
 ): StatsRange {
+  const timezone = typeof timezoneOrNow === "string" ? timezoneOrNow : "UTC";
+  const now = timezoneOrNow instanceof Date ? timezoneOrNow : nowArg;
   if (isAllTimeRange(from, to)) return resolveAllTimeRange();
+  if (!from && !to && typeof timezoneOrNow === "string") {
+    return resolveCurrentMonthRange(timezone, now);
+  }
   return resolveStatsRange(from, to, now);
 }
 
@@ -100,6 +119,13 @@ function canonicalToStatsMediaType(
       normalized === "podcast_episode"
     ) {
       return "podcasts";
+    }
+    if (
+      normalized === "feylore_channel" ||
+      normalized === "live_tv_channel" ||
+      normalized === "live_tv"
+    ) {
+      return "live_tv";
     }
   }
   switch (raw) {
@@ -127,6 +153,10 @@ function canonicalToStatsMediaType(
     case "tv_show":
     case "tv_episode":
       return "tv";
+    case "live_tv":
+    case "feylore_channel":
+    case "live_tv_channel":
+      return "live_tv";
     case "ttrpg":
       return "ttrpg";
     default:
@@ -164,6 +194,7 @@ export class StatsService {
     from: string | null,
     to: string | null,
     mediaType?: string,
+    filters?: StatsFilterParams,
   ): Promise<StatsResponse> {
     const resolved = await this.profiles.resolveProfileHandle(handle);
     const user =
@@ -172,7 +203,7 @@ export class StatsService {
         where: eq(schema.users.profileHandle, handle.trim().toLowerCase()),
       }));
     if (!user) throw new NotFoundError("Profile not found");
-    return this.getForUser(user.id, viewerId, from, to, mediaType);
+    return this.getForUser(user.id, viewerId, from, to, mediaType, filters);
   }
 
   async getForUser(
@@ -181,13 +212,14 @@ export class StatsService {
     from: string | null,
     to: string | null,
     mediaType?: string,
+    filters?: StatsFilterParams,
   ): Promise<StatsResponse> {
     if (
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
         userId,
       )
     ) {
-      return this.getForHandle(userId, viewerId, from, to, mediaType);
+      return this.getForHandle(userId, viewerId, from, to, mediaType, filters);
     }
     const user = await this.profiles.findById(userId);
     if (!user) throw new NotFoundError("Profile not found");
@@ -196,13 +228,13 @@ export class StatsService {
     if (!canView) throw new NotFoundError("Profile not found");
 
     const isOwner = viewerId != null && user.id === viewerId;
-    const range = resolveStatsRequestRange(from, to);
 
     const prefRow = await this.db.query.userPreferences.findFirst({
       where: eq(schema.userPreferences.userId, user.id),
       columns: { timezone: true },
     });
     const timezone = prefRow?.timezone || "UTC";
+    const range = resolveStatsRequestRange(from, to, timezone);
 
     const domainFilter =
       mediaType && isStatsMediaType(mediaType) ? mediaType : null;
@@ -276,21 +308,25 @@ export class StatsService {
         timezone,
       });
 
-      // Filter highlights & non-owner rating facts by per-subject viewer disclosure
-      const disclosedHighlights = [];
+      const filtered = await this.applyStatsFilters(facts, user.id, filters);
       const aggregated = aggregateFacts(
-        facts,
+        filtered,
         range,
         timezone,
-        uniqueElapsedSeconds,
+        filters ? null : uniqueElapsedSeconds,
       );
-      if (
-        canSeeRatings &&
-        viewerId != null &&
-        aggregated.highlights.length > 0
-      ) {
+      const enriched = await this.enrichAggregatedStats(
+        user.id,
+        filtered,
+        aggregated,
+        range,
+        timezone,
+        canSeeRatings,
+      );
+      const disclosedHighlights: StatsResponse["highlights"] = [];
+      if (canSeeRatings && viewerId != null && enriched.highlights.length > 0) {
         const checks = await Promise.all(
-          aggregated.highlights.map(async (h) => ({
+          enriched.highlights.map(async (h) => ({
             highlight: h,
             allowed: await isSubjectDisclosedToViewer(
               this.db,
@@ -317,8 +353,9 @@ export class StatsService {
           discriminator: user.discriminator,
           profileHandle: user.profileHandle,
         },
+        timezone,
         range,
-        ...aggregated,
+        ...enriched,
         highlights: disclosedHighlights,
       };
     }
@@ -335,6 +372,22 @@ export class StatsService {
       timezone,
     });
 
+    const filtered = await this.applyStatsFilters(facts, user.id, filters);
+    const aggregated = aggregateFacts(
+      filtered,
+      range,
+      timezone,
+      filters ? null : uniqueElapsedSeconds,
+    );
+    const enriched = await this.enrichAggregatedStats(
+      user.id,
+      filtered,
+      aggregated,
+      range,
+      timezone,
+      true,
+    );
+
     return {
       profile: {
         id: user.id,
@@ -342,8 +395,622 @@ export class StatsService {
         discriminator: user.discriminator,
         profileHandle: user.profileHandle,
       },
+      timezone,
       range,
-      ...aggregateFacts(facts, range, timezone, uniqueElapsedSeconds),
+      ...enriched,
+    };
+  }
+
+  private async resolveTargetUser(handleOrId: string, viewerId: string | null) {
+    const isUuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        handleOrId,
+      );
+    const user = isUuid
+      ? await this.profiles.findById(handleOrId)
+      : ((await this.profiles.resolveProfileHandle(handleOrId))?.user ??
+        (await this.db.query.users.findFirst({
+          where: eq(
+            schema.users.profileHandle,
+            handleOrId.trim().toLowerCase(),
+          ),
+        })));
+    if (!user) throw new NotFoundError("Profile not found");
+    const canView = await this.profiles.canViewProfileAsync(user, viewerId);
+    if (!canView) throw new NotFoundError("Profile not found");
+    return user;
+  }
+
+  private async applyStatsFilters(
+    facts: FactRow[],
+    userId: string,
+    filters?: StatsFilterParams,
+  ): Promise<FactRow[]> {
+    if (!filters) return facts;
+    let out = facts;
+
+    if (filters.consumptionKind === "original") {
+      out = out.filter(
+        (f) => f.kind !== "completed" || (f.occurrenceNumber ?? 1) === 1,
+      );
+    } else if (filters.consumptionKind === "repeat") {
+      out = out.filter(
+        (f) => f.kind === "completed" && (f.occurrenceNumber ?? 1) > 1,
+      );
+    }
+
+    if (filters.shelfId || filters.universeId) {
+      const targetShelfId = (filters.shelfId ?? filters.universeId)!;
+      const shelfRows = await this.db
+        .select({
+          subjectType: schema.shelfItems.subjectType,
+          subjectId: schema.shelfItems.subjectId,
+        })
+        .from(schema.shelfItems)
+        .innerJoin(
+          schema.shelves,
+          eq(schema.shelfItems.shelfId, schema.shelves.id),
+        )
+        .where(
+          and(
+            eq(schema.shelfItems.shelfId, targetShelfId),
+            eq(schema.shelves.ownerUserId, userId),
+          ),
+        );
+      const allowed = new Set(
+        shelfRows.map(
+          (r) => `${normalizeSubjectType(r.subjectType)}:${r.subjectId}`,
+        ),
+      );
+      out = out.filter((f) =>
+        allowed.has(`${normalizeSubjectType(f.subjectType)}:${f.subjectId}`),
+      );
+    }
+
+    if (filters.genre) {
+      const gLower = filters.genre.trim().toLowerCase();
+      out = out.filter((f) => {
+        const genres = snapshotOf(f.snapshot).genres ?? [];
+        return genres.some((g) => g.name?.trim().toLowerCase() === gLower);
+      });
+    }
+
+    if (filters.creator) {
+      const cLower = filters.creator.trim().toLowerCase();
+      out = out.filter((f) => {
+        const creators = snapshotOf(f.snapshot).creators ?? [];
+        return creators.some((c) => c.name?.trim().toLowerCase() === cLower);
+      });
+    }
+
+    if (filters.format) {
+      const fmtLower = filters.format.trim().toLowerCase();
+      out = out.filter((f) => {
+        const fmt =
+          typeof f.snapshot.format === "string"
+            ? f.snapshot.format.trim().toLowerCase()
+            : "";
+        return fmt === fmtLower;
+      });
+    }
+
+    if (filters.country || filters.mood || filters.theme) {
+      const subjectIds = [...new Set(out.map((f) => f.subjectId))];
+      if (subjectIds.length > 0) {
+        const tax = new SubjectTaxonomyService(this.db);
+        const batch = await tax.getSubjectTaxonomyBatch(subjectIds);
+        if (filters.country) {
+          const target = filters.country.trim().toLowerCase();
+          out = out.filter((f) =>
+            (batch.countries.get(`${f.subjectType}:${f.subjectId}`) ?? []).some(
+              (c) => c.toLowerCase() === target,
+            ),
+          );
+        }
+        if (filters.mood) {
+          const target = filters.mood.trim().toLowerCase();
+          out = out.filter((f) =>
+            (batch.moods.get(`${f.subjectType}:${f.subjectId}`) ?? []).some(
+              (m) => m.toLowerCase() === target,
+            ),
+          );
+        }
+        if (filters.theme) {
+          const target = filters.theme.trim().toLowerCase();
+          out = out.filter((f) =>
+            (batch.themes.get(`${f.subjectType}:${f.subjectId}`) ?? []).some(
+              (t) => t.toLowerCase() === target,
+            ),
+          );
+        }
+      }
+    }
+
+    return out;
+  }
+
+  private async enrichAggregatedStats(
+    userId: string,
+    facts: FactRow[],
+    base: Omit<StatsResponse, "profile" | "range">,
+    range: StatsRange,
+    timezone: string,
+    includeRatings: boolean,
+  ): Promise<Omit<StatsResponse, "profile" | "range">> {
+    const completed = facts.filter((f) => f.kind === "completed");
+    const sessions = facts.filter((f) => f.kind === "session");
+
+    const streaks = computeStreaks(facts, range, timezone);
+    const timeOfDay = computeTimeOfDay(facts, timezone);
+    const repeatSummary: StatsRepeatSummary = {
+      originalCount: completed.filter((f) => (f.occurrenceNumber ?? 1) === 1)
+        .length,
+      repeatCount: completed.filter((f) => (f.occurrenceNumber ?? 1) > 1)
+        .length,
+    };
+
+    const formatCounts = new Map<string, number>();
+    for (const f of completed) {
+      const fmt =
+        typeof f.snapshot.format === "string" && f.snapshot.format.trim()
+          ? f.snapshot.format.trim()
+          : null;
+      if (fmt) formatCounts.set(fmt, (formatCounts.get(fmt) ?? 0) + 1);
+    }
+
+    const subjectIds = [...new Set(completed.map((f) => f.subjectId))].slice(
+      0,
+      500,
+    );
+    const countryCounts = new Map<string, number>();
+    const moodCounts = new Map<string, number>();
+    const themeCounts = new Map<string, number>();
+    if (subjectIds.length > 0) {
+      const tax = new SubjectTaxonomyService(this.db);
+      const batch = await tax.getSubjectTaxonomyBatch(subjectIds);
+      const seenSubjects = new Set<string>();
+      for (const f of completed) {
+        const key = `${f.subjectType}:${f.subjectId}`;
+        if (seenSubjects.has(key)) continue;
+        seenSubjects.add(key);
+        for (const c of batch.countries.get(key) ?? []) {
+          countryCounts.set(c, (countryCounts.get(c) ?? 0) + 1);
+        }
+        for (const m of batch.moods.get(key) ?? []) {
+          moodCounts.set(m, (moodCounts.get(m) ?? 0) + 1);
+        }
+        for (const t of batch.themes.get(key) ?? []) {
+          themeCounts.set(t, (themeCounts.get(t) ?? 0) + 1);
+        }
+      }
+    }
+
+    const liveTvSeconds = sessions
+      .filter((s) => s.mediaType === "live_tv")
+      .reduce((sum, s) => sum + (s.value || 0), 0);
+
+    const domainDetails: StatsDomainDetails = {
+      pagesRead: null,
+      contentDurationSeconds: base.duration?.totalSeconds ?? null,
+      avgPlaybackSpeed: null,
+      liveTvSeconds: liveTvSeconds > 0 ? liveTvSeconds : null,
+      formats: [...formatCounts.entries()]
+        .map(([format, count]) => ({ format, count }))
+        .sort((a, b) => b.count - a.count),
+      countries: [...countryCounts.entries()]
+        .map(([name, count]) => ({ name, count }))
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 15),
+      moods: [...moodCounts.entries()]
+        .map(([name, count]) => ({ name, count }))
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 15),
+      themes: [...themeCounts.entries()]
+        .map(([name, count]) => ({ name, count }))
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 15),
+    };
+
+    const cawpileDimensions: StatsCawpileDimension[] = [];
+    if (includeRatings) {
+      const advRows = await this.db
+        .select({
+          criteriaScoresJson: schema.userAdvancedRatings.criteriaScoresJson,
+          criteriaJson: schema.ratingTemplateRevisions.criteriaJson,
+        })
+        .from(schema.userAdvancedRatings)
+        .innerJoin(
+          schema.ratingTemplateRevisions,
+          eq(
+            schema.userAdvancedRatings.templateRevisionId,
+            schema.ratingTemplateRevisions.id,
+          ),
+        )
+        .where(eq(schema.userAdvancedRatings.userId, userId))
+        .limit(500);
+      const dimAgg = new Map<
+        string,
+        { name: string; sum: number; count: number }
+      >();
+      for (const row of advRows) {
+        for (const criterion of row.criteriaJson ?? []) {
+          const score = row.criteriaScoresJson?.[criterion.key];
+          if (typeof score === "number" && Number.isFinite(score)) {
+            const cur = dimAgg.get(criterion.key) ?? {
+              name: criterion.name,
+              sum: 0,
+              count: 0,
+            };
+            cur.sum += score;
+            cur.count += 1;
+            dimAgg.set(criterion.key, cur);
+          }
+        }
+      }
+      for (const [key, val] of dimAgg.entries()) {
+        cawpileDimensions.push({
+          key,
+          name: val.name,
+          avgScore: Math.round((val.sum / val.count) * 100) / 100,
+          count: val.count,
+        });
+      }
+    }
+
+    const insights = buildGroundedInsights(
+      base,
+      streaks,
+      cawpileDimensions,
+      repeatSummary,
+    );
+
+    return {
+      ...base,
+      streaks,
+      timeOfDay,
+      repeatSummary,
+      domainDetails,
+      cawpileDimensions,
+      insights,
+    };
+  }
+
+  async getContributingWorks(
+    handleOrId: string,
+    viewerId: string | null,
+    options: {
+      from: string | null;
+      to: string | null;
+      mediaType?: string;
+      filters?: StatsFilterParams;
+      year?: number | null;
+      day?: string | null;
+      ratingValue?: number | null;
+      limit?: number;
+    },
+  ): Promise<StatsDrilldownResponse> {
+    const user = await this.resolveTargetUser(handleOrId, viewerId);
+    const isOwner = viewerId != null && user.id === viewerId;
+    const prefRow = await this.db.query.userPreferences.findFirst({
+      where: eq(schema.userPreferences.userId, user.id),
+      columns: { timezone: true },
+    });
+    const timezone = prefRow?.timezone || "UTC";
+    const range = resolveStatsRequestRange(options.from, options.to, timezone);
+
+    let allowedVisibilities = ["private", "followers", "app", "public"];
+    let includeRatings = true;
+    let includeHistory = true;
+    if (!isOwner) {
+      const disclosure = await getOwnerDisclosureSettings(this.db, user.id);
+      const sharedClubCache = new Map<string, boolean>();
+      const canSeeStats = await canAccessAudience(
+        this.profiles,
+        user.id,
+        viewerId,
+        disclosure.statsVisibility,
+        sharedClubCache,
+        this.db,
+      );
+      if (!canSeeStats) return { total: 0, items: [] };
+      const [canSeeFollowers, canSeeRatings, canSeeHistory] = await Promise.all(
+        [
+          canAccessAudience(
+            this.profiles,
+            user.id,
+            viewerId,
+            "followers",
+            sharedClubCache,
+            this.db,
+          ),
+          canAccessAudience(
+            this.profiles,
+            user.id,
+            viewerId,
+            disclosure.ratingsVisibility,
+            sharedClubCache,
+            this.db,
+          ),
+          canAccessAudience(
+            this.profiles,
+            user.id,
+            viewerId,
+            disclosure.historyVisibility,
+            sharedClubCache,
+            this.db,
+          ),
+        ],
+      );
+      allowedVisibilities = canSeeFollowers
+        ? ["app", "public", "followers"]
+        : ["app", "public"];
+      includeRatings = canSeeRatings;
+      includeHistory = canSeeHistory;
+    }
+
+    const domainFilter =
+      options.mediaType && isStatsMediaType(options.mediaType)
+        ? options.mediaType
+        : null;
+    const { facts } = await this.queryCanonicalFacts({
+      userId: user.id,
+      isOwner,
+      allowedVisibilities,
+      includeRatings,
+      includeHistory,
+      mediaType: domainFilter,
+      from: range.from ?? STATS_ALL_TIME_FROM,
+      to: range.to,
+      timezone,
+    });
+    let filtered = await this.applyStatsFilters(
+      facts,
+      user.id,
+      options.filters,
+    );
+    filtered = filtered.filter((f) => f.kind === "completed");
+    if (options.year != null) {
+      filtered = filtered.filter(
+        (f) => snapshotOf(f.snapshot).releaseYear === options.year,
+      );
+    }
+    if (options.day) {
+      filtered = filtered.filter(
+        (f) => dayKeyInTz(f.occurredAt, timezone) === options.day,
+      );
+    }
+
+    const ratingMap = new Map<string, number>();
+    for (const f of facts) {
+      if (f.kind === "rated") {
+        ratingMap.set(`${f.subjectType}:${f.subjectId}`, f.value);
+      }
+    }
+    if (options.ratingValue != null) {
+      filtered = filtered.filter((f) => {
+        const r = ratingMap.get(`${f.subjectType}:${f.subjectId}`);
+        return r != null && Math.round(r) === Math.round(options.ratingValue!);
+      });
+    }
+
+    const limit = Math.min(options.limit ?? 50, 100);
+    const sorted = [...filtered].sort(
+      (a, b) => b.occurredAt.getTime() - a.occurredAt.getTime(),
+    );
+    const items = [];
+    for (const f of sorted.slice(0, limit)) {
+      if (!isOwner && viewerId != null) {
+        const allowed = await isSubjectDisclosedToViewer(
+          this.db,
+          viewerId,
+          user.id,
+          f.subjectType,
+          f.subjectId,
+          {
+            libraryMembership: this.libraryMembership,
+            systemSettings: this.systemSettings,
+          },
+        );
+        if (!allowed) continue;
+      }
+      const s = snapshotOf(f.snapshot);
+      items.push({
+        subjectType: f.subjectType,
+        subjectId: f.subjectId,
+        title: s.title ?? f.subjectId,
+        subtitle: s.subtitle ?? null,
+        href: s.href ?? null,
+        coverFileId: s.coverFileId ?? null,
+        occurredAt: f.occurredAt.toISOString(),
+        rating: ratingMap.get(`${f.subjectType}:${f.subjectId}`) ?? null,
+        isRepeat: (f.occurrenceNumber ?? 1) > 1,
+      });
+    }
+    return { total: sorted.length, items };
+  }
+
+  async getCollectionOverview(
+    handleOrId: string,
+    viewerId: string | null,
+  ): Promise<StatsCollectionOverview> {
+    const user = await this.resolveTargetUser(handleOrId, viewerId);
+    const isOwner = viewerId != null && user.id === viewerId;
+    if (!isOwner) {
+      const disclosure = await getOwnerDisclosureSettings(this.db, user.id);
+      const canSee = await canAccessAudience(
+        this.profiles,
+        user.id,
+        viewerId,
+        disclosure.statsVisibility,
+        new Map<string, boolean>(),
+        this.db,
+      );
+      if (!canSee) return { totalWorks: 0, byDomain: [] };
+    }
+
+    const memberships = await this.db
+      .select({
+        targetType: schema.libraryMemberships.targetType,
+        targetId: schema.libraryMemberships.targetId,
+      })
+      .from(schema.libraryMemberships)
+      .where(eq(schema.libraryMemberships.userId, user.id));
+
+    const completedRows = await this.db
+      .select({
+        workType: schema.consumptionOccurrences.workType,
+        workId: schema.consumptionOccurrences.workId,
+      })
+      .from(schema.consumptionOccurrences)
+      .where(
+        and(
+          eq(schema.consumptionOccurrences.userId, user.id),
+          eq(schema.consumptionOccurrences.status, "completed"),
+          isNull(schema.consumptionOccurrences.dismissedAt),
+        ),
+      );
+    const completedSet = new Set(
+      completedRows.map(
+        (r) => `${normalizeSubjectType(r.workType)}:${r.workId}`,
+      ),
+    );
+
+    const counts = new Map<
+      StatsMediaType,
+      { ownedCount: number; unconsumedCount: number }
+    >();
+    for (const m of memberships) {
+      const mt = canonicalToStatsMediaType(m.targetType, m.targetType);
+      const cur = counts.get(mt) ?? { ownedCount: 0, unconsumedCount: 0 };
+      cur.ownedCount += 1;
+      if (
+        !completedSet.has(`${normalizeSubjectType(m.targetType)}:${m.targetId}`)
+      ) {
+        cur.unconsumedCount += 1;
+      }
+      counts.set(mt, cur);
+    }
+
+    return {
+      totalWorks: memberships.length,
+      byDomain: [...counts.entries()].map(([mediaType, c]) => ({
+        mediaType,
+        ownedCount: c.ownedCount,
+        unconsumedCount: c.unconsumedCount,
+      })),
+    };
+  }
+
+  async getRecap(
+    handleOrId: string,
+    viewerId: string | null,
+    from: string | null,
+    to: string | null,
+  ): Promise<StatsRecapResponse> {
+    const current = await this.getForHandle(handleOrId, viewerId, from, to);
+    const user = await this.resolveTargetUser(handleOrId, viewerId);
+    const isOwner = viewerId != null && user.id === viewerId;
+
+    let previousPeriod: StatsRecapResponse["previousPeriod"] = null;
+    if (
+      current.range.from &&
+      current.range.to &&
+      current.range.from !== STATS_ALL_TIME_FROM
+    ) {
+      const fromMs = new Date(`${current.range.from}T00:00:00Z`).getTime();
+      const toMs = new Date(`${current.range.to}T00:00:00Z`).getTime();
+      const spanDays = Math.max(
+        1,
+        Math.round((toMs - fromMs) / 86_400_000) + 1,
+      );
+      const prevTo = new Date(fromMs - 86_400_000).toISOString().slice(0, 10);
+      const prevFrom = new Date(fromMs - spanDays * 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+      const prev = await this.getForUser(user.id, viewerId, prevFrom, prevTo);
+      previousPeriod = {
+        totalCompleted: prev.headline.totalCompleted,
+        activeDays: prev.headline.activeDays,
+        readingSeconds: prev.headline.readingSeconds,
+      };
+    }
+
+    const fromDate = current.range.from
+      ? new Date(`${current.range.from}T00:00:00Z`)
+      : new Date("1970-01-01T00:00:00Z");
+    const toDate = current.range.to
+      ? new Date(`${current.range.to}T23:59:59.999Z`)
+      : new Date();
+
+    const completedChallengesRows = isOwner
+      ? await this.db
+          .select({
+            id: schema.challenges.id,
+            title: schema.challenges.title,
+          })
+          .from(schema.challengeParticipants)
+          .innerJoin(
+            schema.challenges,
+            eq(schema.challengeParticipants.challengeId, schema.challenges.id),
+          )
+          .where(
+            and(
+              eq(schema.challengeParticipants.userId, user.id),
+              eq(schema.challengeParticipants.state, "completed"),
+              gte(schema.challengeParticipants.completedAt, fromDate),
+              lte(schema.challengeParticipants.completedAt, toDate),
+            ),
+          )
+      : [];
+
+    const earnedAchRows = isOwner
+      ? await this.db
+          .select({
+            id: schema.userAchievements.id,
+            name: schema.achievementDefinitions.name,
+            tier: schema.userAchievements.tier,
+            earnedAt: schema.userAchievements.earnedAt,
+          })
+          .from(schema.userAchievements)
+          .innerJoin(
+            schema.achievementDefinitions,
+            eq(
+              schema.userAchievements.achievementDefinitionId,
+              schema.achievementDefinitions.id,
+            ),
+          )
+          .where(
+            and(
+              eq(schema.userAchievements.userId, user.id),
+              eq(schema.userAchievements.status, "earned"),
+              gte(schema.userAchievements.earnedAt, fromDate),
+              lte(schema.userAchievements.earnedAt, toDate),
+            ),
+          )
+      : [];
+
+    return {
+      range: current.range,
+      totalCompleted: current.headline.totalCompleted,
+      activeDays: current.headline.activeDays,
+      readingSeconds: current.headline.readingSeconds,
+      previousPeriod,
+      mosaic: current.highlights.slice(0, 12),
+      topGenres: current.genres.slice(0, 5),
+      topCreators: current.creators.slice(0, 5),
+      streaks: current.streaks ?? {
+        currentOverallStreak: 0,
+        longestStreakInRange: 0,
+        domainStreaks: [],
+      },
+      completedChallenges: completedChallengesRows,
+      earnedAchievements: earnedAchRows.map((a) => ({
+        id: a.id,
+        name: a.name,
+        tier: a.tier,
+        earnedAt: a.earnedAt.toISOString(),
+      })),
+      insights: current.insights ?? [],
     };
   }
 
@@ -617,6 +1284,7 @@ export class StatsService {
         value: 1,
         unit: "count",
         ratingScale: null,
+        occurrenceNumber: occ.occurrenceNumber ?? 1,
         snapshot:
           resolved?.snapshot ??
           (occ.workSnapshotJson as Record<string, unknown> | null) ??
@@ -665,7 +1333,7 @@ export class StatsService {
         };
         if (meta.underlyingWorkId != null) continue;
         const mapped: StatsMediaType =
-          (meta.mediaKind ?? sess.sourceApp) === "audio" ? "music" : "tv";
+          (meta.mediaKind ?? sess.sourceApp) === "audio" ? "music" : "live_tv";
         if (mediaType !== null && mapped !== mediaType) continue;
         facts.push({
           kind: "session",
@@ -1172,4 +1840,161 @@ function buildHeatmap(
     cursor.setUTCDate(cursor.getUTCDate() + 1);
   }
   return result;
+}
+
+function computeStreaks(
+  facts: FactRow[],
+  _range: StatsRange,
+  timezone: string,
+): StatsStreakSummary {
+  const computeForDays = (daySet: Set<string>) => {
+    if (daySet.size === 0) return { currentStreak: 0, longestStreak: 0 };
+    const sorted = [...daySet].sort();
+    let longest = 1;
+    let run = 1;
+    for (let i = 1; i < sorted.length; i++) {
+      const prev = new Date(`${sorted[i - 1]}T00:00:00Z`).getTime();
+      const curr = new Date(`${sorted[i]}T00:00:00Z`).getTime();
+      if (Math.round((curr - prev) / 86_400_000) === 1) {
+        run += 1;
+        if (run > longest) longest = run;
+      } else {
+        run = 1;
+      }
+    }
+    const todayKey = dayKeyInTz(new Date(), timezone);
+    const yesterdayKey = dayKeyInTz(
+      new Date(Date.now() - 86_400_000),
+      timezone,
+    );
+    let anchor = daySet.has(todayKey)
+      ? todayKey
+      : daySet.has(yesterdayKey)
+        ? yesterdayKey
+        : null;
+    let current = 0;
+    while (anchor && daySet.has(anchor)) {
+      current += 1;
+      anchor = new Date(new Date(`${anchor}T00:00:00Z`).getTime() - 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+    }
+    return { currentStreak: current, longestStreak: longest };
+  };
+
+  const allDays = new Set(facts.map((f) => dayKeyInTz(f.occurredAt, timezone)));
+  const overall = computeForDays(allDays);
+  const domainStreaks = STATS_MEDIA_TYPES.map((mediaType) => {
+    const days = new Set(
+      facts
+        .filter((f) => f.mediaType === mediaType)
+        .map((f) => dayKeyInTz(f.occurredAt, timezone)),
+    );
+    if (days.size === 0) return null;
+    const res = computeForDays(days);
+    return {
+      mediaType,
+      currentStreak: res.currentStreak,
+      longestStreak: res.longestStreak,
+    };
+  }).filter((d): d is NonNullable<typeof d> => d !== null);
+
+  return {
+    currentOverallStreak: overall.currentStreak,
+    longestStreakInRange: overall.longestStreak,
+    domainStreaks,
+  };
+}
+
+function computeTimeOfDay(
+  facts: FactRow[],
+  timezone: string,
+): StatsTimeOfDayCell[] {
+  const grid = new Map<string, { count: number; seconds: number }>();
+  const fmt = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone || "UTC",
+    weekday: "short",
+    hour: "2-digit",
+    hour12: false,
+  });
+  const weekdayMap: Record<string, number> = {
+    Sun: 0,
+    Mon: 1,
+    Tue: 2,
+    Wed: 3,
+    Thu: 4,
+    Fri: 5,
+    Sat: 6,
+  };
+  for (const f of facts) {
+    const parts = fmt.formatToParts(f.occurredAt);
+    const wd = parts.find((p) => p.type === "weekday")?.value ?? "Sun";
+    const hr = Number(parts.find((p) => p.type === "hour")?.value ?? "0");
+    const dayOfWeek = weekdayMap[wd] ?? 0;
+    const hourBlock = Math.floor((hr % 24) / 4) * 4;
+    const key = `${dayOfWeek}:${hourBlock}`;
+    const cur = grid.get(key) ?? { count: 0, seconds: 0 };
+    cur.count += 1;
+    if (f.unit === "seconds") cur.seconds += f.value;
+    grid.set(key, cur);
+  }
+  const out: StatsTimeOfDayCell[] = [];
+  for (let d = 0; d < 7; d++) {
+    for (let h = 0; h < 24; h += 4) {
+      const val = grid.get(`${d}:${h}`) ?? { count: 0, seconds: 0 };
+      out.push({
+        dayOfWeek: d,
+        hourBlock: h,
+        count: val.count,
+        seconds: val.seconds,
+      });
+    }
+  }
+  return out;
+}
+
+function buildGroundedInsights(
+  base: Omit<StatsResponse, "profile" | "range">,
+  streaks: StatsStreakSummary,
+  cawpile: StatsCawpileDimension[],
+  repeatSummary: StatsRepeatSummary,
+): StatsInsight[] {
+  const insights: StatsInsight[] = [];
+  if (base.genres.length > 0) {
+    insights.push({
+      id: "top-genre",
+      text: `${base.genres[0].name} was your most-explored genre (${base.genres[0].count} completed).`,
+      tone: "discovery",
+    });
+  }
+  if (base.creators.length > 0) {
+    insights.push({
+      id: "top-creator",
+      text: `${base.creators[0].name} led your creators with ${base.creators[0].count} completed works.`,
+      tone: "neutral",
+    });
+  }
+  if (streaks.currentOverallStreak >= 2) {
+    insights.push({
+      id: "streak",
+      text: `You are on a ${streaks.currentOverallStreak}-day consumption streak.`,
+      tone: "positive",
+    });
+  }
+  if (cawpile.length > 0) {
+    const topDim = [...cawpile].sort((a, b) => b.avgScore - a.avgScore)[0];
+    insights.push({
+      id: "cawpile-top",
+      text: `${topDim.name} is your highest-rated dimension (${topDim.avgScore}/10).`,
+      tone: "positive",
+    });
+  }
+  if (repeatSummary.repeatCount > 0) {
+    insights.push({
+      id: "repeats",
+      text: `You revisited ${repeatSummary.repeatCount} favorite${repeatSummary.repeatCount === 1 ? "" : "s"} alongside ${repeatSummary.originalCount} new completions.`,
+      tone: "neutral",
+    });
+  }
+  return insights;
 }

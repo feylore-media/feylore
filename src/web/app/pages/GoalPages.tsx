@@ -9,7 +9,7 @@ import { api } from "../api";
 import { Button } from "../../components/primitives";
 import { ErrorState, LoadingState } from "../../components/states";
 import { MediaProgress } from "../../components/ui/MediaProgress";
-import { GoalsChallengesTabs } from "./ChallengePages";
+import { StatsNavShell } from "../../components/stats/StatsNavShell";
 import styles from "./goals.module.css";
 
 type GoalWithProgress = GoalRecord & { progress: GoalProgress };
@@ -169,7 +169,7 @@ export function GoalsPage() {
         </Link>
       </header>
 
-      <GoalsChallengesTabs active="goals" />
+      <StatsNavShell active="goals" />
 
       {goals.length === 0 && (
         <section className={styles.section}>

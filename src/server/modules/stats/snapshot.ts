@@ -871,6 +871,10 @@ export function mediaTypeForSubjectType(subjectType: string): string {
     case "podcast_show":
     case "podcast_episode":
       return "podcasts";
+    case "feylore_channel":
+    case "live_tv_channel":
+    case "live_tv":
+      return "live_tv";
     default:
       return "books";
   }

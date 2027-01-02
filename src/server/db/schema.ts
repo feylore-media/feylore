@@ -1146,6 +1146,75 @@ export const userAdvancedRatings = pgTable(
   ],
 );
 
+export const userRatingEvents = pgTable(
+  "user_rating_events",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    subjectType: text("subject_type").notNull(),
+    subjectId: text("subject_id").notNull(),
+    eventType: text("event_type").notNull(),
+    rating: doublePrecision("rating"),
+    canonicalScore: doublePrecision("canonical_score"),
+    sourceScale: text("source_scale"),
+    sourceValue: doublePrecision("source_value"),
+    templateId: uuid("template_id"),
+    templateRevisionId: uuid("template_revision_id"),
+    criteriaScoresJson: jsonb("criteria_scores_json").$type<Record<
+      string,
+      number
+    > | null>(),
+    occurrenceId: uuid("occurrence_id").references(
+      () => consumptionOccurrences.id,
+      { onDelete: "set null" },
+    ),
+    note: text("note"),
+    recordedAt: timestamp("recorded_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("user_rating_events_subject_idx").on(
+      t.userId,
+      t.subjectType,
+      t.subjectId,
+      t.recordedAt,
+    ),
+    index("user_rating_events_user_recorded_idx").on(t.userId, t.recordedAt),
+  ],
+);
+
+export const userExperienceAttributes = pgTable(
+  "user_experience_attributes",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    subjectType: text("subject_type").notNull(),
+    subjectId: text("subject_id").notNull(),
+    attributeKey: text("attribute_key").notNull(),
+    attributeLabel: text("attribute_label").notNull(),
+    valueNumber: doublePrecision("value_number"),
+    valueText: text("value_text"),
+    scaleMax: integer("scale_max"),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("user_experience_attr_unique").on(
+      t.userId,
+      t.subjectType,
+      t.subjectId,
+      t.attributeKey,
+    ),
+    index("user_experience_attr_user_idx").on(t.userId, t.subjectType),
+  ],
+);
+
 export const jobRuns = pgTable(
   "job_runs",
   {

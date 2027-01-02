@@ -76,7 +76,7 @@ export function SimpleRatingInput({
   const [hoverValue, setHoverValue] = useState<number | null>(null);
   const uid = useId();
 
-  if (scale === "10_point") {
+  if (scale === "10_point" || scale === "10_point_whole") {
     return (
       <div className={styles.tenWrap}>
         <div
