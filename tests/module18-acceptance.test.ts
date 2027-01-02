@@ -9,6 +9,7 @@ import { createDb, createPool } from "../src/server/db/client.js";
 import * as schema from "../src/server/db/schema.js";
 import { seed } from "../src/server/db/seed.js";
 import { buildApp } from "../src/server/http/app.js";
+import { MetadataEnrichmentService } from "../src/server/modules/metadata/enrichment.js";
 import { SubjectTaxonomyService } from "../src/server/modules/metadata/taxonomy-service.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
@@ -149,7 +150,46 @@ describe("Module 18 — Challenges & Achievements Acceptance", () => {
       const journal = JSON.parse(
         await fs.readFile(path.resolve("drizzle/meta/_journal.json"), "utf8"),
       ) as { entries: Array<{ idx: number; tag: string }> };
+      let seededPre0036 = false;
+      const preUserId = "11111111-1111-4111-8111-111111111111";
+      const preChId = "22222222-2222-4222-8222-222222222222";
+      const preObjId = "33333333-3333-4333-8333-333333333333";
+      const preAchId = "44444444-4444-4444-8444-444444444444";
+      const preUaId = "55555555-5555-4555-8555-555555555555";
       for (const entry of journal.entries) {
+        if (entry.tag.startsWith("0036") && !seededPre0036) {
+          seededPre0036 = true;
+          await upgPool.query(
+            `INSERT INTO users (id, email, display_name, display_name_normalized, discriminator, profile_handle, password_hash)
+             VALUES ($1, 'pre_u1@feylore.test', 'Pre U1', 'pre u1', '1001', 'pre_u1', 'hash')`,
+            [preUserId],
+          );
+          await upgPool.query(
+            `INSERT INTO challenges (id, title, format, creator_user_id, visibility, join_policy, state, starts_at, ends_at)
+             VALUES ($1, 'Pre-0036 Challenge', 'simple', $2, 'public', 'open', 'active', now() - interval '1 day', now() + interval '30 days')`,
+            [preChId, preUserId],
+          );
+          await upgPool.query(
+            `INSERT INTO challenge_objectives (id, challenge_id, metric, target)
+             VALUES ($1, $2, 'works', 1)`,
+            [preObjId, preChId],
+          );
+          await upgPool.query(
+            `INSERT INTO challenge_participants (challenge_id, user_id, state)
+             VALUES ($1, $2, 'joined')`,
+            [preChId, preUserId],
+          );
+          await upgPool.query(
+            `INSERT INTO achievement_definitions (id, key, name, source_type, source_id)
+             VALUES ($1, 'pre_ach', 'Pre-0036 Achievement', 'challenge', $2)`,
+            [preAchId, preChId],
+          );
+          await upgPool.query(
+            `INSERT INTO user_achievements (id, user_id, achievement_definition_id, source_type, source_id)
+             VALUES ($1, $2, $3, 'challenge', $4)`,
+            [preUaId, preUserId, preAchId, preChId],
+          );
+        }
         const sqlText = await fs.readFile(
           path.resolve("drizzle", `${entry.tag}.sql`),
           "utf8",
@@ -159,12 +199,46 @@ describe("Module 18 — Challenges & Achievements Acceptance", () => {
           if (trimmed) await upgPool.query(trimmed);
         }
       }
+      expect(seededPre0036).toBe(true);
       const colCheck = await upgPool.query(
         "SELECT to_regclass('public.challenge_templates') AS t, to_regclass('public.challenge_objective_assignments') AS a, to_regclass('public.subject_countries') AS c",
       );
       expect(colCheck.rows[0].t).toBe("challenge_templates");
       expect(colCheck.rows[0].a).toBe("challenge_objective_assignments");
       expect(colCheck.rows[0].c).toBe("subject_countries");
+
+      const chRow = await upgPool.query(
+        "SELECT title, exclusivity_mode, participation_mode, competition_enabled FROM challenges WHERE id=$1",
+        [preChId],
+      );
+      expect(chRow.rows[0]).toEqual({
+        title: "Pre-0036 Challenge",
+        exclusivity_mode: "allow_reuse",
+        participation_mode: "shared_individual",
+        competition_enabled: false,
+      });
+      const objRow = await upgPool.query(
+        "SELECT metric, target FROM challenge_objectives WHERE id=$1",
+        [preObjId],
+      );
+      expect(objRow.rows[0]).toEqual({ metric: "works", target: 1 });
+      const partRow = await upgPool.query(
+        "SELECT state, leaderboard_opt_in FROM challenge_participants WHERE challenge_id=$1 AND user_id=$2",
+        [preChId, preUserId],
+      );
+      expect(partRow.rows[0]).toEqual({
+        state: "joined",
+        leaderboard_opt_in: false,
+      });
+      const uaRow = await upgPool.query(
+        "SELECT status, definition_revision, hidden_by_user FROM user_achievements WHERE id=$1",
+        [preUaId],
+      );
+      expect(uaRow.rows[0]).toEqual({
+        status: "earned",
+        definition_revision: 1,
+        hidden_by_user: false,
+      });
     } finally {
       await upgPool.end();
       await adminPool.query(`DROP DATABASE "${upgDb}" WITH (FORCE)`);
@@ -209,6 +283,135 @@ describe("Module 18 — Challenges & Achievements Acceptance", () => {
     expect(batch.moods.get(`book:${bookId}`)).toEqual(["Cozy"]);
     expect(batch.themes.get(`book:${bookId}`)).toEqual(["Folklore"]);
 
+    // Verify actual MetadataEnrichmentService ingestion into shared taxonomy + user correction survival
+    const enrichedBookId = `e${suffix
+      .replace(/[^a-z0-9]/g, "")
+      .slice(0, 5)
+      .padEnd(5, "2")}`;
+    await ctx.db.insert(schema.books).values({
+      id: enrichedBookId,
+      slug: `m18-enrich-${suffix}`,
+      slugStatus: "canonical",
+      title: "Enriched World Book",
+    });
+    const enrichment = new MetadataEnrichmentService(
+      ctx.db,
+      ctx.metadata,
+      ctx.metadataPolicy,
+      ctx.metadataRegistry,
+      {
+        books: ctx.books,
+        audiobooks: ctx.audiobooks,
+        music: ctx.music,
+        movies: ctx.movies,
+        tv: ctx.tv,
+        podcasts: ctx.podcasts,
+        canonical: ctx.metadataCanonical,
+      },
+    );
+    await (
+      enrichment as unknown as {
+        apply: (
+          row: { subject_type: string; subject_id: string },
+          result: {
+            providers: Array<{
+              key: string;
+              externalId: string;
+              payload: Record<string, unknown>;
+            }>;
+            reconciliation: {
+              values: Record<string, unknown>;
+              provenance: Record<string, string | undefined>;
+            };
+          },
+        ) => Promise<void>;
+      }
+    ).apply(
+      { subject_type: "book", subject_id: enrichedBookId },
+      {
+        providers: [
+          {
+            key: "openlibrary",
+            externalId: `ol-${suffix}`,
+            payload: {
+              countries: [{ code: "JP", name: "Japan" }],
+              moods: ["Atmospheric"],
+              themes: ["Coming of Age"],
+            },
+          },
+        ],
+        reconciliation: {
+          values: {},
+          provenance: {},
+        },
+      },
+    );
+    const enrichedBatch1 = await tax.getSubjectTaxonomyBatch([enrichedBookId]);
+    expect(enrichedBatch1.countries.get(`book:${enrichedBookId}`)).toEqual([
+      "Japan",
+    ]);
+    expect(enrichedBatch1.moods.get(`book:${enrichedBookId}`)).toEqual([
+      "Atmospheric",
+    ]);
+    expect(enrichedBatch1.themes.get(`book:${enrichedBookId}`)).toEqual([
+      "Coming of Age",
+    ]);
+
+    // Apply user correction for country & mood, then re-run provider enrichment
+    await tax.setSubjectCountries("book", enrichedBookId, [
+      { countryCode: "JP", countryName: "Nippon (User)", provenance: "user" },
+    ]);
+    await tax.addSubjectTerms("book", enrichedBookId, [
+      { kind: "mood", name: "Cozy", provenance: "user" },
+    ]);
+    await (
+      enrichment as unknown as {
+        apply: (
+          row: { subject_type: string; subject_id: string },
+          result: {
+            providers: Array<{
+              key: string;
+              externalId: string;
+              payload: Record<string, unknown>;
+            }>;
+            reconciliation: {
+              values: Record<string, unknown>;
+              provenance: Record<string, string | undefined>;
+            };
+          },
+        ) => Promise<void>;
+      }
+    ).apply(
+      { subject_type: "book", subject_id: enrichedBookId },
+      {
+        providers: [
+          {
+            key: "openlibrary",
+            externalId: `ol-${suffix}`,
+            payload: {
+              countries: [{ code: "JP", name: "Japan Provider Overwrite" }],
+              moods: ["Dark"],
+              themes: ["Mystery"],
+            },
+          },
+        ],
+        reconciliation: {
+          values: {},
+          provenance: {},
+        },
+      },
+    );
+    const enrichedBatch2 = await tax.getSubjectTaxonomyBatch([enrichedBookId]);
+    expect(enrichedBatch2.countries.get(`book:${enrichedBookId}`)).toEqual([
+      "Nippon (User)",
+    ]);
+    expect(enrichedBatch2.moods.get(`book:${enrichedBookId}`)).toContain(
+      "Cozy",
+    );
+    expect(enrichedBatch2.themes.get(`book:${enrichedBookId}`)).toEqual([
+      "Mystery",
+    ]);
+
     await ctx.db.insert(schema.consumptionOccurrences).values({
       id: generateId(),
       userId: ownerId,
@@ -234,6 +437,7 @@ describe("Module 18 — Challenges & Achievements Acceptance", () => {
         joinPolicy: "open",
         startsAt,
         endsAt,
+        achievement: { enabled: true, name: `Revoke Cycle Master ${suffix}` },
         objectives: [
           {
             metric: "works",
@@ -467,6 +671,7 @@ describe("Module 18 — Challenges & Achievements Acceptance", () => {
         participationMode: "collaborative",
         startsAt,
         endsAt,
+        achievement: { enabled: true, name: `Revoke Cycle Master ${suffix}` },
         objectives: [
           {
             metric: "works",
@@ -729,6 +934,171 @@ mediaRefs:
     });
     expect(reEarned.created).toBe(true);
     expect(reEarned.grant.status).toBe("earned");
+  });
+
+  it("soft-revokes and re-earns achievements via canonical consumption corrections while preserving awards across file deletion and privacy changes", async () => {
+    const now = new Date();
+    const startsAt = new Date(now.getTime() - 86_400_000).toISOString();
+    const endsAt = new Date(now.getTime() + 86_400_000).toISOString();
+    const chRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/challenges",
+      headers: jsonHeaders(ownerCookie),
+      payload: {
+        title: `Revoke Cycle ${suffix}`,
+        format: "simple",
+        visibility: "public",
+        joinPolicy: "open",
+        startsAt,
+        endsAt,
+        achievement: { enabled: true, name: `Revoke Cycle Master ${suffix}` },
+        objectives: [
+          {
+            metric: "works",
+            aggregation: { kind: "count" },
+            target: 1,
+            activity: "finish",
+            basis: "completed",
+            domains: ["movies"],
+          },
+        ],
+      },
+    });
+    expect(chRes.statusCode).toBe(201);
+    const chId = chRes.json().data.id as string;
+    await app.inject({
+      method: "PATCH",
+      url: `/api/v1/challenges/${chId}`,
+      headers: jsonHeaders(ownerCookie),
+      payload: { state: "active" },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/api/v1/challenges/${chId}/join`,
+      headers: { cookie: ownerCookie, origin: "http://localhost:5173" },
+    });
+
+    const movieId = `m${suffix
+      .replace(/[^a-z0-9]/g, "")
+      .slice(0, 5)
+      .padEnd(5, "3")}`;
+    await ctx.db.insert(schema.movies).values({
+      id: movieId,
+      slug: `m18-revoke-${suffix}`,
+      slugStatus: "canonical",
+      title: "Revoke Test Movie",
+    });
+    const occId = generateId();
+    await ctx.db.insert(schema.consumptionOccurrences).values({
+      id: occId,
+      userId: ownerId,
+      workType: "movie",
+      workId: movieId,
+      occurrenceNumber: 1,
+      status: "completed",
+      completedAt: now,
+      provenance: "observed",
+      sourceType: "feylore",
+    });
+
+    // 1. Evaluate challenge -> completes & grants achievement
+    const eval1 = await app.inject({
+      method: "GET",
+      url: `/api/v1/challenges/${chId}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(eval1.statusCode).toBe(200);
+    expect(eval1.json().data.viewerParticipation.progress.completed).toBe(true);
+
+    const ach1 = await app.inject({
+      method: "GET",
+      url: `/api/v1/users/${ownerId}/achievements`,
+      headers: { cookie: ownerCookie },
+    });
+    const grant1 = (
+      ach1.json().data.items as Array<{
+        sourceId: string | null;
+        status: string;
+      }>
+    ).find((a) => a.sourceId === chId);
+    expect(grant1?.status).toBe("earned");
+
+    // 2. Dismiss qualifying consumption occurrence -> re-evaluate -> soft-revoked
+    await ctx.db
+      .update(schema.consumptionOccurrences)
+      .set({ dismissedAt: new Date() })
+      .where(eq(schema.consumptionOccurrences.id, occId));
+
+    const eval2 = await app.inject({
+      method: "GET",
+      url: `/api/v1/challenges/${chId}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(eval2.statusCode).toBe(200);
+    expect(eval2.json().data.viewerParticipation.progress.completed).toBe(
+      false,
+    );
+
+    const ach2 = await app.inject({
+      method: "GET",
+      url: `/api/v1/users/${ownerId}/achievements`,
+      headers: { cookie: ownerCookie },
+    });
+    const grant2 = (
+      ach2.json().data.items as Array<{
+        sourceId: string | null;
+        status: string;
+      }>
+    ).find((a) => a.sourceId === chId);
+    expect(grant2?.status).toBe("revoked_soft");
+
+    // 3. Un-dismiss qualifying consumption occurrence -> re-evaluate -> re-earned
+    await ctx.db
+      .update(schema.consumptionOccurrences)
+      .set({ dismissedAt: null })
+      .where(eq(schema.consumptionOccurrences.id, occId));
+
+    const eval3 = await app.inject({
+      method: "GET",
+      url: `/api/v1/challenges/${chId}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(eval3.statusCode).toBe(200);
+    expect(eval3.json().data.viewerParticipation.progress.completed).toBe(true);
+
+    const ach3 = await app.inject({
+      method: "GET",
+      url: `/api/v1/users/${ownerId}/achievements`,
+      headers: { cookie: ownerCookie },
+    });
+    const grant3 = (
+      ach3.json().data.items as Array<{
+        sourceId: string | null;
+        status: string;
+      }>
+    ).find((a) => a.sourceId === chId);
+    expect(grant3?.status).toBe("earned");
+
+    // 4. Privacy change & representation/file deletion do NOT revoke earned achievement
+    await app.inject({
+      method: "PATCH",
+      url: `/api/v1/challenges/${chId}`,
+      headers: jsonHeaders(ownerCookie),
+      payload: { visibility: "private" },
+    });
+    await ctx.db.delete(schema.movies).where(eq(schema.movies.id, movieId));
+    const ach4 = await app.inject({
+      method: "GET",
+      url: `/api/v1/users/${ownerId}/achievements`,
+      headers: { cookie: ownerCookie },
+    });
+    const grant4 = (
+      ach4.json().data.items as Array<{
+        sourceId: string | null;
+        status: string;
+      }>
+    ).find((a) => a.sourceId === chId);
+    expect(grant4?.status).toBe("earned");
   });
 
   it("meets < 200 ms p95 on multi-participant 5x5 Bingo Challenge & Achievements collections", async () => {

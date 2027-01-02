@@ -6,6 +6,11 @@ import type { MetadataPolicyService } from "./policy.js";
 import type { MetadataProviderRegistry } from "./registry.js";
 import type { MetadataCanonicalService } from "./canonical.js";
 import { MetadataProvenanceService } from "./provenance.js";
+import {
+  SubjectTaxonomyService,
+  type SubjectCountryInput,
+  type SubjectTermInput,
+} from "./taxonomy-service.js";
 import type { BooksService } from "../books/service.js";
 import type { AudiobooksService } from "../audiobooks/service.js";
 import type { MusicService } from "../music/service.js";
@@ -893,6 +898,130 @@ export class MetadataEnrichmentService {
           ),
           origin: "merge",
         });
+
+    await this.applySharedTaxonomy(type, id, values, result.providers);
+  }
+  private async applySharedTaxonomy(
+    subjectType: string,
+    subjectId: string,
+    values: Record<string, unknown>,
+    providers: Awaited<
+      ReturnType<MetadataEnrichmentService["resolve"]>
+    >["providers"],
+  ) {
+    const taxonomy = new SubjectTaxonomyService(this.db);
+    const countryMap = new Map<string, SubjectCountryInput>();
+    const moodMap = new Map<string, SubjectTermInput>();
+    const themeMap = new Map<string, SubjectTermInput>();
+
+    const collectCountries = (raw: unknown, sourceProvider: string | null) => {
+      const items = Array.isArray(raw) ? raw : raw ? [raw] : [];
+      for (const item of items) {
+        let code = "";
+        let name = "";
+        if (typeof item === "string") {
+          const trimmed = item.trim();
+          if (!trimmed) continue;
+          code = trimmed.slice(0, 2).toUpperCase();
+          name = trimmed;
+        } else if (item && typeof item === "object") {
+          const obj = item as Record<string, unknown>;
+          const rawCode =
+            typeof obj.countryCode === "string"
+              ? obj.countryCode
+              : typeof obj.code === "string"
+                ? obj.code
+                : typeof obj.iso_3166_1 === "string"
+                  ? obj.iso_3166_1
+                  : "";
+          const rawName =
+            typeof obj.countryName === "string"
+              ? obj.countryName
+              : typeof obj.name === "string"
+                ? obj.name
+                : rawCode;
+          code = (rawCode || rawName).trim().slice(0, 2).toUpperCase();
+          name = (rawName || rawCode).trim();
+        }
+        if (code.length === 2 && name && !countryMap.has(code)) {
+          countryMap.set(code, {
+            countryCode: code,
+            countryName: name,
+            provenance: "provider",
+            sourceProvider,
+          });
+        }
+      }
+    };
+
+    const collectTerms = (
+      raw: unknown,
+      kind: "mood" | "theme",
+      target: Map<string, SubjectTermInput>,
+      sourceProvider: string | null,
+    ) => {
+      if (!Array.isArray(raw)) return;
+      for (const item of raw) {
+        const name =
+          typeof item === "string"
+            ? item.trim()
+            : item &&
+                typeof item === "object" &&
+                typeof (item as Record<string, unknown>).name === "string"
+              ? ((item as Record<string, unknown>).name as string).trim()
+              : "";
+        if (!name) continue;
+        const key = name.toLowerCase();
+        if (!target.has(key)) {
+          target.set(key, {
+            kind,
+            name,
+            provenance: "provider",
+            sourceProvider,
+          });
+        }
+      }
+    };
+
+    collectCountries(values.countries ?? values.country, null);
+    collectTerms(values.moods, "mood", moodMap, null);
+    collectTerms(values.themes, "theme", themeMap, null);
+
+    for (const provider of providers) {
+      if (!provider.payload || typeof provider.payload !== "object") continue;
+      const p = provider.payload as Record<string, unknown>;
+      collectCountries(
+        p.countries ?? p.originCountries ?? p.productionCountries ?? p.country,
+        provider.key,
+      );
+      collectTerms(p.moods, "mood", moodMap, provider.key);
+      collectTerms(p.themes, "theme", themeMap, provider.key);
+    }
+
+    if (countryMap.size > 0) {
+      await taxonomy.setSubjectCountries(
+        subjectType,
+        subjectId,
+        [...countryMap.values()],
+        { replaceNonUser: true },
+      );
+    }
+    if (moodMap.size > 0) {
+      await taxonomy.addSubjectTerms(
+        subjectType,
+        subjectId,
+        [...moodMap.values()],
+        { replaceKindForNonUser: "mood" },
+      );
+    }
+    if (themeMap.size > 0) {
+      await taxonomy.addSubjectTerms(
+        subjectType,
+        subjectId,
+        [...themeMap.values()],
+        { replaceKindForNonUser: "theme" },
+      );
+    }
   }
   async status() {
     return {

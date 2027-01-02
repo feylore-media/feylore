@@ -2481,6 +2481,37 @@ export class ChallengeService {
       participation = { ...participation, progress };
     } else if (progress.completed && participation) {
       participation = { ...participation, progress };
+    } else if (!progress.completed && participation?.state === "completed") {
+      await this.db
+        .update(schema.challengeParticipants)
+        .set({ state: "joined", completedAt: null })
+        .where(
+          and(
+            eq(schema.challengeParticipants.challengeId, challenge.id),
+            eq(schema.challengeParticipants.userId, viewer.id),
+          ),
+        );
+      participation = {
+        ...participation,
+        state: "joined",
+        completedAt: null,
+        progress,
+      };
+      if (this.achievements && (await this.achievements.isEnabled())) {
+        const defs = await this.achievements.getSourceAchievements(
+          "challenge",
+          challenge.id,
+        );
+        for (const def of defs) {
+          if (def.key === COMPLETION_ACHIEVEMENT_KEY) {
+            await this.achievements.revokeAchievementSoft(
+              viewer.id,
+              def.id,
+              "Qualifying consumption evidence was invalidated",
+            );
+          }
+        }
+      }
     }
     if (this.activity && progress.current > 0 && participation) {
       await this.recordMilestone(viewer, challenge, progress);
