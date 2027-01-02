@@ -55,6 +55,7 @@ import {
   computeOverlapSafeDuration,
   type SessionWithIntervals,
 } from "../consumption-sessions/service.js";
+import { computeStatsExtendedMetrics } from "./extended-metrics.js";
 import {
   mediaTypeForSubjectType,
   normalizeSubjectType,
@@ -354,6 +355,9 @@ export class StatsService {
         canSeeRatings,
         domainFilter,
         filters ? null : sqlTimeOfDay,
+        false,
+        canSeeHistory,
+        filters ? null : uniqueElapsedSeconds,
       );
       const disclosedHighlights: StatsResponse["highlights"] = [];
       if (canSeeRatings && viewerId != null && enriched.highlights.length > 0) {
@@ -421,6 +425,9 @@ export class StatsService {
       true,
       domainFilter,
       filters ? null : sqlTimeOfDay,
+      true,
+      true,
+      filters ? null : uniqueElapsedSeconds,
     );
 
     return {
@@ -573,6 +580,9 @@ export class StatsService {
     includeRatings: boolean,
     domainFilter: StatsMediaType | null = null,
     sqlTimeOfDay: StatsTimeOfDayCell[] | null = null,
+    isOwner = false,
+    includeHistory = false,
+    uniqueElapsedSeconds: number | null = null,
   ): Promise<Omit<StatsResponse, "profile" | "range">> {
     const completed = facts.filter((f) => f.kind === "completed");
     const sessions = facts.filter((f) => f.kind === "session");
@@ -780,6 +790,20 @@ export class StatsService {
       repeatSummary,
     );
 
+    const extended = await computeStatsExtendedMetrics({
+      db: this.db,
+      userId,
+      isOwner,
+      includeRatings,
+      includeHistory,
+      domainFilter,
+      facts,
+      base,
+      timeOfDay,
+      uniqueElapsedSeconds,
+      pagesRead: domainDetails.pagesRead,
+    });
+
     return {
       ...base,
       streaks,
@@ -789,6 +813,7 @@ export class StatsService {
       cawpileDimensions,
       experienceAttributes,
       insights,
+      extended,
     };
   }
 
@@ -1399,8 +1424,8 @@ export class StatsService {
     const UUID_RE =
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const enqueueSubject = (subjectType: string, subjectId: string) => {
-      if (!UUID_RE.test(subjectId)) return;
       const norm = normalizeSubjectType(subjectType);
+      if (norm !== "book" && !UUID_RE.test(subjectId)) return;
       const mt = canonicalToStatsMediaType(mediaTypeForSubjectType(norm), norm);
       if (mediaType !== null && mt !== mediaType) return;
       const key = `${norm}:${subjectId}`;

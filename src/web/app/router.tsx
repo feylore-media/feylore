@@ -191,7 +191,14 @@ const SocialDiscoverPage = lazyPage(
   () => import("./pages/social/SocialDiscoverPage"),
   "SocialDiscoverPage",
 );
-import { StatsPage, StatsRedirect } from "./pages/stats/StatsPage";
+const StatsPage = lazyPage(
+  () => import("./pages/stats/StatsPage"),
+  "StatsPage",
+);
+const StatsRedirect = lazyPage(
+  () => import("./pages/stats/StatsPage"),
+  "StatsRedirect",
+);
 import { SettingsProfilePage } from "./pages/SettingsProfilePage";
 import { SettingsRatingsPage } from "./pages/SettingsRatingsPage";
 import { fetchSetupRequired } from "./api";

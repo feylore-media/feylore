@@ -229,6 +229,137 @@ export interface StatsRecapResponse {
   insights: StatsInsight[];
 }
 
+export interface StatsExtendedMetrics {
+  hourlyActivity: Array<{ hour: number; count: number; seconds: number }>;
+  weekdayActivity: Array<{
+    dayIndex: number;
+    label: string;
+    count: number;
+    seconds: number;
+  }>;
+  sessionDurationBins: Array<{ key: string; label: string; count: number }>;
+  daysToFinishBins: Array<{ key: string; label: string; count: number }>;
+  lengthBins: Array<{ key: string; label: string; count: number }>;
+  scatterRatingVsLength: Array<{
+    key: string;
+    label: string;
+    x: number;
+    y: number;
+  }>;
+  ratingsByGenre: Array<{ name: string; avgScore: number; count: number }>;
+  ratingsByDecade: Array<{ decade: string; avgScore: number; count: number }>;
+  ratingsByCreator: Array<{ name: string; avgScore: number; count: number }>;
+  ratingTrends: Array<{
+    key: string;
+    label: string;
+    avgScore: number;
+    count: number;
+  }>;
+  narrators: Array<{ name: string; count: number; avgRating: number | null }>;
+  publishers: Array<{ name: string; count: number }>;
+  languages: Array<{ name: string; count: number }>;
+  fictionVsNonfiction: { fiction: number; nonfiction: number } | null;
+  playbackSpeedBins: Array<{ key: string; label: string; count: number }>;
+  readingSpeedPagesPerHour: number | null;
+  concurrentOverlap: {
+    uniqueElapsedSeconds: number;
+    summedDomainSeconds: number;
+  } | null;
+  discoveries: Array<{
+    key: string;
+    dateLabel: string;
+    title: string;
+    subtitle?: string;
+    kind: string;
+  }>;
+  records: Array<{
+    key: string;
+    label: string;
+    value: string;
+    detail?: string;
+    href?: string;
+  }>;
+  dnaTraits: {
+    sampleSize: number;
+    traits: Array<{
+      key: string;
+      label: string;
+      valueLabel: string;
+      scorePct: number;
+      formulaNote: string;
+    }>;
+  };
+  trajectories: Array<{
+    key: string;
+    progressLabel: string;
+    sentimentScore: number;
+    note?: string | null;
+    kind: "high" | "low" | "neutral";
+  }>;
+  favorites: Array<{
+    subjectType: string;
+    subjectId: string;
+    title: string;
+    coverFileId?: string | null;
+    href?: string | null;
+  }>;
+  goalsSummary: Array<{
+    id: string;
+    title: string;
+    current: number;
+    target: number;
+  }>;
+  challengesSummary: Array<{
+    id: string;
+    title: string;
+    completed: number;
+    total: number;
+  }>;
+  achievementsSummary: Array<{
+    id: string;
+    name: string;
+    tier: number;
+    earnedAt: string;
+  }>;
+  collectionStatus: Array<{ status: string; count: number }>;
+  sankeyFlow: {
+    nodes: Array<{ id: string; label: string; column: number }>;
+    links: Array<{ source: string; target: string; value: number }>;
+  } | null;
+  topAlbums: Array<{
+    key: string;
+    title: string;
+    subtitle?: string;
+    count: number;
+    coverFileId?: string | null;
+    href?: string | null;
+  }>;
+  topTracks: Array<{
+    key: string;
+    title: string;
+    subtitle?: string;
+    count: number;
+  }>;
+  topShows: Array<{
+    key: string;
+    title: string;
+    count: number;
+    href?: string | null;
+  }>;
+  topChannels: Array<{
+    key: string;
+    title: string;
+    seconds: number;
+    isUserCreated: boolean;
+    mediaKind: "video" | "audio";
+  }>;
+  playMetrics: {
+    totalPlays: number;
+    uniqueTracks: number;
+    repeatPlayCount: number;
+  } | null;
+}
+
 export interface StatsResponse {
   profile: {
     id: string;
@@ -263,6 +394,7 @@ export interface StatsResponse {
   cawpileDimensions?: StatsCawpileDimension[];
   experienceAttributes?: StatsExperienceAttributeSummary[];
   insights?: StatsInsight[];
+  extended?: StatsExtendedMetrics;
 }
 
 /**

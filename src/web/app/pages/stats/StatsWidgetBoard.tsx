@@ -23,13 +23,22 @@ import {
   AreaLineChart,
   ArtworkMosaic,
   ChartFrame,
+  ComparisonDeltaCard,
+  DayOfWeekBars,
   DonutChart,
   HorizontalBarChart,
   ProgressRing,
   RadarChart,
+  RadialClockChart,
+  RecordHighlightStrip,
+  ScatterTrendChart,
   TimeOfDayHeatmap,
+  TimelineStrip,
+  TraitDnaCard,
+  TrajectoryChart,
   Treemap,
   VerticalHistogram,
+  WorldChoroplethMap,
 } from "../../../components/charts";
 import { WidgetContainer } from "../../../widgets/WidgetContainer";
 import { WidgetDragHandle, WidgetGrid } from "../../../widgets/WidgetGrid";
@@ -116,6 +125,55 @@ function hasSignalData(
         break;
       case "formats":
         if ((data.domainDetails?.formats.length ?? 0) === 0) return false;
+        break;
+      case "narrators":
+        if ((data.extended?.narrators.length ?? 0) === 0) return false;
+        break;
+      case "publishers":
+        if ((data.extended?.publishers.length ?? 0) === 0) return false;
+        break;
+      case "languages":
+        if ((data.extended?.languages.length ?? 0) === 0) return false;
+        break;
+      case "discoveries":
+        if ((data.extended?.discoveries.length ?? 0) === 0) return false;
+        break;
+      case "trajectories":
+        if ((data.extended?.trajectories.length ?? 0) === 0) return false;
+        break;
+      case "favorites":
+        if ((data.extended?.favorites.length ?? 0) === 0) return false;
+        break;
+      case "goals":
+        if ((data.extended?.goalsSummary.length ?? 0) === 0) return false;
+        break;
+      case "challenges":
+        if ((data.extended?.challengesSummary.length ?? 0) === 0) return false;
+        break;
+      case "achievements":
+        if ((data.extended?.achievementsSummary.length ?? 0) === 0) {
+          return false;
+        }
+        break;
+      case "collection":
+        if ((data.extended?.collectionStatus.length ?? 0) === 0) return false;
+        break;
+      case "albums":
+        if ((data.extended?.topAlbums.length ?? 0) === 0) return false;
+        break;
+      case "tracks":
+        if ((data.extended?.topTracks.length ?? 0) === 0) return false;
+        break;
+      case "series":
+        if ((data.extended?.topShows.length ?? 0) === 0) return false;
+        break;
+      case "plays":
+        if (!data.extended?.playMetrics) return false;
+        break;
+      case "duration":
+        if (!data.duration && (data.extended?.lengthBins.length ?? 0) === 0) {
+          return false;
+        }
         break;
       default:
         break;
@@ -493,6 +551,18 @@ function renderStatsWidgetBody(
     data.duration.avgSeconds != null &&
     slug.includes("duration")
   ) {
+    if (slug === "session-duration" || slug === "session-duration-histogram") {
+      return (
+        <VerticalHistogram
+          bins={(data.extended?.sessionDurationBins ?? []).map((b) => ({
+            key: b.key,
+            label: b.label,
+            value: b.count,
+          }))}
+          emptyLabel="Individual session durations unavailable for rolled-up ranges"
+        />
+      );
+    }
     return (
       <div className={styles.widgetKpi}>
         <strong className={styles.widgetKpiValue}>
@@ -501,6 +571,330 @@ function renderStatsWidgetBody(
         <span className={styles.muted}>Average runtime</span>
       </div>
     );
+  }
+  const ext = data.extended;
+  if (def.chartType === "radial-clock" && ext) {
+    return (
+      <RadialClockChart
+        hours={ext.hourlyActivity.map((h) => ({
+          hour: h.hour,
+          value: h.count,
+        }))}
+      />
+    );
+  }
+  if (def.chartType === "day-of-week" && ext) {
+    return (
+      <DayOfWeekBars
+        days={ext.weekdayActivity.map((d) => ({
+          dayIndex: d.dayIndex,
+          label: d.label,
+          value: d.count,
+        }))}
+      />
+    );
+  }
+  if (def.chartType === "world-map") {
+    return (
+      <WorldChoroplethMap
+        countries={data.domainDetails?.countries ?? []}
+        onSelectCountry={(country) => onDrilldown({ country })}
+      />
+    );
+  }
+  if (def.chartType === "dna" && ext) {
+    return (
+      <TraitDnaCard
+        traits={ext.dnaTraits.traits}
+        sampleSize={ext.dnaTraits.sampleSize}
+      />
+    );
+  }
+  if (def.chartType === "trajectory" && ext) {
+    return <TrajectoryChart points={ext.trajectories} />;
+  }
+  if (def.chartType === "timeline" && ext) {
+    return <TimelineStrip entries={ext.discoveries.slice(0, limit)} />;
+  }
+  if (slug === "top-narrators" && ext) {
+    return (
+      <HorizontalBarChart
+        items={ext.narrators.slice(0, limit).map((n) => ({
+          key: n.name,
+          label: n.name,
+          value: n.count,
+          displayValue:
+            n.avgRating != null
+              ? `${n.count} (★ ${n.avgRating})`
+              : String(n.count),
+        }))}
+      />
+    );
+  }
+  if (
+    (slug === "favorite-publishers" ||
+      slug === "publishers-imprints" ||
+      slug === "studios-distributors") &&
+    ext
+  ) {
+    return (
+      <HorizontalBarChart
+        items={ext.publishers.slice(0, limit).map((p) => ({
+          key: p.name,
+          label: p.name,
+          value: p.count,
+        }))}
+      />
+    );
+  }
+  if (
+    (slug === "languages-read" ||
+      slug === "languages" ||
+      slug === "channel-languages") &&
+    ext
+  ) {
+    return (
+      <HorizontalBarChart
+        items={ext.languages.slice(0, limit).map((l) => ({
+          key: l.name,
+          label: l.name,
+          value: l.count,
+        }))}
+      />
+    );
+  }
+  if (slug === "fiction-vs-nonfiction" && ext?.fictionVsNonfiction) {
+    return (
+      <DonutChart
+        slices={[
+          {
+            key: "fiction",
+            label: "Fiction",
+            value: ext.fictionVsNonfiction.fiction,
+          },
+          {
+            key: "nonfiction",
+            label: "Nonfiction",
+            value: ext.fictionVsNonfiction.nonfiction,
+          },
+        ]}
+      />
+    );
+  }
+  if (slug === "reading-speed" && ext?.readingSpeedPagesPerHour != null) {
+    return (
+      <div className={styles.widgetKpi}>
+        <strong className={styles.widgetKpiValue}>
+          {ext.readingSpeedPagesPerHour} p/hr
+        </strong>
+        <span className={styles.muted}>
+          Based on works with reliable page counts
+        </span>
+      </div>
+    );
+  }
+  if (slug === "concurrent-overlap" && ext?.concurrentOverlap) {
+    const o = ext.concurrentOverlap;
+    return (
+      <ComparisonDeltaCard
+        label="Unique wall-clock time"
+        currentValue={formatStatsDuration(o.uniqueElapsedSeconds)}
+        previousValue={formatStatsDuration(o.summedDomainSeconds)}
+        baselineLabel="Summed domain durations"
+        deltaText="Overlap-adjusted"
+      />
+    );
+  }
+  if (
+    slug === "active-vs-content-time" &&
+    data.duration?.totalSeconds != null
+  ) {
+    return (
+      <ComparisonDeltaCard
+        label="Active listening time"
+        currentValue={formatStatsDuration(data.headline.readingSeconds)}
+        previousValue={formatStatsDuration(data.duration.totalSeconds)}
+        baselineLabel="Content duration"
+        deltaText="Elapsed vs. content"
+      />
+    );
+  }
+  if (
+    (slug === "book-length-distribution" ||
+      slug === "length-distribution" ||
+      slug === "runtime-distribution" ||
+      slug === "episode-length-distribution") &&
+    ext
+  ) {
+    return (
+      <VerticalHistogram
+        bins={ext.lengthBins.map((b) => ({
+          key: b.key,
+          label: b.label,
+          value: b.count,
+        }))}
+      />
+    );
+  }
+  if ((slug === "ratings-by-length" || slug === "ratings-by-runtime") && ext) {
+    return (
+      <ScatterTrendChart
+        xLabel={
+          def.domain === "books" || def.domain === "comics"
+            ? "Pages"
+            : "Minutes"
+        }
+        yLabel="Rating"
+        points={ext.scatterRatingVsLength}
+      />
+    );
+  }
+  if (slug === "ratings-by-genre" && ext) {
+    return (
+      <HorizontalBarChart
+        items={ext.ratingsByGenre.slice(0, limit).map((g) => ({
+          key: g.name,
+          label: g.name,
+          value: Math.round(g.avgScore * 10),
+          displayValue: `${g.avgScore.toFixed(1)} (${g.count})`,
+        }))}
+      />
+    );
+  }
+  if (slug === "ratings-by-decade" && ext) {
+    return (
+      <HorizontalBarChart
+        items={ext.ratingsByDecade.slice(0, limit).map((d) => ({
+          key: d.decade,
+          label: d.decade,
+          value: Math.round(d.avgScore * 10),
+          displayValue: `${d.avgScore.toFixed(1)} (${d.count})`,
+        }))}
+      />
+    );
+  }
+  if (
+    (slug === "ratings-by-director" || slug === "ratings-by-narrator") &&
+    ext
+  ) {
+    return (
+      <HorizontalBarChart
+        items={ext.ratingsByCreator.slice(0, limit).map((c) => ({
+          key: c.name,
+          label: c.name,
+          value: Math.round(c.avgScore * 10),
+          displayValue: `${c.avgScore.toFixed(1)} (${c.count})`,
+        }))}
+      />
+    );
+  }
+  if (slug === "rating-trends" && ext) {
+    return (
+      <AreaLineChart
+        points={ext.ratingTrends.map((t) => ({
+          label: t.label,
+          value: t.avgScore,
+        }))}
+      />
+    );
+  }
+  if (slug === "top-albums" && ext) {
+    return (
+      <ArtworkMosaic
+        items={ext.topAlbums.slice(0, limit).map((a) => ({
+          subjectId: a.key,
+          title: a.title,
+          coverFileId: a.coverFileId,
+          href: a.href,
+        }))}
+      />
+    );
+  }
+  if (slug === "top-tracks" && ext) {
+    return (
+      <HorizontalBarChart
+        items={ext.topTracks.slice(0, limit).map((t) => ({
+          key: t.key,
+          label: t.title,
+          value: t.count,
+        }))}
+      />
+    );
+  }
+  if (slug === "top-shows" && ext) {
+    return (
+      <HorizontalBarChart
+        items={ext.topShows.slice(0, limit).map((s) => ({
+          key: s.key,
+          label: s.title,
+          value: s.count,
+        }))}
+      />
+    );
+  }
+  if (
+    (slug === "unique-vs-total-plays" || slug === "session-vs-plays") &&
+    ext?.playMetrics
+  ) {
+    return (
+      <ComparisonDeltaCard
+        label="Track plays"
+        currentValue={String(ext.playMetrics.totalPlays)}
+        previousValue={String(ext.playMetrics.uniqueTracks)}
+        baselineLabel="Unique tracks"
+        deltaText={`${ext.playMetrics.repeatPlayCount} repeated`}
+      />
+    );
+  }
+  if (slug.startsWith("favorite-") && ext && ext.favorites.length > 0) {
+    return (
+      <ArtworkMosaic
+        items={ext.favorites.slice(0, limit).map((f) => ({
+          subjectId: f.subjectId,
+          title: f.title,
+          coverFileId: f.coverFileId,
+          href: f.href,
+        }))}
+      />
+    );
+  }
+  if (slug === "goal-progress" && ext) {
+    return (
+      <HorizontalBarChart
+        items={ext.goalsSummary.slice(0, limit).map((g) => ({
+          key: g.id,
+          label: g.title,
+          value: g.target,
+          displayValue: `Target ${g.target}`,
+        }))}
+      />
+    );
+  }
+  if (slug === "challenge-progress" && ext) {
+    return (
+      <HorizontalBarChart
+        items={ext.challengesSummary.slice(0, limit).map((c) => ({
+          key: c.id,
+          label: c.title,
+          value: c.total,
+        }))}
+      />
+    );
+  }
+  if (slug === "achievement-collection" && ext) {
+    return (
+      <RecordHighlightStrip
+        records={ext.achievementsSummary.slice(0, limit).map((a) => ({
+          key: a.id,
+          label: `Tier ${a.tier}`,
+          value: a.name,
+          detail: a.earnedAt.slice(0, 10),
+        }))}
+      />
+    );
+  }
+  if (def.chartType === "records" && ext) {
+    return <RecordHighlightStrip records={ext.records} />;
   }
   return (
     <ChartFrame title={item.config?.title ?? def.title}>
