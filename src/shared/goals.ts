@@ -140,7 +140,10 @@ export type GoalDimensionField =
   | "creator_country"
   | "releaseYear"
   | "release_year"
-  | "series";
+  | "series"
+  | "genre"
+  | "mood"
+  | "theme";
 
 export type GoalAggregation =
   | { kind: "count" }
@@ -461,6 +464,9 @@ export const goalAggregationSchema: z.ZodType<GoalAggregation> = z.union([
       "releaseYear",
       "release_year",
       "series",
+      "genre",
+      "mood",
+      "theme",
     ]),
   }),
 ]);

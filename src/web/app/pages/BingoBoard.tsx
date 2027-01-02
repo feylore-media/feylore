@@ -1,10 +1,22 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { BingoBoardView, BingoSquareView } from "@shared/challenges";
+import type {
+  BingoBoardView,
+  BingoSquareView,
+  ChallengeObjectiveAssignment,
+  ChallengeSuggestedWork,
+} from "@shared/challenges";
 import { api } from "../api";
+import { Button } from "../../components/primitives";
 import { LoadingState } from "../../components/states";
 import { bingoBoardVars } from "./bingo-utils";
 import styles from "./bingo.module.css";
+
+interface EvaluatedObjectiveDetail {
+  objectiveId: string;
+  assignments: ChallengeObjectiveAssignment[];
+  suggestions: ChallengeSuggestedWork[];
+}
 
 type EvaluatedCandidate = {
   workType: string;
@@ -57,6 +69,27 @@ export function BingoBoardGrid({
     board.squares[0]?.position ??
     0;
   const [selected, setSelected] = useState<number>(defaultSelection);
+  const [evalDetails, setEvalDetails] = useState<
+    Record<string, EvaluatedObjectiveDetail>
+  >({});
+
+  const refreshDetails = () => {
+    void api<{ data: EvaluatedObjectiveDetail[] }>(
+      `/challenges/${challengeId}/objectives/evaluated`,
+    )
+      .then((res) => {
+        const map: Record<string, EvaluatedObjectiveDetail> = {};
+        for (const item of res.data) map[item.objectiveId] = item;
+        setEvalDetails(map);
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    refreshDetails();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [challengeId]);
+
   const square = board.squares.find((entry) => entry.position === selected);
 
   return (
@@ -86,35 +119,64 @@ export function BingoBoardGrid({
           role="grid"
           aria-label={t("title")}
         >
-          {board.squares.map((entry) => (
-            <button
-              key={entry.id}
-              type="button"
-              role="gridcell"
-              className={styles.cell}
-              data-state={entry.state}
-              data-line={inLine.has(entry.position) ? "true" : "false"}
-              aria-pressed={entry.position === selected}
-              aria-label={`${entry.label} — ${entry.state}`}
-              onClick={() => setSelected(entry.position)}
-            >
-              <span className={styles.cellLabel}>{entry.label}</span>
-              <span className={styles.cellMeta}>
-                {entry.state === "free" ? (
-                  <span className={styles.freeBadge}>{t("freeSpace")}</span>
-                ) : entry.state === "completed" ? (
-                  "✓"
-                ) : entry.progress ? (
-                  `${entry.progress.current}/${entry.progress.target}`
-                ) : (
-                  ""
+          {board.squares.map((entry) => {
+            const det = entry.objectiveId
+              ? evalDetails[entry.objectiveId]
+              : undefined;
+            const artId =
+              det?.assignments.find((a) => a.coverFileId)?.coverFileId ??
+              det?.suggestions.find((s) => s.coverFileId)?.coverFileId ??
+              null;
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                role="gridcell"
+                className={styles.cell}
+                data-state={entry.state}
+                data-line={inLine.has(entry.position) ? "true" : "false"}
+                aria-pressed={entry.position === selected}
+                aria-label={`${entry.label} — ${entry.state}`}
+                onClick={() => setSelected(entry.position)}
+              >
+                {entry.state === "completed" && artId && (
+                  <img
+                    src={`/api/v1/files/${artId}/content`}
+                    alt=""
+                    style={{
+                      width: 28,
+                      height: 40,
+                      objectFit: "cover",
+                      borderRadius: "var(--radius-sm)",
+                      marginBottom: "var(--space-1)",
+                    }}
+                  />
                 )}
-              </span>
-            </button>
-          ))}
+                <span className={styles.cellLabel}>{entry.label}</span>
+                <span className={styles.cellMeta}>
+                  {entry.state === "free" ? (
+                    <span className={styles.freeBadge}>{t("freeSpace")}</span>
+                  ) : entry.state === "completed" ? (
+                    "✓"
+                  ) : entry.progress ? (
+                    `${entry.progress.current}/${entry.progress.target}`
+                  ) : (
+                    ""
+                  )}
+                </span>
+              </button>
+            );
+          })}
         </div>
         {square && (
-          <BingoSquareDetail square={square} challengeId={challengeId} />
+          <BingoSquareDetail
+            square={square}
+            challengeId={challengeId}
+            detail={
+              square.objectiveId ? evalDetails[square.objectiveId] : undefined
+            }
+            onChanged={refreshDetails}
+          />
         )}
       </div>
     </section>
@@ -124,14 +186,67 @@ export function BingoBoardGrid({
 function BingoSquareDetail({
   square,
   challengeId,
+  detail,
+  onChanged,
 }: {
   square: BingoSquareView;
   challengeId: string;
+  detail?: EvaluatedObjectiveDetail;
+  onChanged: () => void;
 }) {
   const { t } = useTranslation("challenges");
   const [candidates, setCandidates] = useState<EvaluatedCandidate[] | null>(
     null,
   );
+  const [busy, setBusy] = useState(false);
+
+  async function pinWork(workType: string, workId: string) {
+    if (!square.objectiveId) return;
+    setBusy(true);
+    try {
+      await api(`/challenges/${challengeId}/assignments`, {
+        method: "POST",
+        body: JSON.stringify({
+          objectiveId: square.objectiveId,
+          workType,
+          workId,
+          pinned: true,
+        }),
+      });
+      onChanged();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function unassign(assignmentId: string) {
+    setBusy(true);
+    try {
+      await api(`/challenges/${challengeId}/assignments/${assignmentId}`, {
+        method: "DELETE",
+      });
+      onChanged();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reportManual() {
+    if (!square.objectiveId) return;
+    setBusy(true);
+    try {
+      await api(`/challenges/${challengeId}/manual-report`, {
+        method: "POST",
+        body: JSON.stringify({
+          objectiveId: square.objectiveId,
+          provenanceNote: "Self-reported completion",
+        }),
+      });
+      onChanged();
+    } finally {
+      setBusy(false);
+    }
+  }
 
   useEffect(() => {
     setCandidates(null);
@@ -200,20 +315,52 @@ function BingoSquareDetail({
           <h4 className={styles.detailTitle}>{t("countedItems")}</h4>
           {counted.length > 0 ? (
             <ul className={styles.countedList}>
-              {counted.slice(0, 8).map((candidate) => (
-                <li
-                  className={styles.countedItem}
-                  key={`${candidate.workType}:${candidate.workId}`}
-                >
-                  <strong>{candidate.title}</strong>{" "}
-                  <span className={styles.countedMeta}>
-                    · {displayDate(candidate.occurredAt)}
-                  </span>
-                </li>
-              ))}
+              {counted.slice(0, 8).map((candidate) => {
+                const pinned = detail?.assignments.find(
+                  (a) =>
+                    a.workType === candidate.workType &&
+                    a.workId === candidate.workId &&
+                    a.pinned,
+                );
+                return (
+                  <li
+                    className={styles.countedItem}
+                    key={`${candidate.workType}:${candidate.workId}`}
+                  >
+                    <strong>{candidate.title}</strong>{" "}
+                    <span className={styles.countedMeta}>
+                      · {displayDate(candidate.occurredAt)}
+                    </span>{" "}
+                    {pinned ? (
+                      <Button
+                        disabled={busy}
+                        onClick={() => void unassign(pinned.id)}
+                      >
+                        Unpin
+                      </Button>
+                    ) : (
+                      <Button
+                        disabled={busy}
+                        onClick={() =>
+                          void pinWork(candidate.workType, candidate.workId)
+                        }
+                      >
+                        Pin to square
+                      </Button>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           ) : (
             <p className={styles.detailRule}>{t("noCountedItems")}</p>
+          )}
+          {square.objective?.allowManualVerification && (
+            <div style={{ marginTop: "var(--space-2)" }}>
+              <Button disabled={busy} onClick={() => void reportManual()}>
+                Mark manually completed
+              </Button>
+            </div>
           )}
           {missed.length > 0 && (
             <>

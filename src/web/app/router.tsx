@@ -75,6 +75,7 @@ import {
   ChallengeBuilderPage,
   ChallengeDetailPage,
 } from "./pages/ChallengePages";
+import { AchievementsPage } from "./pages/AchievementsPage";
 import { CalendarPage } from "./pages/CalendarPage";
 const JournalPage = lazy(() =>
   import("./pages/JournalPage").then((m) => ({ default: m.JournalPage })),
@@ -802,6 +803,14 @@ function Bootstrap() {
           element={
             <RequireModuleEnabled moduleId="challenges">
               <ChallengeDetailPage />
+            </RequireModuleEnabled>
+          }
+        />
+        <Route
+          path="achievements"
+          element={
+            <RequireModuleEnabled moduleId="achievements">
+              <AchievementsPage />
             </RequireModuleEnabled>
           }
         />

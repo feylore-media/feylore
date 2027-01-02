@@ -117,7 +117,14 @@ export const GOAL_METRIC_DEFINITIONS: readonly GoalMetricDefinition[] = [
     label: "Hours",
     aggregation: "sum",
     valueType: "duration",
-    supportedDomains: ["audiobooks", "podcasts", "music", "movies", "tv", "live_tv"],
+    supportedDomains: [
+      "audiobooks",
+      "podcasts",
+      "music",
+      "movies",
+      "tv",
+      "live_tv",
+    ],
     supportedActivities: ["completed", "consumed"],
     candidateValue: (candidate) =>
       typeof candidate.attributes.consumedDurationMinutes === "number"
@@ -147,7 +154,14 @@ export const GOAL_METRIC_DEFINITIONS: readonly GoalMetricDefinition[] = [
     label: "Minutes",
     aggregation: "sum",
     valueType: "duration",
-    supportedDomains: ["audiobooks", "podcasts", "music", "movies", "tv", "live_tv"],
+    supportedDomains: [
+      "audiobooks",
+      "podcasts",
+      "music",
+      "movies",
+      "tv",
+      "live_tv",
+    ],
     supportedActivities: ["completed", "consumed"],
     candidateValue: (candidate) =>
       typeof candidate.attributes.consumedDurationMinutes === "number"
@@ -213,12 +227,45 @@ export const GOAL_DIMENSION_DEFINITIONS: readonly GoalDimensionDefinition[] = [
   },
   {
     id: "creator_country",
-    label: "Creator country",
+    label: "Country",
     supportedDomains: allDomains,
     valueType: "string",
     candidateValues: (candidate) =>
-      ((candidate.attributes.creatorCountries ??
-        candidate.attributes.country) as unknown[]) ?? [],
+      ((candidate.attributes.country ??
+        candidate.attributes.creatorCountries) as unknown[]) ?? [],
+  },
+  {
+    id: "country",
+    label: "Country",
+    supportedDomains: allDomains,
+    valueType: "string",
+    candidateValues: (candidate) =>
+      ((candidate.attributes.country ??
+        candidate.attributes.creatorCountries) as unknown[]) ?? [],
+  },
+  {
+    id: "mood",
+    label: "Mood",
+    supportedDomains: allDomains,
+    valueType: "string",
+    candidateValues: (candidate) =>
+      (candidate.attributes.mood as unknown[]) ?? [],
+  },
+  {
+    id: "theme",
+    label: "Theme",
+    supportedDomains: allDomains,
+    valueType: "string",
+    candidateValues: (candidate) =>
+      (candidate.attributes.theme as unknown[]) ?? [],
+  },
+  {
+    id: "genre",
+    label: "Genre",
+    supportedDomains: allDomains,
+    valueType: "string",
+    candidateValues: (candidate) =>
+      (candidate.attributes.genre as unknown[]) ?? [],
   },
   {
     id: "release_year",

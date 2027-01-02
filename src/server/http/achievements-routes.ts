@@ -71,6 +71,70 @@ export async function registerAchievementsRoutes(
     };
   });
 
+  app.get("/api/v1/achievements/me/collections", async (request) => {
+    const user = requireAuth(request);
+    await requireAchievementsEnabled(ctx);
+    return {
+      data: await ctx.achievements.listCollectionsProgress({
+        viewer: user,
+        ownerId: user.id,
+        viewerMaySeeProfile: true,
+      }),
+    };
+  });
+
+  app.get("/api/v1/achievements/me/showcase", async (request) => {
+    const user = requireAuth(request);
+    await requireAchievementsEnabled(ctx);
+    return {
+      data: await ctx.achievements.listShowcase({
+        viewer: user,
+        ownerId: user.id,
+        viewerMaySeeProfile: true,
+      }),
+    };
+  });
+
+  app.patch(
+    "/api/v1/achievements/me/grants/:grantId/visibility",
+    async (request) => {
+      const user = requireAuth(request);
+      await requireAchievementsEnabled(ctx);
+      const { grantId } = z
+        .object({ grantId: z.string().uuid() })
+        .parse(request.params);
+      const { hidden } = z.object({ hidden: z.boolean() }).parse(request.body);
+      return {
+        data: await ctx.achievements.setGrantHidden(user.id, grantId, hidden),
+      };
+    },
+  );
+
+  app.patch(
+    "/api/v1/achievements/me/grants/:grantId/showcase",
+    async (request) => {
+      const user = requireAuth(request);
+      await requireAchievementsEnabled(ctx);
+      const { grantId } = z
+        .object({ grantId: z.string().uuid() })
+        .parse(request.params);
+      const body = z
+        .object({
+          showcased: z.boolean(),
+          showcaseOrder: z.number().int().min(0).max(50).nullable().optional(),
+        })
+        .parse(request.body);
+      return {
+        data: await ctx.achievements.setGrantShowcase(
+          user.id,
+          grantId,
+          body.showcased,
+          body.showcaseOrder ?? null,
+        ),
+      };
+    },
+  );
+
   app.get(
     "/api/v1/achievements/me/definitions/:definitionId",
     async (request) => {

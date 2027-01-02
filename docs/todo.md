@@ -1076,7 +1076,7 @@ See [playback and import notes](PLAYBACK.md) for supported formats, import steps
 
 - [x] Complete Goals with domain metrics, finish/consume/progress, periods, shared rules and distinct counts; unknown sensitive metadata remains unknown. (**verified**: Module 17 `ConsumptionCandidateService`, `resolveGoalPeriodWindow`, `tests/goals-api.test.ts` 4/4, and authenticated browser acceptance — see [GOALS.md](./GOALS.md).)
 
-- [ ] Complete Module 18 (Challenges & Achievements): Wave 0 hardened permissions (`challenges.read`/`challenges.write`), Club moderation (`clubs.canModerate`), privacy/blocking/declined-invite boundaries, registered `"club"` achievement guard, UUID routes, `count_distinct`, `comic`/`tv_episode`/`feylore_channel` domain coverage, Light-theme semantic tokens, and batched `CandidateBatchCache` evaluation (`5×5 bingo p95 = 35.8 ms`). Remaining Module 18 feature waves (objective pinning/reuse rules D-5, opt-in competition D-6, YAML/JSON portability, collectible tiered/repeatable/seasonal achievements & D-2 soft revocation, UI 1.0 experience) are pending review before implementation.
+- [x] Complete Module 18 (Challenges & Achievements): Verified & Accepted across Waves 18.1–18.4 (`0036_module18_challenges_achievements_and_taxonomy.sql`, shared `mood`/`theme`/`country` taxonomy with user-override preservation, `distinct_per_objective` pinning, manual/organizer verification, collaborative & Order-based Quests, templates/revisioning & YAML/JSON portability, D-2 soft revocation & collectible `/achievements` UI, opt-in competition & immediate withdrawal, Calendar/Home/Profile integration, `82/82` PG16 integration tests with `20.0 ms` p95, `799/799` unit tests, and 54/54 authenticated browser checks).
 
 - [ ] Complete standalone personal Journal and real quote entities or explicitly approve a narrower boundary.
 
@@ -1206,7 +1206,7 @@ Reconcile against the repository before implementation. Some requirements may al
 
 - [ ] Ensure unknown sensitive creator metadata remains unknown; never infer it silently.
 
-- [ ] Complete Module 18 (Challenges & Achievements) feature waves & acceptance (reconciled into V1; Wave 0 foundation complete — see [EVALUATION-CONTRACT.md](./EVALUATION-CONTRACT.md)).
+- [x] Complete Module 18 (Challenges & Achievements) feature waves & acceptance (see [CAPABILITY-MATRIX.md](./audit/CAPABILITY-MATRIX.md) & [EVALUATION-CONTRACT.md](./EVALUATION-CONTRACT.md)).
 
 - [ ] Preserve Achievement grants, provenance and visibility; richer showcase remains future work unless approved.
 

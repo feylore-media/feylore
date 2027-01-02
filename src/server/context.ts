@@ -769,7 +769,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const ratingsConfig = new RatingConfigService(db);
   const userRatings = new UserRatingService(db);
   const clubUpcoming = new ClubUpcomingService(db, clubs);
-  const calendar = new CalendarService(db, clubUpcoming, goals);
+  const calendar = new CalendarService(db, clubUpcoming, goals, challenges);
   const clubExperience = new ClubExperienceService(
     db,
     clubs,

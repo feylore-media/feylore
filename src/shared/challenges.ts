@@ -55,10 +55,54 @@ export const CHALLENGE_PARTICIPANT_STATES = [
 export type ChallengeParticipantState =
   (typeof CHALLENGE_PARTICIPANT_STATES)[number];
 
+export const CHALLENGE_PARTICIPATION_MODES = [
+  "personal",
+  "shared_individual",
+  "collaborative",
+  "club",
+] as const;
+export type ChallengeParticipationMode =
+  (typeof CHALLENGE_PARTICIPATION_MODES)[number];
+
+export const CHALLENGE_EXCLUSIVITY_MODES = [
+  "distinct_per_objective",
+  "allow_reuse",
+] as const;
+export type ChallengeExclusivityMode =
+  (typeof CHALLENGE_EXCLUSIVITY_MODES)[number];
+
+export const CHALLENGE_VERIFICATION_STATUSES = [
+  "auto_verified",
+  "user_reported",
+  "organizer_verified",
+  "pending_review",
+] as const;
+export type ChallengeVerificationStatus =
+  (typeof CHALLENGE_VERIFICATION_STATUSES)[number];
+
+export const CHALLENGE_SCOPE_TYPES = [
+  "order",
+  "shelf",
+  "universe",
+  "collection",
+  "series",
+] as const;
+export type ChallengeScopeType = (typeof CHALLENGE_SCOPE_TYPES)[number];
+
 export const challengeFormatSchema = z.enum(CHALLENGE_FORMATS);
 export const challengeVisibilitySchema = z.enum(CHALLENGE_VISIBILITY_VALUES);
 export const challengeJoinPolicySchema = z.enum(CHALLENGE_JOIN_POLICIES);
 export const challengeStateSchema = z.enum(CHALLENGE_STATES);
+export const challengeParticipationModeSchema = z.enum(
+  CHALLENGE_PARTICIPATION_MODES,
+);
+export const challengeExclusivityModeSchema = z.enum(
+  CHALLENGE_EXCLUSIVITY_MODES,
+);
+export const challengeVerificationStatusSchema = z.enum(
+  CHALLENGE_VERIFICATION_STATUSES,
+);
+export const challengeScopeTypeSchema = z.enum(CHALLENGE_SCOPE_TYPES);
 
 /** Reusable evaluation primitive — Goals vocabulary, challenge time boundary. */
 export const challengeObjectiveSchema = z.object({
@@ -69,15 +113,48 @@ export const challengeObjectiveSchema = z.object({
   basis: goalActivityBasisSchema.default("completed"),
   domains: z.array(z.string()).default([]),
   rule: goalRuleExpressionSchema.optional(),
+  allowManualVerification: z.boolean().default(false),
+  requireOrganizerVerification: z.boolean().default(false),
 });
 
 export type ChallengeObjectiveInput = z.infer<typeof challengeObjectiveSchema>;
 
-export interface ChallengeObjective extends ChallengeObjectiveInput {
+export interface ChallengeObjective extends Omit<
+  ChallengeObjectiveInput,
+  "allowManualVerification" | "requireOrganizerVerification"
+> {
   id: string;
   challengeId: string;
+  allowManualVerification?: boolean;
+  requireOrganizerVerification?: boolean;
   sortOrder: number;
   createdAt: string;
+}
+
+export interface ChallengeObjectiveAssignment {
+  id: string;
+  challengeId: string;
+  objectiveId: string;
+  userId: string;
+  workType: string;
+  workId: string;
+  occurrenceId: string | null;
+  pinned: boolean;
+  verificationStatus: ChallengeVerificationStatus;
+  verifiedByUserId: string | null;
+  provenanceNote: string | null;
+  workTitle?: string | null;
+  coverFileId?: string | null;
+  assignedAt: string;
+  updatedAt: string;
+}
+
+export interface ChallengeSuggestedWork {
+  workType: string;
+  workId: string;
+  title: string;
+  coverFileId: string | null;
+  occurredAt: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -871,6 +948,14 @@ export const challengeCreateSchema = z
     format: challengeFormatSchema.default("simple"),
     visibility: challengeVisibilitySchema.default("public"),
     joinPolicy: challengeJoinPolicySchema.default("open"),
+    participationMode: challengeParticipationModeSchema.optional(),
+    exclusivityMode: challengeExclusivityModeSchema.optional(),
+    competitionEnabled: z.boolean().default(false),
+    templateId: z.string().uuid().nullable().optional(),
+    templateRevision: z.number().int().positive().nullable().optional(),
+    sourceOrderId: z.string().uuid().nullable().optional(),
+    sourceScopeType: challengeScopeTypeSchema.nullable().optional(),
+    sourceScopeId: z.string().max(120).nullable().optional(),
     /** Club-owned challenge. Creation context determines personal vs club. */
     clubId: z.string().uuid().nullable().optional(),
     startsAt: z.string().datetime(),
@@ -974,6 +1059,9 @@ export const challengeUpdateSchema = z.object({
   description: z.string().max(5000).nullable().optional(),
   visibility: challengeVisibilitySchema.optional(),
   joinPolicy: challengeJoinPolicySchema.optional(),
+  participationMode: challengeParticipationModeSchema.optional(),
+  exclusivityMode: challengeExclusivityModeSchema.optional(),
+  competitionEnabled: z.boolean().optional(),
   startsAt: z.string().datetime().optional(),
   endsAt: z.string().datetime().optional(),
   /** Objective replacement — locked once active (service enforces). */
@@ -987,6 +1075,29 @@ export const challengeUpdateSchema = z.object({
 
 export type ChallengeUpdateInput = z.infer<typeof challengeUpdateSchema>;
 
+export interface ChallengeCollaborativeSummary {
+  current: number;
+  target: number;
+  percentage: number;
+  completed: boolean;
+  contributorCount: number;
+}
+
+export interface ChallengeLeaderboardEntry {
+  rank: number;
+  userId: string;
+  displayName: string;
+  discriminator: string | null;
+  profileHandle: string | null;
+  avatarFileId: string | null;
+  teamName: string | null;
+  completedObjectives: number;
+  totalObjectives: number;
+  percentage: number;
+  completed: boolean;
+  completedAt: string | null;
+}
+
 export interface ChallengeRecord {
   id: string;
   title: string;
@@ -996,6 +1107,14 @@ export interface ChallengeRecord {
   clubId: string | null;
   visibility: ChallengeVisibility;
   joinPolicy: ChallengeJoinPolicy;
+  participationMode?: ChallengeParticipationMode;
+  exclusivityMode?: ChallengeExclusivityMode;
+  competitionEnabled?: boolean;
+  templateId?: string | null;
+  templateRevision?: number | null;
+  sourceOrderId?: string | null;
+  sourceScopeType?: ChallengeScopeType | null;
+  sourceScopeId?: string | null;
   state: ChallengeState;
   startsAt: string;
   endsAt: string;
@@ -1011,6 +1130,7 @@ export interface ChallengeRecord {
   effectiveState: ChallengeState;
   participantCount?: number;
   viewerParticipation?: ChallengeParticipantView | null;
+  collaborativeSummary?: ChallengeCollaborativeSummary | null;
   hasCompletionAchievement?: boolean;
 }
 
@@ -1021,6 +1141,8 @@ export interface ChallengeParticipantView {
   discriminator?: string | null;
   profileHandle?: string | null;
   state: ChallengeParticipantState;
+  leaderboardOptIn?: boolean;
+  teamName?: string | null;
   joinedAt: string;
   completedAt: string | null;
   progress?: {
@@ -1370,4 +1492,114 @@ export function groupChallengeHub(
   hub.discoverable.sort(byStart);
   hub.completed.sort(byStart);
   return hub;
+}
+
+/* ------------------------------------------------------------------ */
+/* Module 18 — Assignment, Verification, Templates & Portability       */
+/* ------------------------------------------------------------------ */
+
+export const challengeAssignmentInputSchema = z.object({
+  objectiveId: z.string().uuid(),
+  workType: z.string().min(1).max(60),
+  workId: z.string().min(1).max(160),
+  occurrenceId: z.string().uuid().nullable().optional(),
+  pinned: z.boolean().default(true),
+  provenanceNote: z.string().max(500).nullable().optional(),
+});
+
+export const challengeManualReportSchema = z.object({
+  objectiveId: z.string().uuid(),
+  workType: z.string().min(1).max(60).default("manual"),
+  workId: z.string().min(1).max(160).optional(),
+  provenanceNote: z.string().max(500).nullable().optional(),
+});
+
+export const challengeVerifyAssignmentSchema = z.object({
+  approved: z.boolean(),
+  provenanceNote: z.string().max(500).nullable().optional(),
+});
+
+export const portableMediaRefSchema = z.object({
+  workType: z.string().min(1).max(60),
+  title: z.string().min(1).max(300),
+  externalIds: z.record(z.string(), z.string()).default({}),
+  slug: z.string().max(200).optional(),
+});
+
+export const portableChallengeDefinitionSchema = z.object({
+  schemaVersion: z.literal(1).default(1),
+  title: z.string().min(1).max(200),
+  description: z.string().max(5000).nullable().optional(),
+  format: challengeFormatSchema.default("simple"),
+  participationMode:
+    challengeParticipationModeSchema.default("shared_individual"),
+  exclusivityMode: challengeExclusivityModeSchema.optional(),
+  durationDays: z.number().int().min(1).max(3650).default(30),
+  objectives: z.array(challengeObjectiveSchema).max(25).default([]),
+  board: bingoBoardInputSchema.optional(),
+  quest: questGraphInputSchema.optional(),
+  mediaRefs: z.array(portableMediaRefSchema).max(100).default([]),
+  achievement: z
+    .object({
+      name: z.string().min(1).max(200),
+      description: z.string().max(2000).nullable().optional(),
+      icon: z.string().max(120).nullable().optional(),
+    })
+    .nullable()
+    .optional(),
+});
+
+export type PortableChallengeDefinition = z.infer<
+  typeof portableChallengeDefinitionSchema
+>;
+
+export const challengeTemplateCreateSchema = z.object({
+  title: z.string().min(1).max(200),
+  description: z.string().max(5000).nullable().optional(),
+  visibility: z.enum(["private", "app", "public"]).default("private"),
+  definition: portableChallengeDefinitionSchema,
+});
+
+export const challengeTemplateUpdateSchema = z.object({
+  title: z.string().min(1).max(200).optional(),
+  description: z.string().max(5000).nullable().optional(),
+  visibility: z.enum(["private", "app", "public"]).optional(),
+  changelog: z.string().max(500).optional(),
+  definition: portableChallengeDefinitionSchema.optional(),
+});
+
+export interface ChallengeTemplatePublic {
+  id: string;
+  creatorUserId: string | null;
+  slug: string;
+  title: string;
+  description: string | null;
+  format: ChallengeFormat;
+  visibility: "private" | "app" | "public";
+  currentRevision: number;
+  definition: PortableChallengeDefinition;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ChallengeTemplateRevisionPublic {
+  id: string;
+  templateId: string;
+  revision: number;
+  changelog: string | null;
+  definition: PortableChallengeDefinition;
+  createdByUserId: string | null;
+  createdAt: string;
+}
+
+export interface PortableImportPreview {
+  valid: boolean;
+  errors: string[];
+  definition: PortableChallengeDefinition | null;
+  resolvedRefs: Array<{
+    workType: string;
+    title: string;
+    matchedWorkId: string | null;
+    status: "resolved" | "unresolved";
+  }>;
 }

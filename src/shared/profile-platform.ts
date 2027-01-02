@@ -52,6 +52,7 @@ export const profileArtifactTypes = [
   "soundtrack",
   "custom-note",
   "stats",
+  "reading-challenge-bingo",
 ] as const;
 export type ProfileArtifactType = (typeof profileArtifactTypes)[number];
 
@@ -176,6 +177,7 @@ export const PROFILE_ARTIFACT_ALLOWED_SIZES: Record<
   soundtrack: ["small", "medium"],
   "custom-note": ["small", "medium", "wide"],
   stats: ["small", "medium"],
+  "reading-challenge-bingo": ["medium", "wide"],
 };
 
 export function isAllowedArtifactSize(

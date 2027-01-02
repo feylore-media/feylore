@@ -49,7 +49,7 @@
 | 18 | `shared-interests` & `mediaPreferences` | **Implemented** | Privacy-filtered "In common" favorites/clubs + top media domains |
 | 19 | `currently-listening` | **Implemented** | Authorized projection over `representationProgress` (`audiobook`, `podcast_episode`, `podcast`, `album`, `track`), gated by `historyVisibility` & `isSubjectDisclosedToViewer` |
 | 20 | `currently-watching` | **Implemented** | Authorized projection over `representationProgress` (`movie`, `tv_episode`, `show`), gated by `historyVisibility` & `isSubjectDisclosedToViewer` |
-| 21 | `reading-challenge-bingo` | **Deferred → Module 18** | Assigned to **Module 18 — Challenges & Achievements** acceptance gate |
+| 21 | `reading-challenge-bingo` | **Implemented** | Active Bingo challenge progress widget (`src/web/components/profile/artifactRegistry.tsx`) |
 | 22 | `yearly-wrapped-summary` | **Deferred → Module 19** | Assigned to **Module 19 — Personal Stats** acceptance gate |
 | 23 | `upcoming-calendar` | **Deferred → Module 20** | Assigned to **Module 20 — Calendar & Upcoming** acceptance gate |
 | 24 | `wishlist-picks` | **Deferred → Module 20** | Assigned to **Module 20 — Wishlist & Acquisition** acceptance gate |

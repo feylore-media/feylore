@@ -40,6 +40,8 @@ export interface GrantAchievementInput {
   /** Issuing actor for activity/domain provenance; defaults to recipient. */
   actorUserId?: string;
   earnedAt?: Date;
+  tier?: number;
+  repeatIndex?: number;
 }
 
 export interface GrantVisibilityContext {
@@ -145,6 +147,19 @@ export class AchievementService {
       sourceLabel,
       createdByUserId: actor.id,
       state: "active",
+      revision: 1,
+      tierMode: parsed.tierMode ?? "single",
+      tiersJson: parsed.tiers ?? null,
+      repeatable: parsed.repeatable ?? false,
+      hidden: parsed.hidden ?? false,
+      seasonalStartsAt: parsed.seasonalStartsAt
+        ? new Date(parsed.seasonalStartsAt)
+        : null,
+      seasonalEndsAt: parsed.seasonalEndsAt
+        ? new Date(parsed.seasonalEndsAt)
+        : null,
+      collectionKey: parsed.collectionKey ?? null,
+      ruleJson: parsed.rule ?? null,
     });
     return this.toPublicDefinition(await this.requireDefinition(id));
   }
@@ -161,6 +176,9 @@ export class AchievementService {
     const guard = this.guardFor(row.sourceType);
     await guard.assertCanManage(actor, row.sourceId);
 
+    const bumpsRevision =
+      parsed.tiers !== undefined || parsed.rule !== undefined;
+
     await this.db
       .update(schema.achievementDefinitions)
       .set({
@@ -174,6 +192,27 @@ export class AchievementService {
           parsed.presentation === undefined
             ? row.presentation
             : parsed.presentation,
+        ...(parsed.tiers !== undefined ? { tiersJson: parsed.tiers } : {}),
+        ...(parsed.hidden !== undefined ? { hidden: parsed.hidden } : {}),
+        ...(parsed.seasonalStartsAt !== undefined
+          ? {
+              seasonalStartsAt: parsed.seasonalStartsAt
+                ? new Date(parsed.seasonalStartsAt)
+                : null,
+            }
+          : {}),
+        ...(parsed.seasonalEndsAt !== undefined
+          ? {
+              seasonalEndsAt: parsed.seasonalEndsAt
+                ? new Date(parsed.seasonalEndsAt)
+                : null,
+            }
+          : {}),
+        ...(parsed.collectionKey !== undefined
+          ? { collectionKey: parsed.collectionKey }
+          : {}),
+        ...(parsed.rule !== undefined ? { ruleJson: parsed.rule } : {}),
+        ...(bumpsRevision ? { revision: (row.revision ?? 1) + 1 } : {}),
         updatedAt: new Date(),
       })
       .where(eq(schema.achievementDefinitions.id, definitionId));
@@ -310,6 +349,20 @@ export class AchievementService {
       sourceId: row.sourceId,
       sourceLabel: row.sourceLabel ?? null,
       state: row.state === "archived" ? "archived" : "active",
+      revision: row.revision ?? 1,
+      tierMode: (row.tierMode === "tiered" ? "tiered" : "single") as
+        "single" | "tiered",
+      tiers: (row.tiersJson as AchievementDefinitionPublic["tiers"]) ?? null,
+      repeatable: row.repeatable ?? false,
+      hidden: row.hidden ?? false,
+      seasonalStartsAt: row.seasonalStartsAt
+        ? row.seasonalStartsAt.toISOString()
+        : null,
+      seasonalEndsAt: row.seasonalEndsAt
+        ? row.seasonalEndsAt.toISOString()
+        : null,
+      collectionKey: row.collectionKey ?? null,
+      rule: (row.ruleJson as Record<string, unknown> | null) ?? null,
       createdByUserId: row.createdByUserId ?? null,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
@@ -365,6 +418,43 @@ export class AchievementService {
       },
     });
 
+    const tier = input.tier ?? 1;
+    const repeatIndex = input.repeatIndex ?? 1;
+
+    // Check if an existing grant exists (including soft-revoked -> re-earn!)
+    const prior = await this.db.query.userAchievements.findFirst({
+      where: and(
+        eq(schema.userAchievements.userId, input.recipientId),
+        eq(schema.userAchievements.achievementDefinitionId, definition.id),
+        eq(schema.userAchievements.tier, tier),
+        eq(schema.userAchievements.repeatIndex, repeatIndex),
+      ),
+    });
+
+    if (prior) {
+      if (prior.status === "revoked_soft") {
+        const [reEarned] = await this.db
+          .update(schema.userAchievements)
+          .set({
+            status: "earned",
+            revokedAt: null,
+            revokedReason: null,
+            earnedAt,
+            definitionRevision: definition.revision,
+          })
+          .where(eq(schema.userAchievements.id, prior.id))
+          .returning();
+        return {
+          grant: this.toPublicGrant(reEarned!, definition),
+          created: true,
+        };
+      }
+      return {
+        grant: this.toPublicGrant(prior, definition),
+        created: false,
+      };
+    }
+
     const inserted = await this.db
       .insert(schema.userAchievements)
       .values({
@@ -380,11 +470,17 @@ export class AchievementService {
         reasonLabel: input.reason?.label ?? null,
         snapshot,
         metadata: input.metadata ?? null,
+        definitionRevision: definition.revision,
+        tier,
+        repeatIndex,
+        status: "earned",
       })
       .onConflictDoNothing({
         target: [
           schema.userAchievements.userId,
           schema.userAchievements.achievementDefinitionId,
+          schema.userAchievements.tier,
+          schema.userAchievements.repeatIndex,
         ],
       })
       .returning();
@@ -395,6 +491,8 @@ export class AchievementService {
         where: and(
           eq(schema.userAchievements.userId, input.recipientId),
           eq(schema.userAchievements.achievementDefinitionId, definition.id),
+          eq(schema.userAchievements.tier, tier),
+          eq(schema.userAchievements.repeatIndex, repeatIndex),
         ),
       });
       if (!existingGrant) {
@@ -464,9 +562,211 @@ export class AchievementService {
       where: and(
         eq(schema.userAchievements.userId, userId),
         eq(schema.userAchievements.achievementDefinitionId, definitionId),
+        eq(schema.userAchievements.status, "earned"),
       ),
     });
     return Boolean(row);
+  }
+
+  /**
+   * D-2: Soft revocation when qualifying consumption evidence is invalidated.
+   * Preserves provenance & revision; re-earning restores `status = 'earned'`.
+   */
+  async revokeAchievementSoft(
+    userId: string,
+    definitionId: string,
+    reason = "Qualifying consumption evidence was invalidated",
+  ): Promise<boolean> {
+    const updated = await this.db
+      .update(schema.userAchievements)
+      .set({
+        status: "revoked_soft",
+        revokedAt: new Date(),
+        revokedReason: reason,
+        showcased: false,
+      })
+      .where(
+        and(
+          eq(schema.userAchievements.userId, userId),
+          eq(schema.userAchievements.achievementDefinitionId, definitionId),
+          eq(schema.userAchievements.status, "earned"),
+        ),
+      )
+      .returning({ id: schema.userAchievements.id });
+    return updated.length > 0;
+  }
+
+  async setGrantHidden(
+    userId: string,
+    grantId: string,
+    hiddenByUser: boolean,
+  ): Promise<UserAchievementPublic> {
+    await this.requireEnabled();
+    const existing = await this.db.query.userAchievements.findFirst({
+      where: and(
+        eq(schema.userAchievements.id, grantId),
+        eq(schema.userAchievements.userId, userId),
+      ),
+    });
+    if (!existing) throw new NotFoundError("Achievement not found");
+    const [updated] = await this.db
+      .update(schema.userAchievements)
+      .set({
+        hiddenByUser,
+        ...(hiddenByUser ? { showcased: false } : {}),
+      })
+      .where(eq(schema.userAchievements.id, grantId))
+      .returning();
+    const def = await this.db.query.achievementDefinitions.findFirst({
+      where: eq(
+        schema.achievementDefinitions.id,
+        existing.achievementDefinitionId,
+      ),
+    });
+    return this.toPublicGrant(updated!, def);
+  }
+
+  async setGrantShowcase(
+    userId: string,
+    grantId: string,
+    showcased: boolean,
+    showcaseOrder: number | null = null,
+  ): Promise<UserAchievementPublic> {
+    await this.requireEnabled();
+    const existing = await this.db.query.userAchievements.findFirst({
+      where: and(
+        eq(schema.userAchievements.id, grantId),
+        eq(schema.userAchievements.userId, userId),
+      ),
+    });
+    if (!existing) throw new NotFoundError("Achievement not found");
+    if (showcased && (existing.status !== "earned" || existing.hiddenByUser)) {
+      throw new ForbiddenError(
+        "Only active, visible earned achievements can be showcased",
+      );
+    }
+    const [updated] = await this.db
+      .update(schema.userAchievements)
+      .set({
+        showcased,
+        showcaseOrder: showcased ? showcaseOrder : null,
+      })
+      .where(eq(schema.userAchievements.id, grantId))
+      .returning();
+    const def = await this.db.query.achievementDefinitions.findFirst({
+      where: eq(
+        schema.achievementDefinitions.id,
+        existing.achievementDefinitionId,
+      ),
+    });
+    return this.toPublicGrant(updated!, def);
+  }
+
+  async listShowcase(
+    context: GrantVisibilityContext,
+  ): Promise<UserAchievementPublic[]> {
+    const all = await this.listUserGrants({
+      ...context,
+      limit: 100,
+      offset: 0,
+    });
+    return all.items
+      .filter((g) => g.showcased && g.status === "earned" && !g.hiddenByUser)
+      .sort(
+        (a, b) =>
+          (a.showcaseOrder ?? 999) - (b.showcaseOrder ?? 999) ||
+          +new Date(b.earnedAt) - +new Date(a.earnedAt),
+      );
+  }
+
+  async listCollectionsProgress(context: GrantVisibilityContext): Promise<
+    Array<{
+      collectionKey: string;
+      total: number;
+      earned: number;
+      items: Array<{
+        definitionId: string;
+        key: string;
+        name: string;
+        description: string | null;
+        icon: string | null;
+        hidden: boolean;
+        earned: boolean;
+        tier: number | null;
+        earnedAt: string | null;
+      }>;
+    }>
+  > {
+    if (!(await this.isEnabled())) return [];
+    if (!context.viewerMaySeeProfile) return [];
+    const defs = await this.db
+      .select()
+      .from(schema.achievementDefinitions)
+      .where(eq(schema.achievementDefinitions.state, "active"));
+    const earnedGrants = await this.listUserGrants({
+      ...context,
+      limit: 100,
+      offset: 0,
+    });
+    const earnedByDef = new Map<string, UserAchievementPublic>();
+    for (const g of earnedGrants.items) {
+      if (g.status === "earned") {
+        const prev = earnedByDef.get(g.definitionId);
+        if (!prev || g.tier > prev.tier) earnedByDef.set(g.definitionId, g);
+      }
+    }
+
+    const groups = new Map<
+      string,
+      Array<{
+        definitionId: string;
+        key: string;
+        name: string;
+        description: string | null;
+        icon: string | null;
+        hidden: boolean;
+        earned: boolean;
+        tier: number | null;
+        earnedAt: string | null;
+      }>
+    >();
+
+    for (const def of defs) {
+      const colKey = def.collectionKey ?? "general";
+      if (
+        context.viewer.id !== context.ownerId &&
+        !(await this.viewerMaySeeGrant(context, {
+          sourceType: def.sourceType,
+          sourceId: def.sourceId,
+        } as GrantRow))
+      ) {
+        continue;
+      }
+      const grant = earnedByDef.get(def.id);
+      const isHiddenUndiscovered = def.hidden && !grant;
+      const list = groups.get(colKey) ?? [];
+      list.push({
+        definitionId: def.id,
+        key: def.key,
+        name: isHiddenUndiscovered ? "Undiscovered Achievement" : def.name,
+        description: isHiddenUndiscovered
+          ? "Keep exploring to unlock this hidden accomplishment."
+          : (def.description ?? null),
+        icon: isHiddenUndiscovered ? "Lock" : (def.icon ?? null),
+        hidden: def.hidden,
+        earned: Boolean(grant),
+        tier: grant?.tier ?? null,
+        earnedAt: grant?.earnedAt ?? null,
+      });
+      groups.set(colKey, list);
+    }
+
+    return [...groups.entries()].map(([collectionKey, items]) => ({
+      collectionKey,
+      total: items.length,
+      earned: items.filter((i) => i.earned).length,
+      items,
+    }));
   }
 
   /**
@@ -569,6 +869,7 @@ export class AchievementService {
     const visibilityCache = new Map<string, boolean>();
     const visible: GrantRow[] = [];
     for (const row of oldestFirst) {
+      if (row.status !== "earned" || row.hiddenByUser) continue;
       const cacheKey = `${row.sourceType}:${row.sourceId}`;
       let allowed = visibilityCache.get(cacheKey);
       if (allowed === undefined) {
@@ -624,6 +925,16 @@ export class AchievementService {
       userId: row.userId,
       definitionId: row.achievementDefinitionId,
       definitionKey: snapshot?.achievement.key ?? definition?.key ?? "",
+      definitionRevision: row.definitionRevision ?? 1,
+      tier: row.tier ?? 1,
+      repeatIndex: row.repeatIndex ?? 1,
+      status: (row.status ?? "earned") as UserAchievementPublic["status"],
+      revokedAt: row.revokedAt ? row.revokedAt.toISOString() : null,
+      revokedReason: row.revokedReason ?? null,
+      hiddenByUser: row.hiddenByUser ?? false,
+      showcased: row.showcased ?? false,
+      showcaseOrder: row.showcaseOrder ?? null,
+      collectionKey: definition?.collectionKey ?? null,
       name: snapshot?.achievement.name ?? definition?.name ?? "Achievement",
       description:
         snapshot?.achievement.description ?? definition?.description ?? null,

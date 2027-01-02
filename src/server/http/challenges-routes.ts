@@ -242,6 +242,159 @@ export async function registerChallengesRoutes(
     };
   });
 
+  app.get("/api/v1/challenges/:id/objectives/evaluated", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
+    await requireChallengesEnabled(ctx);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    return { data: await ctx.challenges.evaluateObjectivesDetailed(user, id) };
+  });
+
+  app.post("/api/v1/challenges/:id/assignments", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
+    await requireChallengesEnabled(ctx);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    return {
+      data: await ctx.challenges.assignObjective(user, id, request.body),
+    };
+  });
+
+  app.delete(
+    "/api/v1/challenges/:id/assignments/:assignmentId",
+    async (request) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
+      await requireChallengesEnabled(ctx);
+      const { id, assignmentId } = z
+        .object({ id: z.string().uuid(), assignmentId: z.string().uuid() })
+        .parse(request.params);
+      await ctx.challenges.removeAssignment(user, id, assignmentId);
+      return { data: { deleted: true } };
+    },
+  );
+
+  app.post("/api/v1/challenges/:id/manual-report", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
+    await requireChallengesEnabled(ctx);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    return { data: await ctx.challenges.reportManual(user, id, request.body) };
+  });
+
+  app.post(
+    "/api/v1/challenges/:id/assignments/:assignmentId/verify",
+    async (request) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
+      await requireChallengesEnabled(ctx);
+      const { id, assignmentId } = z
+        .object({ id: z.string().uuid(), assignmentId: z.string().uuid() })
+        .parse(request.params);
+      return {
+        data: await ctx.challenges.verifyAssignment(
+          user,
+          id,
+          assignmentId,
+          request.body,
+        ),
+      };
+    },
+  );
+
+  app.get("/api/v1/challenges/:id/leaderboard", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
+    await requireChallengesEnabled(ctx);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    return { data: await ctx.challenges.getLeaderboard(user, id) };
+  });
+
+  app.post("/api/v1/challenges/:id/leaderboard/opt-in", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
+    await requireChallengesEnabled(ctx);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    const body = z
+      .object({
+        optIn: z.boolean(),
+        teamName: z.string().max(80).nullable().optional(),
+      })
+      .parse(request.body);
+    return {
+      data: await ctx.challenges.setLeaderboardOptIn(
+        user,
+        id,
+        body.optIn,
+        body.teamName,
+      ),
+    };
+  });
+
+  app.get("/api/v1/challenges/:id/export", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
+    await requireChallengesEnabled(ctx);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    const { format } = z
+      .object({ format: z.enum(["yaml", "json"]).default("yaml") })
+      .parse(request.query);
+    return { data: await ctx.challenges.exportPortable(user, id, format) };
+  });
+
+  app.post("/api/v1/challenges/import/preview", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
+    await requireChallengesEnabled(ctx);
+    const { content } = z
+      .object({ content: z.string().min(1).max(200_000) })
+      .parse(request.body);
+    return { data: await ctx.challenges.previewImport(user, content) };
+  });
+
+  app.get("/api/v1/challenge-templates", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
+    await requireChallengesEnabled(ctx);
+    return { data: await ctx.challenges.listTemplates(user) };
+  });
+
+  app.post("/api/v1/challenge-templates", async (request, reply) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
+    await requireChallengesEnabled(ctx);
+    const created = await ctx.challenges.createTemplate(user, request.body);
+    reply.status(201);
+    return { data: created };
+  });
+
+  app.patch("/api/v1/challenge-templates/:templateId", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
+    await requireChallengesEnabled(ctx);
+    const { templateId } = z
+      .object({ templateId: z.string().uuid() })
+      .parse(request.params);
+    return {
+      data: await ctx.challenges.updateTemplate(user, templateId, request.body),
+    };
+  });
+
+  app.get(
+    "/api/v1/challenge-templates/:templateId/revisions",
+    async (request) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
+      await requireChallengesEnabled(ctx);
+      const { templateId } = z
+        .object({ templateId: z.string().uuid() })
+        .parse(request.params);
+      return {
+        data: await ctx.challenges.listTemplateRevisions(user, templateId),
+      };
+    },
+  );
+
   // Small 1.0 profile surface: active + completed challenge participation.
   // Challenge visibility is enforced inside the service.
   app.get("/api/v1/users/:userId/challenges", async (request) => {

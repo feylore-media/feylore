@@ -5,6 +5,7 @@ import type {
   BingoBoardView,
   ChallengeHub,
   ChallengeInvite,
+  ChallengeLeaderboardEntry,
   ChallengeRecord,
   ChallengeSocialSummary,
   QuestGraphView,
@@ -756,6 +757,10 @@ export function ChallengeDetailPage() {
   const { id } = useParams<{ id: string }>();
   const [detail, setDetail] = useState<ChallengeDetail | null>(null);
   const [participants, setParticipants] = useState<Participant[]>([]);
+  const [leaderboard, setLeaderboard] = useState<ChallengeLeaderboardEntry[]>(
+    [],
+  );
+  const [exportedText, setExportedText] = useState<string | null>(null);
   const [invites, setInvites] = useState<ChallengeInvite[]>([]);
   const [inviteQuery, setInviteQuery] = useState("");
   const [inviteResults, setInviteResults] = useState<UserSearchResult[]>([]);
@@ -773,6 +778,18 @@ export function ChallengeDetailPage() {
       ]);
       setDetail(detailResponse.data);
       setParticipants(participantsResponse.data);
+      if (detailResponse.data.competitionEnabled) {
+        try {
+          const lbRes = await api<{ data: ChallengeLeaderboardEntry[] }>(
+            `/challenges/${id}/leaderboard`,
+          );
+          setLeaderboard(lbRes.data);
+        } catch {
+          setLeaderboard([]);
+        }
+      } else {
+        setLeaderboard([]);
+      }
       if (detailResponse.data.canManage) {
         try {
           const invitesResponse = await api<{ data: ChallengeInvite[] }>(
@@ -827,6 +844,28 @@ export function ChallengeDetailPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function toggleLeaderboard(optIn: boolean) {
+    if (!id) return;
+    setBusy(true);
+    try {
+      await api(`/challenges/${id}/leaderboard/opt-in`, {
+        method: "POST",
+        body: JSON.stringify({ optIn }),
+      });
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function exportPortable(fmt: "yaml" | "json") {
+    if (!id) return;
+    const res = await api<{ data: { content: string } }>(
+      `/challenges/${id}/export?format=${fmt}`,
+    );
+    setExportedText(res.data.content);
   }
 
   async function searchUsers(query: string) {
@@ -899,6 +938,12 @@ export function ChallengeDetailPage() {
               {t("leave")}
             </Button>
           )}
+          <Button onClick={() => void exportPortable("yaml")} disabled={busy}>
+            Export YAML
+          </Button>
+          <Button onClick={() => void exportPortable("json")} disabled={busy}>
+            Export JSON
+          </Button>
           {detail.canManage && (
             <>
               <Link to={`/challenges/${detail.id}/edit`}>
@@ -954,6 +999,93 @@ export function ChallengeDetailPage() {
             </div>
           </section>
         )
+      )}
+
+      {detail.collaborativeSummary && (
+        <section className={styles.detailProgress}>
+          <div>
+            <h2 className={styles.sectionTitle}>Collective Progress</h2>
+            <div className={styles.bigProgress}>
+              {detail.collaborativeSummary.current}{" "}
+              <span className={styles.detailMeta}>
+                of {detail.collaborativeSummary.target} ·{" "}
+                {detail.collaborativeSummary.contributorCount} contributors
+              </span>
+            </div>
+            <div
+              className={styles.progressTrack}
+              aria-label={`${detail.collaborativeSummary.percentage}%`}
+            >
+              <div
+                className={styles.progressFill}
+                style={{
+                  width: `${Math.max(0, Math.min(100, detail.collaborativeSummary.percentage))}%`,
+                }}
+              />
+            </div>
+          </div>
+        </section>
+      )}
+
+      {detail.competitionEnabled && (
+        <section className={styles.section}>
+          <div className={styles.cardHeader}>
+            <h2 className={styles.sectionTitle}>Leaderboard (Opt-in)</h2>
+            {participation && participation.state !== "left" && (
+              <Button
+                variant={participation.leaderboardOptIn ? undefined : "primary"}
+                disabled={busy}
+                onClick={() =>
+                  void toggleLeaderboard(!participation.leaderboardOptIn)
+                }
+              >
+                {participation.leaderboardOptIn
+                  ? "Withdraw from Leaderboard"
+                  : "Opt in to Leaderboard"}
+              </Button>
+            )}
+          </div>
+          {leaderboard.length > 0 ? (
+            <ul className={styles.ruleList}>
+              {leaderboard.map((entry) => (
+                <li className={styles.ruleItem} key={entry.userId}>
+                  <strong>
+                    #{entry.rank} {entry.displayName}
+                  </strong>
+                  <span className={styles.detailMeta}>
+                    {entry.teamName ? ` (${entry.teamName})` : ""} ·{" "}
+                    {entry.completedObjectives}/{entry.totalObjectives} (
+                    {entry.percentage}%)
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className={styles.detailMeta}>
+              No participants have opted in to the leaderboard yet.
+            </p>
+          )}
+        </section>
+      )}
+
+      {exportedText && (
+        <section className={styles.section}>
+          <div className={styles.cardHeader}>
+            <h2 className={styles.sectionTitle}>Portable Definition</h2>
+            <Button onClick={() => setExportedText(null)}>Close</Button>
+          </div>
+          <pre
+            style={{
+              overflowX: "auto",
+              padding: "var(--space-3)",
+              background: "var(--color-surface-recessed)",
+              borderRadius: "var(--radius-md)",
+              fontSize: "var(--font-size-xs)",
+            }}
+          >
+            {exportedText}
+          </pre>
+        </section>
       )}
 
       <section className={styles.section}>

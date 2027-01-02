@@ -216,6 +216,7 @@ export const userIntegrationTestFiles = [
   "tests/social-acceptance.test.ts",
   "tests/stats-api.test.ts",
   "tests/wave0-foundation-acceptance.test.ts",
+  "tests/module18-acceptance.test.ts",
   "tests/theme-persistence.test.ts",
   "tests/user-lifecycle.test.ts",
   "tests/user-preference-json-atomicity.test.ts",

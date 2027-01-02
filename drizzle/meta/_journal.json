@@ -253,6 +253,13 @@
       "when": 1800096000000,
       "tag": "0035_wave0_consumption_stats_and_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1800182400000,
+      "tag": "0036_module18_challenges_achievements_and_taxonomy",
+      "breakpoints": true
     }
   ]
 }

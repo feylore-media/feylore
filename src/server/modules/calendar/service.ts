@@ -4,6 +4,7 @@ import * as schema from "../../db/schema.js";
 import type { AuthUser } from "../authorization/service.js";
 import { ClubUpcomingService } from "../clubs/upcoming.js";
 import type { GoalService } from "../goals/service.js";
+import type { ChallengeService } from "../challenges/service.js";
 import { PERMISSIONS } from "../../../shared/permissions.js";
 import {
   CALENDAR_DOMAINS,
@@ -189,6 +190,7 @@ export class CalendarService {
     private readonly db: Database,
     private readonly clubUpcoming: ClubUpcomingService,
     private readonly goals?: GoalService,
+    private readonly challenges?: ChallengeService,
   ) {}
 
   async list(
@@ -249,6 +251,13 @@ export class CalendarService {
       ) {
         jobs.push(this.goalDeadlines(user, from, to));
       }
+      if (
+        this.challenges &&
+        (domains === null || domains.includes("challenge")) &&
+        user.permissions.has(PERMISSIONS.CHALLENGES_READ)
+      ) {
+        jobs.push(this.challengeMilestones(user, from, to));
+      }
       const results = await Promise.all(jobs);
       for (const group of results) events.push(...group);
     }
@@ -303,6 +312,93 @@ export class CalendarService {
         discoveredAt: goal.createdAt,
         updatedAt: goal.updatedAt,
       });
+    }
+    return events;
+  }
+
+  private async challengeMilestones(
+    user: AuthUser,
+    from: string,
+    to: string,
+  ): Promise<UpcomingEvent[]> {
+    if (!this.challenges) return [];
+    let accessible: Awaited<ReturnType<ChallengeService["listAccessible"]>>;
+    try {
+      accessible = await this.challenges.listAccessible(user);
+    } catch {
+      return [];
+    }
+    const events: UpcomingEvent[] = [];
+    for (const ch of accessible) {
+      if (ch.effectiveState === "cancelled" || ch.effectiveState === "draft") {
+        continue;
+      }
+      const startDay = ch.startsAt.slice(0, 10);
+      if (startDay >= from && startDay <= to) {
+        events.push({
+          id: `challenge:start:${ch.id}:${startDay}`,
+          domain: "challenge",
+          kind: "challenge.start",
+          startsAt: ch.startsAt,
+          endsAt: ch.startsAt,
+          datePrecision: "day",
+          releaseDate: startDay,
+          releaseEndDate: null,
+          releaseBucket: startDay,
+          releaseWindowLabel: null,
+          timezone: null,
+          label: `Challenge starts: ${ch.title}`,
+          title: ch.title,
+          href: `/challenges/${ch.id}`,
+          description: ch.description,
+          artworkFileId: null,
+          workId: null,
+          expressionId: null,
+          manifestationId: null,
+          people: [],
+          series: [],
+          reasons: [ch.clubId ? "Club challenge" : "Challenge start"],
+          userIntent: null,
+          status: "confirmed",
+          source: ch.clubId ? "club" : "library",
+          discoveredAt: ch.createdAt,
+          updatedAt: ch.updatedAt,
+        });
+      }
+      const endDay = ch.endsAt.slice(0, 10);
+      if (endDay >= from && endDay <= to) {
+        events.push({
+          id: `challenge:deadline:${ch.id}:${endDay}`,
+          domain: "challenge",
+          kind: "challenge.deadline",
+          startsAt: ch.endsAt,
+          endsAt: ch.endsAt,
+          datePrecision: "day",
+          releaseDate: endDay,
+          releaseEndDate: null,
+          releaseBucket: endDay,
+          releaseWindowLabel: null,
+          timezone: null,
+          label: `Challenge ends: ${ch.title}`,
+          title: ch.title,
+          href: `/challenges/${ch.id}`,
+          description: ch.description,
+          artworkFileId: null,
+          workId: null,
+          expressionId: null,
+          manifestationId: null,
+          people: [],
+          series: [],
+          reasons: [
+            ch.clubId ? "Club challenge deadline" : "Challenge deadline",
+          ],
+          userIntent: null,
+          status: "confirmed",
+          source: ch.clubId ? "club" : "library",
+          discoveredAt: ch.createdAt,
+          updatedAt: ch.updatedAt,
+        });
+      }
     }
     return events;
   }

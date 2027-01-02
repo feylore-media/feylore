@@ -67,6 +67,26 @@ export const achievementDefineSchema = z.object({
   /** Optional presentation metadata owned by the definition (colors, badges). */
   presentation: z.record(z.string(), z.unknown()).nullish(),
   source: achievementSourceSchema,
+  tierMode: z.enum(["single", "tiered"]).default("single"),
+  tiers: z
+    .array(
+      z.object({
+        tier: z.number().int().positive(),
+        key: z.string().min(1).max(60),
+        name: z.string().min(1).max(120),
+        threshold: z.number().int().positive(),
+        icon: z.string().max(120).optional(),
+        emblemColor: z.string().max(40).optional(),
+      }),
+    )
+    .nullable()
+    .optional(),
+  repeatable: z.boolean().default(false),
+  hidden: z.boolean().default(false),
+  seasonalStartsAt: z.string().datetime().nullable().optional(),
+  seasonalEndsAt: z.string().datetime().nullable().optional(),
+  collectionKey: z.string().max(80).nullable().optional(),
+  rule: z.record(z.string(), z.unknown()).nullable().optional(),
 });
 
 export const achievementDefinitionUpdateSchema = z.object({
@@ -78,6 +98,24 @@ export const achievementDefinitionUpdateSchema = z.object({
     .optional(),
   icon: z.string().max(ACHIEVEMENT_ICON_MAX).nullable().optional(),
   presentation: z.record(z.string(), z.unknown()).nullable().optional(),
+  tiers: z
+    .array(
+      z.object({
+        tier: z.number().int().positive(),
+        key: z.string().min(1).max(60),
+        name: z.string().min(1).max(120),
+        threshold: z.number().int().positive(),
+        icon: z.string().max(120).optional(),
+        emblemColor: z.string().max(40).optional(),
+      }),
+    )
+    .nullable()
+    .optional(),
+  hidden: z.boolean().optional(),
+  seasonalStartsAt: z.string().datetime().nullable().optional(),
+  seasonalEndsAt: z.string().datetime().nullable().optional(),
+  collectionKey: z.string().max(80).nullable().optional(),
+  rule: z.record(z.string(), z.unknown()).nullable().optional(),
 });
 
 export const achievementReasonSchema = z.object({
@@ -128,6 +166,22 @@ export interface AchievementDefinitionPublic {
   sourceId: string;
   sourceLabel: string | null;
   state: AchievementDefinitionState;
+  revision: number;
+  tierMode: "single" | "tiered";
+  tiers: Array<{
+    tier: number;
+    key: string;
+    name: string;
+    threshold: number;
+    icon?: string;
+    emblemColor?: string;
+  }> | null;
+  repeatable: boolean;
+  hidden: boolean;
+  seasonalStartsAt: string | null;
+  seasonalEndsAt: string | null;
+  collectionKey: string | null;
+  rule: Record<string, unknown> | null;
   createdByUserId: string | null;
   createdAt: string;
   updatedAt: string;
@@ -143,6 +197,16 @@ export interface UserAchievementPublic {
   userId: string;
   definitionId: string;
   definitionKey: string;
+  definitionRevision: number;
+  tier: number;
+  repeatIndex: number;
+  status: "earned" | "revoked_soft";
+  revokedAt: string | null;
+  revokedReason: string | null;
+  hiddenByUser: boolean;
+  showcased: boolean;
+  showcaseOrder: number | null;
+  collectionKey: string | null;
   name: string;
   description: string | null;
   icon: string | null;

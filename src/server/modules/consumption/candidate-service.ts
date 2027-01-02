@@ -7,6 +7,7 @@ import type {
   GoalPeriod,
 } from "../../../shared/goal-registry.js";
 import { comicGoalProvider } from "../comics/goal-provider.js";
+import { SubjectTaxonomyService } from "../metadata/taxonomy-service.js";
 
 function inPeriod(value: Date, period: GoalPeriod): boolean {
   if (period.startsAt && value < new Date(period.startsAt)) return false;
@@ -870,6 +871,8 @@ export class ConsumptionCandidateService {
     // Build attribute lookup maps per `${workType}:${workId}`
     const titles = new Map<string, string>();
     const genresMap = new Map<string, string[]>();
+    const moodsMap = new Map<string, string[]>();
+    const themesMap = new Map<string, string[]>();
     const creatorIdsMap = new Map<string, string[]>();
     const creatorNamesMap = new Map<string, string[]>();
     const seriesMap = new Map<string, string[]>();
@@ -877,6 +880,45 @@ export class ConsumptionCandidateService {
     const runtimeMinutesMap = new Map<string, number>();
     const pagesMap = new Map<string, number>();
     const countryMap = new Map<string, string[]>();
+    const countryCodeMap = new Map<string, string[]>();
+
+    const allCollectedSubjectIds = [
+      ...bookIds,
+      ...comicIds,
+      ...audiobookIds,
+      ...movieIds,
+      ...showIds,
+      ...episodeIds,
+      ...podcastShowIds,
+      ...albumIds,
+      ...trackIds,
+    ];
+    const sharedTaxonomy = await new SubjectTaxonomyService(
+      this.db,
+    ).getSubjectTaxonomyBatch(allCollectedSubjectIds);
+    for (const [k, vals] of sharedTaxonomy.countries) {
+      for (const v of vals) {
+        const list = countryMap.get(k) ?? [];
+        if (!list.includes(v)) list.push(v);
+        countryMap.set(k, list);
+      }
+    }
+    for (const [k, vals] of sharedTaxonomy.countryCodes) {
+      for (const v of vals) {
+        const list = countryCodeMap.get(k) ?? [];
+        if (!list.includes(v)) list.push(v);
+        countryCodeMap.set(k, list);
+      }
+    }
+    for (const [k, vals] of sharedTaxonomy.moods) moodsMap.set(k, vals);
+    for (const [k, vals] of sharedTaxonomy.themes) themesMap.set(k, vals);
+    for (const [k, vals] of sharedTaxonomy.genres) {
+      for (const v of vals) {
+        const list = genresMap.get(k) ?? [];
+        if (!list.includes(v)) list.push(v);
+        genresMap.set(k, list);
+      }
+    }
 
     const pushUnique = (
       map: Map<string, string[]>,
@@ -1006,6 +1048,11 @@ export class ConsumptionCandidateService {
         if (creatorNamesMap.has(key)) {
           c.attributes.creator = creatorNamesMap.get(key);
         }
+        if (countryMap.has(key)) c.attributes.country = countryMap.get(key);
+        if (countryCodeMap.has(key))
+          c.attributes.countryCodes = countryCodeMap.get(key);
+        if (moodsMap.has(key)) c.attributes.mood = moodsMap.get(key);
+        if (themesMap.has(key)) c.attributes.theme = themesMap.get(key);
       }
     }
 
@@ -1171,6 +1218,9 @@ export class ConsumptionCandidateService {
         consumedPages: pagesMap.get(key) ?? null,
         creatorCountries: countries,
         country: countries,
+        countryCodes: countryCodeMap.get(key) ?? [],
+        mood: moodsMap.get(key) ?? [],
+        theme: themesMap.get(key) ?? [],
         owned: ownedWorks.has(key),
         shelf: shelvesBySubject.get(key) ?? [],
         universe: universesBySubject.get(key) ?? [],

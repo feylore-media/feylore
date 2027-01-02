@@ -308,6 +308,21 @@ export function HomeWidgetBoard({
         return <HomeUpcoming events={upcoming} />;
       case "feylore.goals":
         return <HomeGoalsPreview goals={sections.goals ?? []} />;
+      case "feylore.reading-challenge-bingo":
+      case "feylore.challenges":
+        return (
+          <div style={{ padding: "var(--space-2)" }}>
+            <a href="/challenges">
+              View active challenges &amp; Bingo boards →
+            </a>
+          </div>
+        );
+      case "feylore.achievements":
+        return (
+          <div style={{ padding: "var(--space-2)" }}>
+            <a href="/achievements">View collectible achievements →</a>
+          </div>
+        );
       default:
         return null;
     }

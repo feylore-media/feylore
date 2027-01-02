@@ -531,7 +531,9 @@ function FeaturedFriendsRenderer({ data }: ArtifactRendererProps) {
                       displayName: name,
                       cosmetics:
                         (friend.cosmetics as
-                          | Parameters<typeof ProfileName>[0]["user"]["cosmetics"]
+                          | Parameters<
+                              typeof ProfileName
+                            >[0]["user"]["cosmetics"]
                           | undefined) ?? null,
                     }}
                     size="sm"
@@ -820,7 +822,8 @@ export const ARTIFACT_REGISTRY: Record<
     label: "Shared journal & quotes",
     allowedSizes: ["medium", "wide"],
     render: (props) => JournalHighlightsRenderer(props),
-    configHint: "Shows shared journal quotes and notes respecting entry visibility.",
+    configHint:
+      "Shows shared journal quotes and notes respecting entry visibility.",
   },
   "featured-friends": {
     type: "featured-friends",
@@ -849,6 +852,34 @@ export const ARTIFACT_REGISTRY: Record<
     allowedSizes: ["small", "medium"],
     render: (props) => StatsRenderer(props),
     configHint: "Counts and consumption summary, no decorative dashboard.",
+  },
+  "reading-challenge-bingo": {
+    type: "reading-challenge-bingo",
+    label: "Challenge Bingo",
+    allowedSizes: ["medium", "wide"],
+    render: ({ data }) => {
+      const items = asItems(data);
+      if (items.length === 0) return null;
+      return (
+        <ul className={styles.statGrid}>
+          {items.slice(0, 3).map((item) => {
+            const cid = str(item.id, "");
+            const title = str(item.title, "Bingo Challenge");
+            const squaresCompleted = Number(item.squaresCompleted ?? 0);
+            const squaresTotal = Number(item.squaresTotal ?? 0);
+            return (
+              <li key={cid} className={styles.statCard}>
+                <Link to={`/challenges/${cid}`}>{title}</Link>
+                <p className={styles.artifactMeta}>
+                  {squaresCompleted}/{squaresTotal} squares
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+      );
+    },
+    configHint: "Displays active Bingo challenge progress.",
   },
 };
 

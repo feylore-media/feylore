@@ -1479,6 +1479,24 @@ export const achievementDefinitions = pgTable(
       onDelete: "set null",
     }),
     state: text("state").notNull().default("active"),
+    revision: integer("revision").notNull().default(1),
+    tierMode: text("tier_mode").notNull().default("single"),
+    tiersJson: jsonb("tiers_json").$type<
+      Array<{
+        tier: number;
+        key: string;
+        name: string;
+        threshold: number;
+        icon?: string;
+        emblemColor?: string;
+      }>
+    >(),
+    repeatable: boolean("repeatable").notNull().default(false),
+    hidden: boolean("hidden").notNull().default(false),
+    seasonalStartsAt: timestamp("seasonal_starts_at", { withTimezone: true }),
+    seasonalEndsAt: timestamp("seasonal_ends_at", { withTimezone: true }),
+    collectionKey: text("collection_key"),
+    ruleJson: jsonb("rule_json").$type<Record<string, unknown>>(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -1518,15 +1536,31 @@ export const userAchievements = pgTable(
     reasonLabel: text("reason_label"),
     snapshot: jsonb("snapshot").$type<Record<string, unknown>>(),
     metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+    definitionRevision: integer("definition_revision").notNull().default(1),
+    tier: integer("tier").notNull().default(1),
+    repeatIndex: integer("repeat_index").notNull().default(1),
+    status: text("status").notNull().default("earned"),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revokedReason: text("revoked_reason"),
+    hiddenByUser: boolean("hidden_by_user").notNull().default(false),
+    showcased: boolean("showcased").notNull().default(false),
+    showcaseOrder: integer("showcase_order"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
   (t) => [
-    uniqueIndex("user_achievement_definition_unique").on(
+    uniqueIndex("user_achievement_grant_unique").on(
       t.userId,
       t.achievementDefinitionId,
+      t.tier,
+      t.repeatIndex,
     ),
+    index("user_achievement_showcase_idx")
+      .on(t.userId, t.showcased, t.showcaseOrder)
+      .where(
+        sql`${t.showcased} = true AND ${t.status} = 'earned' AND ${t.hiddenByUser} = false`,
+      ),
     index("user_achievement_user_earned_idx").on(t.userId, t.earnedAt),
     index("user_achievement_definition_idx").on(t.achievementDefinitionId),
     index("user_achievement_source_idx").on(t.sourceType, t.sourceId),
@@ -5791,7 +5825,7 @@ export const metadataVocabularyTerms = pgTable(
   (t) => [
     check(
       "metadata_vocabulary_terms_kind_check",
-      sql`${t.kind} IN ('genre', 'tag')`,
+      sql`${t.kind} IN ('genre', 'tag', 'mood', 'theme')`,
     ),
     index("metadata_vocabulary_terms_kind_parent_idx").on(t.kind, t.parentId),
     uniqueIndex("metadata_vocabulary_terms_unique_name").on(
@@ -5803,6 +5837,65 @@ export const metadataVocabularyTerms = pgTable(
       t.kind,
       t.slug,
     ),
+  ],
+);
+
+export const subjectTaxonomyTerms = pgTable(
+  "subject_taxonomy_terms",
+  {
+    id: uuid("id").primaryKey(),
+    subjectType: text("subject_type").notNull(),
+    subjectId: text("subject_id").notNull(),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => metadataVocabularyTerms.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    provenance: text("provenance").notNull().default("provider"),
+    sourceProvider: text("source_provider"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      "subject_taxonomy_terms_kind_check",
+      sql`${t.kind} IN ('genre', 'tag', 'mood', 'theme')`,
+    ),
+    uniqueIndex("subject_taxonomy_terms_unique").on(
+      t.subjectType,
+      t.subjectId,
+      t.termId,
+    ),
+    index("subject_taxonomy_terms_subject_idx").on(
+      t.subjectType,
+      t.subjectId,
+      t.kind,
+    ),
+    index("subject_taxonomy_terms_term_idx").on(t.termId),
+  ],
+);
+
+export const subjectCountries = pgTable(
+  "subject_countries",
+  {
+    id: uuid("id").primaryKey(),
+    subjectType: text("subject_type").notNull(),
+    subjectId: text("subject_id").notNull(),
+    countryCode: text("country_code").notNull(),
+    countryName: text("country_name").notNull(),
+    provenance: text("provenance").notNull().default("provider"),
+    sourceProvider: text("source_provider"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("subject_countries_unique").on(
+      t.subjectType,
+      t.subjectId,
+      t.countryCode,
+    ),
+    index("subject_countries_subject_idx").on(t.subjectType, t.subjectId),
   ],
 );
 
@@ -6891,6 +6984,66 @@ export const challengeParticipantStateEnum = pgEnum(
   ["joined", "left", "completed"],
 );
 
+export const challengeTemplates = pgTable(
+  "challenge_templates",
+  {
+    id: uuid("id").primaryKey(),
+    creatorUserId: uuid("creator_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    slug: text("slug").notNull().unique(),
+    title: text("title").notNull(),
+    description: text("description"),
+    format: challengeFormatEnum("format").notNull().default("simple"),
+    visibility: text("visibility").notNull().default("private"),
+    currentRevision: integer("current_revision").notNull().default(1),
+    definitionJson: jsonb("definition_json")
+      .$type<Record<string, unknown>>()
+      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      "challenge_templates_visibility_check",
+      sql`${t.visibility} IN ('private', 'app', 'public')`,
+    ),
+    index("challenge_templates_creator_idx").on(t.creatorUserId),
+    index("challenge_templates_visibility_idx").on(t.visibility),
+  ],
+);
+
+export const challengeTemplateRevisions = pgTable(
+  "challenge_template_revisions",
+  {
+    id: uuid("id").primaryKey(),
+    templateId: uuid("template_id")
+      .notNull()
+      .references(() => challengeTemplates.id, { onDelete: "cascade" }),
+    revision: integer("revision").notNull(),
+    changelog: text("changelog"),
+    definitionJson: jsonb("definition_json")
+      .$type<Record<string, unknown>>()
+      .notNull(),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("challenge_template_revisions_unique").on(
+      t.templateId,
+      t.revision,
+    ),
+  ],
+);
+
 export const challenges = pgTable(
   "challenges",
   {
@@ -6910,6 +7063,20 @@ export const challenges = pgTable(
     joinPolicy: challengeJoinPolicyEnum("join_policy")
       .notNull()
       .default("open"),
+    participationMode: text("participation_mode")
+      .notNull()
+      .default("shared_individual"),
+    exclusivityMode: text("exclusivity_mode").notNull().default("allow_reuse"),
+    competitionEnabled: boolean("competition_enabled").notNull().default(false),
+    templateId: uuid("template_id").references(() => challengeTemplates.id, {
+      onDelete: "set null",
+    }),
+    templateRevision: integer("template_revision"),
+    sourceOrderId: uuid("source_order_id").references(() => mediaOrders.id, {
+      onDelete: "set null",
+    }),
+    sourceScopeType: text("source_scope_type"),
+    sourceScopeId: text("source_scope_id"),
     state: challengeStateEnum("state").notNull().default("draft"),
     startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
     endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
@@ -6947,6 +7114,12 @@ export const challengeObjectives = pgTable(
     basis: text("basis").notNull().default("completed"),
     domains: jsonb("domains").$type<string[]>().notNull().default([]),
     rule: jsonb("rule").$type<Record<string, unknown>>(),
+    allowManualVerification: boolean("allow_manual_verification")
+      .notNull()
+      .default(false),
+    requireOrganizerVerification: boolean("require_organizer_verification")
+      .notNull()
+      .default(false),
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -6973,6 +7146,8 @@ export const challengeParticipants = pgTable(
       .defaultNow(),
     leftAt: timestamp("left_at", { withTimezone: true }),
     completedAt: timestamp("completed_at", { withTimezone: true }),
+    leaderboardOptIn: boolean("leaderboard_opt_in").notNull().default(false),
+    teamName: text("team_name"),
   },
   (t) => [
     primaryKey({ columns: [t.challengeId, t.userId] }),
@@ -6982,6 +7157,56 @@ export const challengeParticipants = pgTable(
       t.challengeId,
       t.state,
     ),
+  ],
+);
+
+export const challengeObjectiveAssignments = pgTable(
+  "challenge_objective_assignments",
+  {
+    id: uuid("id").primaryKey(),
+    challengeId: uuid("challenge_id")
+      .notNull()
+      .references(() => challenges.id, { onDelete: "cascade" }),
+    objectiveId: uuid("objective_id")
+      .notNull()
+      .references(() => challengeObjectives.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    workType: text("work_type").notNull(),
+    workId: text("work_id").notNull(),
+    occurrenceId: uuid("occurrence_id").references(
+      () => consumptionOccurrences.id,
+      { onDelete: "set null" },
+    ),
+    pinned: boolean("pinned").notNull().default(false),
+    verificationStatus: text("verification_status")
+      .notNull()
+      .default("auto_verified"),
+    verifiedByUserId: uuid("verified_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    provenanceNote: text("provenance_note"),
+    assignedAt: timestamp("assigned_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      "challenge_obj_assign_verif_check",
+      sql`${t.verificationStatus} IN ('auto_verified', 'user_reported', 'organizer_verified', 'pending_review')`,
+    ),
+    uniqueIndex("challenge_obj_assign_unique").on(
+      t.challengeId,
+      t.userId,
+      t.objectiveId,
+      t.workType,
+      t.workId,
+    ),
+    index("challenge_obj_assign_user_idx").on(t.challengeId, t.userId),
   ],
 );
 

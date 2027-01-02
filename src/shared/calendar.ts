@@ -14,6 +14,7 @@ export const CALENDAR_DOMAINS: readonly CalendarDomain[] = [
   "club",
   "ttrpg",
   "goal",
+  "challenge",
 ];
 
 export const CALENDAR_SOURCES: readonly CalendarSourceId[] = [

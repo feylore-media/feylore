@@ -1152,7 +1152,7 @@ V2 primarily expands the social, personalization, integration, and library-manag
 
 ### Social, profiles, and community
 
-- **Challenges (V1 Module 18 — Reconciled from V2)** — shared, personal, collaborative, and Club challenges built on `ConsumptionCandidateService` and the shared evaluation contract ([EVALUATION-CONTRACT.md](EVALUATION-CONTRACT.md)), including Bingo boards, Quest maps, checklists, sequential Order challenges, portable definitions, and Profile/Home/Calendar/Club integration. Wave 0 shared foundation corrections are complete; full Module 18 implementation and acceptance remain pending. Cross-instance federated challenge transport remains V2.
+- **Challenges & Achievements (V1 Module 18 — Verified & Accepted)** — shared, personal, collaborative, and Club challenges built on `ConsumptionCandidateService` and [EVALUATION-CONTRACT.md](EVALUATION-CONTRACT.md), including Bingo boards with `distinct_per_objective` pinning, Quest maps & Order-based sequential challenges, YAML/JSON templates & import preview, collectible tiered/repeatable/seasonal/hidden achievements (`/achievements`) with D-2 soft revocation & Profile showcases, opt-in leaderboards, and Home/Profile/Calendar/Club integration. Cross-instance federated challenge transport remains V2. Full **Module 19 (Personal Stats)** remains pending review.
 - **Buddy Reads / Watches / Listens** — lightweight temporary shared-consumption spaces for small groups that do not require creating a permanent Club. Shared progress, spoiler-safe discussion, and a completed-history artifact.
 - **Advanced Clubs**
 

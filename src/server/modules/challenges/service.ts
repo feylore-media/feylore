@@ -49,7 +49,6 @@ import {
   type QuestNodeState,
 } from "../../../shared/challenges.js";
 import {
-  aggregateGoalCandidates,
   evaluateCandidate,
   type GoalCandidate,
   type GoalProgress,
@@ -68,6 +67,22 @@ import type { AchievementService } from "../achievements/service.js";
 import type { DomainEventBus } from "../notifications/events.js";
 import type { SystemSettingsService } from "../settings/system-service.js";
 import type { ClubService } from "../clubs/service.js";
+import {
+  assignObjectiveWork,
+  buildSequentialQuestFromOrder,
+  computeCollaborativeSummary,
+  createChallengeTemplate,
+  evaluateObjectivesWithAssignments,
+  exportChallengeAsPortable,
+  getChallengeLeaderboard,
+  listChallengeTemplates,
+  listTemplateRevisions,
+  previewPortableChallengeImport,
+  removeObjectiveAssignment,
+  reportManualObjective,
+  updateChallengeTemplate,
+  verifyObjectiveAssignment,
+} from "./m18-extensions.js";
 
 type ChallengeRow = typeof schema.challenges.$inferSelect;
 type ObjectiveRow = typeof schema.challengeObjectives.$inferSelect;
@@ -100,6 +115,8 @@ function toObjective(row: ObjectiveRow): ChallengeObjective {
     basis: (row.basis as ChallengeObjective["basis"]) ?? "completed",
     domains: row.domains ?? [],
     rule: (row.rule as ChallengeObjective["rule"]) ?? undefined,
+    allowManualVerification: row.allowManualVerification ?? false,
+    requireOrganizerVerification: row.requireOrganizerVerification ?? false,
     sortOrder: row.sortOrder,
     createdAt: row.createdAt.toISOString(),
   };
@@ -498,6 +515,19 @@ export class ChallengeService {
       clubId: row.clubId ?? null,
       visibility: row.visibility as ChallengeRecord["visibility"],
       joinPolicy: row.joinPolicy as ChallengeRecord["joinPolicy"],
+      participationMode: (row.participationMode ??
+        "shared_individual") as ChallengeRecord["participationMode"],
+      exclusivityMode: (row.exclusivityMode ??
+        (row.format === "bingo"
+          ? "distinct_per_objective"
+          : "allow_reuse")) as ChallengeRecord["exclusivityMode"],
+      competitionEnabled: row.competitionEnabled ?? false,
+      templateId: row.templateId ?? null,
+      templateRevision: row.templateRevision ?? null,
+      sourceOrderId: row.sourceOrderId ?? null,
+      sourceScopeType:
+        (row.sourceScopeType as ChallengeRecord["sourceScopeType"]) ?? null,
+      sourceScopeId: row.sourceScopeId ?? null,
       state: row.state as ChallengeState,
       startsAt: row.startsAt.toISOString(),
       endsAt: row.endsAt.toISOString(),
@@ -816,6 +846,26 @@ export class ChallengeService {
       );
     }
 
+    const participationMode =
+      parsed.participationMode ??
+      (clubId
+        ? "club"
+        : parsed.visibility === "private"
+          ? "personal"
+          : "shared_individual");
+    const exclusivityMode =
+      parsed.exclusivityMode ??
+      (parsed.format === "bingo" ? "distinct_per_objective" : "allow_reuse");
+
+    // If sourceOrderId is provided for a quest without an explicit graph, build it from the Order
+    let resolvedQuest = parsed.quest;
+    if (parsed.format === "quest" && parsed.sourceOrderId && !resolvedQuest) {
+      resolvedQuest = await buildSequentialQuestFromOrder(
+        this.db,
+        parsed.sourceOrderId,
+      );
+    }
+
     const id = generateId();
     await this.db.transaction(async (tx) => {
       await tx.insert(schema.challenges).values({
@@ -827,6 +877,14 @@ export class ChallengeService {
         clubId,
         visibility: parsed.visibility,
         joinPolicy,
+        participationMode,
+        exclusivityMode,
+        competitionEnabled: parsed.competitionEnabled ?? false,
+        templateId: parsed.templateId ?? null,
+        templateRevision: parsed.templateRevision ?? null,
+        sourceOrderId: parsed.sourceOrderId ?? null,
+        sourceScopeType: parsed.sourceScopeType ?? null,
+        sourceScopeId: parsed.sourceScopeId ?? null,
         state: "draft",
         startsAt,
         endsAt,
@@ -834,7 +892,7 @@ export class ChallengeService {
       if (parsed.format === "bingo") {
         await this.insertBingoBoard(id, parsed.board!, tx);
       } else if (parsed.format === "quest") {
-        await this.insertQuestGraph(id, parsed.quest!, tx);
+        await this.insertQuestGraph(id, resolvedQuest!, tx);
       } else {
         let sortOrder = 0;
         for (const objective of parsed.objectives) {
@@ -848,6 +906,9 @@ export class ChallengeService {
             basis: objective.basis,
             domains: objective.domains,
             rule: (objective.rule ?? null) as Record<string, unknown> | null,
+            allowManualVerification: objective.allowManualVerification ?? false,
+            requireOrganizerVerification:
+              objective.requireOrganizerVerification ?? false,
             sortOrder: sortOrder++,
           });
         }
@@ -957,6 +1018,10 @@ export class ChallengeService {
             string,
             unknown
           > | null,
+          allowManualVerification:
+            square.objective.allowManualVerification ?? false,
+          requireOrganizerVerification:
+            square.objective.requireOrganizerVerification ?? false,
           sortOrder: square.position,
         });
       }
@@ -1045,6 +1110,10 @@ export class ChallengeService {
           basis: node.objective.basis,
           domains: node.objective.domains,
           rule: (node.objective.rule ?? null) as Record<string, unknown> | null,
+          allowManualVerification:
+            node.objective.allowManualVerification ?? false,
+          requireOrganizerVerification:
+            node.objective.requireOrganizerVerification ?? false,
           sortOrder: sortOrder++,
         });
       }
@@ -1236,6 +1305,15 @@ export class ChallengeService {
             challenge.visibility) as ChallengeRecord["visibility"],
           joinPolicy: (parsed.joinPolicy ??
             challenge.joinPolicy) as ChallengeRecord["joinPolicy"],
+          ...(parsed.participationMode !== undefined
+            ? { participationMode: parsed.participationMode }
+            : {}),
+          ...(parsed.exclusivityMode !== undefined
+            ? { exclusivityMode: parsed.exclusivityMode }
+            : {}),
+          ...(parsed.competitionEnabled !== undefined
+            ? { competitionEnabled: parsed.competitionEnabled }
+            : {}),
           state: (parsed.state ?? challenge.state) as ChallengeState,
           startsAt: nextStartsAt,
           endsAt: nextEndsAt,
@@ -1748,6 +1826,8 @@ export class ChallengeService {
         discriminator: row.discriminator,
         profileHandle: row.profileHandle,
         state: p.state as ChallengeParticipantView["state"],
+        leaderboardOptIn: p.leaderboardOptIn ?? false,
+        teamName: p.teamName ?? null,
         joinedAt: p.joinedAt.toISOString(),
         completedAt: p.completedAt ? p.completedAt.toISOString() : null,
         progress: null,
@@ -1869,47 +1949,186 @@ export class ChallengeService {
     userId: string,
     batchCache?: CandidateBatchCache,
   ): Promise<Array<{ objectiveId: string; progress: GoalProgress }>> {
-    const period = {
-      startsAt: challenge.startsAt.toISOString(),
-      endsAt: challenge.endsAt.toISOString(),
-    };
-    const cache = batchCache ?? this.candidates.createBatchCache();
-    const referenceDate = new Date(
-      Math.min(Date.now(), challenge.endsAt.getTime()),
+    const detailed = await evaluateObjectivesWithAssignments(
+      this.db,
+      this.candidates,
+      challenge,
+      objectives,
+      userId,
+      batchCache,
     );
-    const results: Array<{ objectiveId: string; progress: GoalProgress }> = [];
-    for (const objective of objectives) {
-      const candidates = await this.listCandidatesForObjective(
-        userId,
-        objective,
-        period,
-        cache,
+    return detailed.map((d) => ({
+      objectiveId: d.objectiveId,
+      progress: d.progress,
+    }));
+  }
+
+  async evaluateObjectivesDetailed(viewer: AuthUser, challengeId: string) {
+    const challenge = await this.requireView(viewer, challengeId);
+    const objectives = await this.listObjectives(challengeId);
+    return evaluateObjectivesWithAssignments(
+      this.db,
+      this.candidates,
+      challenge,
+      objectives,
+      viewer.id,
+    );
+  }
+
+  async assignObjective(viewer: AuthUser, challengeId: string, input: unknown) {
+    const challenge = await this.requireView(viewer, challengeId);
+    return assignObjectiveWork(this.db, viewer.id, challenge, input);
+  }
+
+  async removeAssignment(
+    viewer: AuthUser,
+    challengeId: string,
+    assignmentId: string,
+  ) {
+    await this.requireView(viewer, challengeId);
+    await removeObjectiveAssignment(
+      this.db,
+      viewer.id,
+      challengeId,
+      assignmentId,
+    );
+  }
+
+  async reportManual(viewer: AuthUser, challengeId: string, input: unknown) {
+    const challenge = await this.requireView(viewer, challengeId);
+    return reportManualObjective(this.db, viewer.id, challenge, input);
+  }
+
+  async verifyAssignment(
+    viewer: AuthUser,
+    challengeId: string,
+    assignmentId: string,
+    input: unknown,
+  ) {
+    const challenge = await this.requireView(viewer, challengeId);
+    if (!(await this.canManage(viewer, challenge))) {
+      throw new ForbiddenError(
+        "Only challenge organizers can verify objective completions",
       );
-      const goalLike = this.goalLikeForObjective(objective);
-      const eligible = candidates.filter(
-        (candidate) =>
-          evaluateCandidate(
-            {
-              domains: goalLike.domains,
-              startsAt: period.startsAt,
-              endsAt: period.endsAt,
-              rule: goalLike.rule,
-            },
-            candidate,
-          ).eligible,
-      );
-      const progress = aggregateGoalCandidates(
-        {
-          target: goalLike.target,
-          metric: goalLike.metric,
-          aggregation: goalLike.aggregation,
-        },
-        eligible,
-        referenceDate,
-      );
-      results.push({ objectiveId: objective.id, progress });
     }
-    return results;
+    return verifyObjectiveAssignment(
+      this.db,
+      viewer.id,
+      challengeId,
+      assignmentId,
+      input,
+    );
+  }
+
+  async setLeaderboardOptIn(
+    viewer: AuthUser,
+    challengeId: string,
+    optIn: boolean,
+    teamName?: string | null,
+  ) {
+    const challenge = await this.requireView(viewer, challengeId);
+    const existing = await this.db.query.challengeParticipants.findFirst({
+      where: and(
+        eq(schema.challengeParticipants.challengeId, challengeId),
+        eq(schema.challengeParticipants.userId, viewer.id),
+      ),
+    });
+    if (!existing || existing.state === "left") {
+      throw new ForbiddenError(
+        "Join the challenge before configuring leaderboard",
+      );
+    }
+    if (optIn && !challenge.competitionEnabled) {
+      throw new ForbiddenError("Competition is disabled for this challenge");
+    }
+    await this.db
+      .update(schema.challengeParticipants)
+      .set({
+        leaderboardOptIn: optIn,
+        ...(teamName !== undefined ? { teamName } : {}),
+      })
+      .where(
+        and(
+          eq(schema.challengeParticipants.challengeId, challengeId),
+          eq(schema.challengeParticipants.userId, viewer.id),
+        ),
+      );
+    return {
+      leaderboardOptIn: optIn,
+      teamName: teamName ?? existing.teamName ?? null,
+    };
+  }
+
+  async getLeaderboard(viewer: AuthUser, challengeId: string) {
+    const challenge = await this.requireView(viewer, challengeId);
+    const objectives = await this.listObjectives(challengeId);
+    return getChallengeLeaderboard(
+      this.db,
+      this.candidates,
+      viewer.id,
+      challenge,
+      objectives,
+    );
+  }
+
+  async getCollaborativeSummary(viewer: AuthUser, challengeId: string) {
+    const challenge = await this.requireView(viewer, challengeId);
+    const objectives = await this.listObjectives(challengeId);
+    return computeCollaborativeSummary(
+      this.db,
+      this.candidates,
+      challenge,
+      objectives,
+    );
+  }
+
+  async createTemplate(user: AuthUser, input: unknown) {
+    await this.requireEnabled();
+    return createChallengeTemplate(this.db, user, input);
+  }
+
+  async updateTemplate(user: AuthUser, templateId: string, input: unknown) {
+    await this.requireEnabled();
+    return updateChallengeTemplate(this.db, user, templateId, input);
+  }
+
+  async listTemplates(viewer: AuthUser) {
+    await this.requireEnabled();
+    return listChallengeTemplates(this.db, viewer.id);
+  }
+
+  async listTemplateRevisions(viewer: AuthUser, templateId: string) {
+    await this.requireEnabled();
+    return listTemplateRevisions(this.db, viewer.id, templateId);
+  }
+
+  async exportPortable(
+    viewer: AuthUser,
+    challengeId: string,
+    format: "yaml" | "json",
+  ) {
+    const challenge = await this.requireView(viewer, challengeId);
+    const objectives = await this.listObjectives(challengeId);
+    const board =
+      challenge.format === "bingo"
+        ? await this.getBoardConfig(challengeId)
+        : null;
+    const quest =
+      challenge.format === "quest"
+        ? await this.getQuestConfig(challengeId)
+        : null;
+    return exportChallengeAsPortable(
+      challenge,
+      objectives,
+      board,
+      quest,
+      format,
+    );
+  }
+
+  async previewImport(viewer: AuthUser, rawText: string) {
+    await this.requireEnabled();
+    return previewPortableChallengeImport(this.db, rawText);
   }
 
   /** Simple-format progress: the single objective's progress. */
@@ -2422,6 +2641,14 @@ export class ChallengeService {
     record.hasCompletionAchievement = await this.hasCompletionAchievement(id);
     await this.attachBoard(challenge, record);
     await this.attachQuest(challenge, record);
+    if (challenge.participationMode === "collaborative") {
+      record.collaborativeSummary = await computeCollaborativeSummary(
+        this.db,
+        this.candidates,
+        challenge,
+        objectives,
+      );
+    }
     return {
       ...record,
       viewerProgress: progress,

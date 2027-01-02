@@ -29,6 +29,9 @@ export const HOME_WIDGET_DEFINITION_IDS = [
   "feylore.upcoming",
   "feylore.goals",
   "feylore.stats.summary",
+  "feylore.reading-challenge-bingo",
+  "feylore.challenges",
+  "feylore.achievements",
 ] as const;
 
 export type HomeWidgetDefinitionId =

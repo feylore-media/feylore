@@ -1,0 +1,165 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-5);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: var(--space-4);
+}
+
+.eyebrow {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-accent-text);
+  margin: 0 0 var(--space-1);
+}
+
+.lead {
+  color: var(--color-text-muted);
+  margin: var(--space-1) 0 0;
+}
+
+.summaryGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-4);
+}
+
+.statCard {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+}
+
+.statValue {
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-text);
+  margin: var(--space-1) 0 0;
+}
+
+.collectionSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.collectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.meterTrack {
+  height: 8px;
+  background: var(--color-surface-recessed);
+  border-radius: var(--radius-full, 999px);
+  overflow: hidden;
+  min-width: 140px;
+}
+
+.meterFill {
+  height: 100%;
+  background: var(--color-accent);
+  border-radius: inherit;
+}
+
+.emblemGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-4);
+}
+
+.emblemCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-subtle);
+  box-shadow: var(--shadow-sm);
+}
+
+.emblemCard[data-tier="2"] {
+  border-color: var(--color-info);
+  background: linear-gradient(
+    145deg,
+    var(--color-surface),
+    var(--color-info-subtle)
+  );
+}
+
+.emblemCard[data-tier="3"] {
+  border-color: var(--color-warning);
+  background: linear-gradient(
+    145deg,
+    var(--color-surface),
+    var(--color-warning-subtle)
+  );
+}
+
+.emblemCard[data-tier="4"] {
+  border-color: var(--color-accent);
+  background: linear-gradient(
+    145deg,
+    var(--color-surface),
+    var(--color-accent-subtle)
+  );
+}
+
+.emblemCard[data-status="revoked_soft"],
+.emblemCard[data-hidden="true"] {
+  opacity: 0.72;
+  background: var(--color-surface-recessed);
+}
+
+.emblemTop {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.emblemMedallion {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-full, 999px);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent-text);
+  border: 2px solid var(--color-accent);
+  flex-shrink: 0;
+}
+
+.emblemTitle {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+}
+
+.emblemMeta {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.emblemActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: auto;
+}
