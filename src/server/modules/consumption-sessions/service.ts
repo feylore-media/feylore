@@ -570,10 +570,10 @@ export class ConsumptionSessionService {
   }
 
   /**
-   * Genuine permanent deletion: removes session row, cascades intervals, and
-   * deletes the deterministic `user_stat_facts` entry — retaining ZERO personal
-   * content. Callers handling externally sourced records write a minimal
-   * anonymized deduplication marker in `external_sync_tombstones`.
+   * Genuine permanent deletion: removes session row and cascades intervals —
+   * retaining ZERO personal content. Callers handling externally sourced
+   * records write a minimal anonymized deduplication marker in
+   * `external_sync_tombstones`.
    */
   async permanentlyDeleteSession(userId: string, sessionId: string) {
     const existing = await this.db.query.consumptionSessions.findFirst({
@@ -583,16 +583,6 @@ export class ConsumptionSessionService {
       ),
     });
     if (!existing) throw new NotFoundError("Consumption session not found");
-
-    await this.db
-      .delete(schema.userStatFacts)
-      .where(
-        and(
-          eq(schema.userStatFacts.userId, userId),
-          eq(schema.userStatFacts.source, "consumption_session"),
-          eq(schema.userStatFacts.sourceKey, sessionId),
-        ),
-      );
 
     await this.db
       .delete(schema.consumptionSessions)
@@ -732,18 +722,6 @@ export class ConsumptionSessionService {
         ),
       );
 
-    // Remove superseded session stats facts
-    await this.db.delete(schema.userStatFacts).where(
-      and(
-        eq(schema.userStatFacts.userId, userId),
-        eq(schema.userStatFacts.source, "consumption_session"),
-        inArray(
-          schema.userStatFacts.sourceKey,
-          others.map((o) => o.id),
-        ),
-      ),
-    );
-
     return updatedPrimary!;
   }
 
@@ -853,74 +831,6 @@ export class ConsumptionSessionService {
     }
 
     return { first: first!, second: second! };
-  }
-
-  /**
-   * Deterministically upsert or remove the `user_stat_facts` row for a session.
-   */
-  async syncSessionStatFact(userId: string, sessionId: string) {
-    const session = await this.db.query.consumptionSessions.findFirst({
-      where: and(
-        eq(schema.consumptionSessions.id, sessionId),
-        eq(schema.consumptionSessions.userId, userId),
-      ),
-    });
-
-    if (
-      !session ||
-      session.dismissedAt ||
-      session.mergedIntoSessionId ||
-      session.activeDurationSeconds == null ||
-      session.activeDurationSeconds <= 0
-    ) {
-      await this.db
-        .delete(schema.userStatFacts)
-        .where(
-          and(
-            eq(schema.userStatFacts.userId, userId),
-            eq(schema.userStatFacts.source, "consumption_session"),
-            eq(schema.userStatFacts.sourceKey, sessionId),
-          ),
-        );
-      return;
-    }
-
-    await this.db
-      .insert(schema.userStatFacts)
-      .values({
-        id: generateId(),
-        userId,
-        kind: "session",
-        mediaType: session.mediaType,
-        subjectType: session.workType,
-        subjectId: session.workId,
-        occurredAt: session.startedAt,
-        value: session.activeDurationSeconds,
-        unit: "seconds",
-        snapshot: (session.workSnapshotJson ?? {
-          snapshotVersion: 1,
-          title: `${session.workType}:${session.workId}`,
-          creators: [],
-          genres: [],
-        }) as Record<string, unknown>,
-        visibility: session.visibility,
-        source: "consumption_session",
-        sourceKey: session.id,
-        createdAt: new Date(),
-      })
-      .onConflictDoUpdate({
-        target: [
-          schema.userStatFacts.userId,
-          schema.userStatFacts.kind,
-          schema.userStatFacts.source,
-          schema.userStatFacts.sourceKey,
-        ],
-        set: {
-          occurredAt: session.startedAt,
-          value: session.activeDurationSeconds,
-          visibility: session.visibility,
-        },
-      });
   }
 
   async listSessions(

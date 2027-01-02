@@ -18,7 +18,6 @@ import { comicGoalProvider } from "../src/server/modules/comics/goal-provider.js
 import { StatsService } from "../src/server/modules/stats/service.js";
 import { ProfileService } from "../src/server/modules/users/profile-service.js";
 import { ReadingHistoryService } from "../src/server/modules/reading-history/service.js";
-import { StatsFactRecorder } from "../src/server/modules/stats/facts.js";
 import { comicPullList } from "../src/server/modules/comics/pull-list.js";
 
 describe("Comics catalog membership boundary", () => {
@@ -135,7 +134,7 @@ describe("Comics catalog membership boundary", () => {
   });
 
   it("records actual Comic completion occurrences once without synthetic coverage activity", async () => {
-    const history = new ReadingHistoryService(db, new StatsFactRecorder(db));
+    const history = new ReadingHistoryService(db);
     const created = await comics.createForUser(ownerId, {
       title: "Occurrence fixture comic",
       publicationKind: "issue",
@@ -161,21 +160,20 @@ describe("Comics catalog membership boundary", () => {
     });
     expect(retried.occurrences.at(-1)?.id).toBe(first.occurrences.at(-1)?.id);
     const occurrenceId = first.occurrences.at(-1)!.id;
-    const facts = await db
+    const occs = await db
       .select()
-      .from(schema.userStatFacts)
+      .from(schema.consumptionOccurrences)
       .where(
         and(
-          eq(schema.userStatFacts.userId, ownerId),
-          eq(schema.userStatFacts.source, "consumption_occurrences"),
-          eq(schema.userStatFacts.sourceKey, occurrenceId),
+          eq(schema.consumptionOccurrences.userId, ownerId),
+          eq(schema.consumptionOccurrences.id, occurrenceId),
         ),
       );
-    expect(facts).toHaveLength(1);
-    expect(facts[0]).toMatchObject({
-      subjectType: "comic",
-      subjectId: occurrenceComicId,
-      mediaType: "comics",
+    expect(occs).toHaveLength(1);
+    expect(occs[0]).toMatchObject({
+      workType: "comic",
+      workId: occurrenceComicId,
+      status: "completed",
     });
     await expect(
       history.getHistory(otherId, "comic", occurrenceComicId),
@@ -566,7 +564,7 @@ describe("Comics catalog membership boundary", () => {
       new ProfileService(db, undefined as never),
     );
     const derivedStats = await stats.getForUser(
-      `comic-owner-${suffix}`,
+      ownerId,
       ownerId,
       "1970-01-01",
       null,
@@ -613,7 +611,7 @@ describe("Comics catalog membership boundary", () => {
       collection.id,
       { collectedComicId: comicId, coverageType: "full", sortOrder: 1 },
     );
-    await new ReadingHistoryService(db, new StatsFactRecorder(db)).setStatus(
+    await new ReadingHistoryService(db).setStatus(
       ownerId,
       { workType: "comic", workId: comicId },
       "finished",
@@ -631,7 +629,7 @@ describe("Comics catalog membership boundary", () => {
       (await comicReadingStates(db, ownerId, [comicId])).get(comicId),
     ).toMatchObject({ direct: true, derived: true });
     const uniqueStats = await stats.getForUser(
-      `comic-owner-${suffix}`,
+      ownerId,
       ownerId,
       "1970-01-01",
       null,

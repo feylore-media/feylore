@@ -566,9 +566,16 @@ export class AchievementService {
     // Oldest-first is the stable history order; reverse for recency.
     const oldestFirst = [...rows].reverse();
     if (context.viewer.id === context.ownerId) return oldestFirst;
+    const visibilityCache = new Map<string, boolean>();
     const visible: GrantRow[] = [];
     for (const row of oldestFirst) {
-      if (await this.viewerMaySeeGrant(context, row)) visible.push(row);
+      const cacheKey = `${row.sourceType}:${row.sourceId}`;
+      let allowed = visibilityCache.get(cacheKey);
+      if (allowed === undefined) {
+        allowed = await this.viewerMaySeeGrant(context, row);
+        visibilityCache.set(cacheKey, allowed);
+      }
+      if (allowed) visible.push(row);
     }
     return visible;
   }

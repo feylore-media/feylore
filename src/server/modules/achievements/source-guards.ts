@@ -1,7 +1,8 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, or } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import type { AuthUser } from "../authorization/service.js";
+import type { ContentAudiencePolicyService } from "../audience/policy.js";
 import { PERMISSIONS } from "../../../shared/permissions.js";
 import {
   ForbiddenError,
@@ -15,20 +16,8 @@ import {
  * source visibility without knowing feature internals.
  */
 export interface AchievementSourceGuard {
-  /**
-   * Throw ForbiddenError/NotFoundError unless actor may define/manage/grant
-   * achievements for this source. Grants flow through the owning feature's
-   * issuance rules; this hook enforces feature ownership on definition
-   * management and on future grant surfaces.
-   */
   assertCanManage(actor: AuthUser, sourceId: string): Promise<void>;
-  /** Current human-readable label of the source, or null when it is gone. */
   resolveSourceLabel(sourceId: string): Promise<string | null>;
-  /**
-   * True when the viewer may learn about this source's existence. Backs the
-   * grant query/presentation layer so (for example) a Club achievement never
-   * exposes membership in a private Club to someone who cannot see that Club.
-   */
   canViewerSeeSource(viewer: AuthUser, sourceId: string): Promise<boolean>;
 }
 
@@ -36,6 +25,28 @@ export class UnknownAchievementSourceError extends ValidationError {
   constructor(sourceType: string) {
     super(`Unknown achievement source type "${sourceType}"`);
   }
+}
+
+async function isBlockedEitherWay(
+  db: Database,
+  userA: string,
+  userB: string,
+): Promise<boolean> {
+  if (userA === userB) return false;
+  const row = await db.query.userBlocks.findFirst({
+    where: or(
+      and(
+        eq(schema.userBlocks.blockerUserId, userA),
+        eq(schema.userBlocks.blockedUserId, userB),
+      ),
+      and(
+        eq(schema.userBlocks.blockerUserId, userB),
+        eq(schema.userBlocks.blockedUserId, userA),
+      ),
+    ),
+    columns: { blockerUserId: true },
+  });
+  return Boolean(row);
 }
 
 function requireGoalRow(
@@ -63,9 +74,10 @@ export function createSystemAchievementGuard(): AchievementSourceGuard {
   };
 }
 
-/** Goal-owned achievements: the goal owner defines and issues them. */
+/** Goal-owned achievements: owner manages; honors followers, participants, and user_blocks. */
 export function createGoalAchievementGuard(
   db: Database,
+  audiencePolicy?: ContentAudiencePolicyService,
 ): AchievementSourceGuard {
   async function findGoal(sourceId: string) {
     return db.query.goals.findFirst({
@@ -86,9 +98,91 @@ export function createGoalAchievementGuard(
       const goal = await findGoal(sourceId);
       if (!goal) return false;
       if (goal.userId === viewer.id) return true;
+      if (await isBlockedEitherWay(db, viewer.id, goal.userId)) return false;
+
+      const participant = await db.query.goalParticipants.findFirst({
+        where: and(
+          eq(schema.goalParticipants.goalId, goal.id),
+          eq(schema.goalParticipants.userId, viewer.id),
+        ),
+        columns: { id: true },
+      });
+      if (participant) return true;
+
+      if (!viewer.permissions.has(PERMISSIONS.GOALS_READ)) return false;
+      if (audiencePolicy) {
+        return audiencePolicy.canViewRecord({
+          viewerUserId: viewer.id,
+          ownerUserId: goal.userId,
+          visibility: goal.visibility as "private" | "followers" | "app",
+        });
+      }
+      if (goal.visibility === "followers") {
+        const follow = await db.query.userFollows.findFirst({
+          where: and(
+            eq(schema.userFollows.followerUserId, viewer.id),
+            eq(schema.userFollows.followedUserId, goal.userId),
+          ),
+          columns: { followerUserId: true },
+        });
+        return Boolean(follow);
+      }
+      return goal.visibility === "app";
+    },
+  };
+}
+
+/** Club-owned achievements: club owner/moderators manage; members or public viewers can see. */
+export function createClubAchievementGuard(
+  db: Database,
+): AchievementSourceGuard {
+  async function findClub(sourceId: string) {
+    return db.query.clubs.findFirst({
+      where: eq(schema.clubs.id, sourceId),
+    });
+  }
+
+  async function isClubMember(clubId: string, userId: string) {
+    const row = await db.query.clubMembers.findFirst({
+      where: and(
+        eq(schema.clubMembers.clubId, clubId),
+        eq(schema.clubMembers.userId, userId),
+      ),
+      columns: { role: true },
+    });
+    return row ?? null;
+  }
+
+  return {
+    async assertCanManage(actor: AuthUser, sourceId: string) {
+      const club = await findClub(sourceId);
+      if (!club) throw new NotFoundError("Club not found");
+      if (club.ownerUserId === actor.id) return;
+      const membership = await isClubMember(club.id, actor.id);
+      if (membership?.role === "owner" || membership?.role === "moderator") {
+        return;
+      }
+      throw new ForbiddenError();
+    },
+    async resolveSourceLabel(sourceId: string) {
+      const club = await findClub(sourceId);
+      return club ? club.name : null;
+    },
+    async canViewerSeeSource(viewer: AuthUser, sourceId: string) {
+      const club = await findClub(sourceId);
+      if (!club) return false;
+      if (club.ownerUserId === viewer.id) return true;
+      const membership = await isClubMember(club.id, viewer.id);
+      if (membership) return true;
+      if (
+        club.ownerUserId &&
+        (await isBlockedEitherWay(db, viewer.id, club.ownerUserId))
+      ) {
+        return false;
+      }
       return (
-        goal.visibility === "app" &&
-        viewer.permissions.has(PERMISSIONS.GOALS_READ)
+        club.visibility === "public" &&
+        viewer.permissions.has(PERMISSIONS.CLUBS_READ)
       );
     },
   };
@@ -142,7 +236,9 @@ export function createChallengeAchievementGuard(
     async assertCanManage(actor: AuthUser, sourceId: string) {
       const challenge = await findChallenge(sourceId);
       if (!challenge) throw new NotFoundError("Challenge not found");
-      if (challenge.creatorUserId === actor.id) return;
+      if (challenge.creatorUserId && challenge.creatorUserId === actor.id) {
+        return;
+      }
       if (
         challenge.clubId &&
         (await isClubModerator(challenge.clubId, actor.id))
@@ -158,14 +254,22 @@ export function createChallengeAchievementGuard(
     async canViewerSeeSource(viewer: AuthUser, sourceId: string) {
       const challenge = await findChallenge(sourceId);
       if (!challenge) return false;
-      if (challenge.creatorUserId === viewer.id) return true;
+      if (challenge.creatorUserId && challenge.creatorUserId === viewer.id) {
+        return true;
+      }
+      if (
+        challenge.creatorUserId &&
+        (await isBlockedEitherWay(db, viewer.id, challenge.creatorUserId))
+      ) {
+        return false;
+      }
       if (await isParticipant(challenge.id, viewer.id)) return true;
       if (challenge.clubId) {
         return isClubMember(challenge.clubId, viewer.id);
       }
       return (
         challenge.visibility === "public" &&
-        viewer.permissions.has(PERMISSIONS.GOALS_READ)
+        viewer.permissions.has(PERMISSIONS.CHALLENGES_READ)
       );
     },
   };

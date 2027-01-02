@@ -677,8 +677,10 @@ export function SettingsRatingsPage() {
                 size={240}
               />
               <span style={{ fontSize: "0.875rem", fontWeight: 600 }}>
-                Interactive Preview: {canonicalToStars(previewCanonical)}/5 (
-                {previewCanonical}/100)
+                Interactive Preview:{" "}
+                {previewCanonical != null
+                  ? `${canonicalToStars(previewCanonical)}/5 (${previewCanonical}/100)`
+                  : "—"}
               </span>
             </div>
           </div>

@@ -9,8 +9,6 @@ import type { ReadingProgressService } from "../reading-progress/service.js";
 import type { ReadingSessionService } from "../reading-sessions/service.js";
 import type { ReadingSessionPolicy } from "../reading-sessions/policy.js";
 import { validateActivityDuration } from "./validate-duration.js";
-import type { StatsFactRecorder } from "../stats/facts.js";
-import { resolveWorkFromRepresentation } from "../reading-progress/resolve-work.js";
 
 export class ReadingActivityService {
   constructor(
@@ -18,7 +16,6 @@ export class ReadingActivityService {
     private readonly progress: ReadingProgressService,
     private readonly sessions: ReadingSessionService,
     private readonly policy: ReadingSessionPolicy,
-    private readonly statsRecorder?: StatsFactRecorder,
   ) {}
 
   async recordActivity(
@@ -112,32 +109,6 @@ export class ReadingActivityService {
       idempotencyKey: input.idempotencyKey ?? null,
       createdAt: startedAt,
     });
-
-    if (this.statsRecorder) {
-      let subjectType = "unknown";
-      let subjectId = representationId;
-      try {
-        const work = await resolveWorkFromRepresentation(
-          this.db,
-          representationId,
-        );
-        subjectType = work.workType;
-        subjectId = work.workId;
-      } catch {
-        // representation gone; keep an opaque subject
-      }
-      await this.statsRecorder.upsertFact({
-        userId,
-        kind: "session",
-        subjectType,
-        subjectId,
-        occurredAt: startedAt,
-        value: session.activeDuration,
-        unit: "seconds",
-        source: "consumption_session",
-        sourceKey: session.id,
-      });
-    }
 
     return {
       activityId,

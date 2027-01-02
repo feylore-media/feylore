@@ -342,10 +342,16 @@ export function SubjectRatingControl({
                 size={210}
               />
               <div className={styles.summaryScore}>
-                {displayOnSimpleScale(liveCanonical, effectiveScale).formatted}
+                {liveCanonical != null
+                  ? displayOnSimpleScale(liveCanonical, effectiveScale)
+                      .formatted
+                  : "—"}
               </div>
               <span className={styles.meta}>
-                Calculated: {(liveCanonical / 10).toFixed(2)}/10
+                Calculated:{" "}
+                {liveCanonical != null
+                  ? `${(liveCanonical / 10).toFixed(2)}/10`
+                  : "—"}
               </span>
             </div>
           </div>

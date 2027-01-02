@@ -6,7 +6,7 @@
  */
 
 .board {
-  border: 1px solid var(--bingo-frame, #2a2a35);
+  border: 1px solid var(--bingo-frame, var(--color-border-subtle));
   background: var(--bingo-background, transparent);
   padding: 1rem;
 }
@@ -39,9 +39,9 @@
 
 .cell {
   appearance: none;
-  border: 1px solid var(--bingo-frame, #2a2a35);
-  background: var(--bingo-cell, #1c1c24);
-  color: var(--bingo-cell-text, inherit);
+  border: 1px solid var(--bingo-frame, var(--color-border-subtle));
+  background: var(--bingo-cell, var(--color-surface));
+  color: var(--bingo-cell-text, var(--color-text));
   aspect-ratio: 1;
   padding: 0.5rem;
   display: flex;
@@ -58,16 +58,16 @@
 }
 
 .cell[data-state="free"] {
-  background: var(--bingo-free, #2e2a1e);
+  background: var(--bingo-free, var(--color-tonal-bg));
 }
 
 .cell[data-state="completed"] {
-  background: var(--bingo-completed, #27402c);
-  color: var(--bingo-completed-text, inherit);
+  background: var(--bingo-completed, var(--color-success-subtle));
+  color: var(--bingo-completed-text, var(--color-text));
 }
 
 .cell[data-line="true"] {
-  outline: 2px solid var(--bingo-line, #7fb887);
+  outline: 2px solid var(--bingo-line, var(--color-status-completed));
   outline-offset: -2px;
 }
 
@@ -99,7 +99,7 @@
 
 .detail {
   margin-top: 1rem;
-  border-top: 1px solid var(--bingo-frame, #2a2a35);
+  border-top: 1px solid var(--bingo-frame, var(--color-border-subtle));
   padding-top: 1rem;
 }
 
@@ -116,13 +116,13 @@
 
 .progressTrack {
   height: 0.5rem;
-  background: var(--bingo-frame, #2a2a35);
+  background: var(--bingo-frame, var(--color-border-subtle));
   margin: 0.5rem 0;
 }
 
 .progressFill {
   height: 100%;
-  background: var(--bingo-line, #7fb887);
+  background: var(--bingo-line, var(--color-status-completed));
 }
 
 .countedList {
@@ -133,7 +133,7 @@
 
 .countedItem {
   padding: 0.25rem 0;
-  border-top: 1px dotted var(--bingo-frame, #2a2a35);
+  border-top: 1px dotted var(--bingo-frame, var(--color-border-subtle));
   font-size: 0.9rem;
 }
 
@@ -154,9 +154,9 @@
 }
 
 .editorRow {
-  border: 1px solid var(--bingo-frame, #2a2a35);
+  border: 1px solid var(--bingo-frame, var(--color-border-subtle));
   padding: 0.75rem;
-  background: var(--bingo-cell, #1c1c24);
+  background: var(--bingo-cell, var(--color-surface));
 }
 
 .editorRowTop {

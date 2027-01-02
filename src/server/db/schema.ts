@@ -1042,6 +1042,8 @@ export const userRatings = pgTable(
   },
   (t) => [
     uniqueIndex("user_rating_unique").on(t.userId, t.subjectType, t.subjectId),
+    index("user_ratings_subject_idx").on(t.subjectType, t.subjectId),
+    index("user_ratings_user_updated_idx").on(t.userId, t.updatedAt),
   ],
 );
 
@@ -1374,41 +1376,45 @@ export const auditEvents = pgTable(
   ],
 );
 
-export const goals = pgTable("goals", {
-  id: uuid("id").primaryKey(),
-  userId: uuid("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  title: text("title").notNull(),
-  description: text("description"),
-  icon: text("icon"),
-  visibility: text("visibility").notNull().default("private"),
-  metric: text("metric").notNull(),
-  aggregation: jsonb("aggregation")
-    .$type<Record<string, unknown>>()
-    .notNull()
-    .default({ kind: "count" }),
-  target: integer("target").notNull(),
-  activity: text("activity").notNull().default("finish"),
-  basis: text("basis").notNull().default("completed"),
-  startsAt: timestamp("starts_at", { withTimezone: true }),
-  endsAt: timestamp("ends_at", { withTimezone: true }),
-  recurrenceKind: text("recurrence_kind").notNull().default("none"),
-  recurrenceInterval: integer("recurrence_interval"),
-  timezone: text("timezone").notNull().default("UTC"),
-  countMode: text("count_mode").notNull().default("distinct_works"),
-  goalMode: text("goal_mode").notNull().default("personal"),
-  federateEnabled: boolean("federate_enabled").notNull().default(false),
-  archivedAt: timestamp("archived_at", { withTimezone: true }),
-  domains: jsonb("domains").$type<string[]>().notNull().default([]),
-  rule: jsonb("rule").$type<Record<string, unknown>>(),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const goals = pgTable(
+  "goals",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    description: text("description"),
+    icon: text("icon"),
+    visibility: text("visibility").notNull().default("private"),
+    metric: text("metric").notNull(),
+    aggregation: jsonb("aggregation")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({ kind: "count" }),
+    target: integer("target").notNull(),
+    activity: text("activity").notNull().default("finish"),
+    basis: text("basis").notNull().default("completed"),
+    startsAt: timestamp("starts_at", { withTimezone: true }),
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    recurrenceKind: text("recurrence_kind").notNull().default("none"),
+    recurrenceInterval: integer("recurrence_interval"),
+    timezone: text("timezone").notNull().default("UTC"),
+    countMode: text("count_mode").notNull().default("distinct_works"),
+    goalMode: text("goal_mode").notNull().default("personal"),
+    federateEnabled: boolean("federate_enabled").notNull().default(false),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    domains: jsonb("domains").$type<string[]>().notNull().default([]),
+    rule: jsonb("rule").$type<Record<string, unknown>>(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("goals_user_archived_idx").on(t.userId, t.archivedAt)],
+);
 
 export const goalParticipants = pgTable(
   "goal_participants",
@@ -1425,7 +1431,10 @@ export const goalParticipants = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => [uniqueIndex("goal_participants_goal_user_idx").on(t.goalId, t.userId)],
+  (t) => [
+    uniqueIndex("goal_participants_goal_user_idx").on(t.goalId, t.userId),
+    index("goal_participants_user_idx").on(t.userId),
+  ],
 );
 
 export const goalMilestoneEvents = pgTable(
@@ -5954,52 +5963,6 @@ export const journalEntries = pgTable(
   ],
 );
 
-// --- Stats: user_stat_facts (see docs/STATS.md) ---
-
-export const userStatFacts = pgTable(
-  "user_stat_facts",
-  {
-    id: uuid("id").primaryKey(),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    kind: text("kind").notNull(),
-    mediaType: text("media_type").notNull(),
-    subjectType: text("subject_type").notNull(),
-    subjectId: text("subject_id").notNull(),
-    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
-    value: doublePrecision("value").notNull().default(0),
-    unit: text("unit").notNull().default("count"),
-    ratingScale: integer("rating_scale"),
-    snapshot: jsonb("snapshot")
-      .$type<Record<string, unknown>>()
-      .notNull()
-      .default({}),
-    visibility: text("visibility").notNull().default("private"),
-    source: text("source").notNull(),
-    sourceKey: text("source_key").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-  (t) => [
-    uniqueIndex("user_stat_facts_source_unique").on(
-      t.userId,
-      t.kind,
-      t.source,
-      t.sourceKey,
-    ),
-    index("user_stat_facts_user_occurred_idx").on(t.userId, t.occurredAt),
-    index("user_stat_facts_user_type_occurred_idx").on(
-      t.userId,
-      t.mediaType,
-      t.occurredAt,
-    ),
-    index("user_stat_facts_user_kind_idx").on(t.userId, t.kind),
-    index("user_stat_facts_user_visibility_idx").on(t.userId, t.visibility),
-  ],
-);
-
 export const representationSyncIdentifiers = pgTable(
   "representation_sync_identifiers",
   {
@@ -6935,9 +6898,9 @@ export const challenges = pgTable(
     title: text("title").notNull(),
     description: text("description"),
     format: challengeFormatEnum("format").notNull().default("simple"),
-    creatorUserId: uuid("creator_user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    creatorUserId: uuid("creator_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
     clubId: uuid("club_id").references(() => clubs.id, {
       onDelete: "cascade",
     }),
@@ -6961,6 +6924,7 @@ export const challenges = pgTable(
     index("challenges_creator_idx").on(t.creatorUserId),
     index("challenges_club_idx").on(t.clubId),
     index("challenges_state_idx").on(t.state),
+    index("challenges_state_ends_idx").on(t.state, t.endsAt),
     index("challenges_visibility_idx").on(t.visibility),
     check("challenges_date_order", sql`${t.endsAt} > ${t.startsAt}`),
   ],
@@ -7013,6 +6977,7 @@ export const challengeParticipants = pgTable(
   (t) => [
     primaryKey({ columns: [t.challengeId, t.userId] }),
     index("challenge_participants_user_idx").on(t.userId),
+    index("challenge_participants_user_state_idx").on(t.userId, t.state),
     index("challenge_participants_challenge_state_idx").on(
       t.challengeId,
       t.state,
@@ -8094,6 +8059,10 @@ export const consumptionSessions = pgTable(
       string,
       unknown
     > | null>(),
+    domainMetadataJson: jsonb("domain_metadata_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
     notes: text("notes"),
     visibility: text("visibility").notNull().default("private"),
     federateEnabled: boolean("federate_enabled").notNull().default(false),
@@ -8127,6 +8096,7 @@ export const consumptionSessions = pgTable(
       t.workId,
       t.startedAt,
     ),
+    index("consumption_sessions_user_ended_idx").on(t.userId, t.endedAt),
   ],
 );
 
@@ -8555,7 +8525,6 @@ export const userMessagingPreferences = pgTable("user_messaging_preferences", {
     .notNull()
     .defaultNow(),
 });
-
 
 // --- Social Comments, Reactions, Moderation, Recommendations & Invitations (Waves S4-S5) ---
 

@@ -745,13 +745,16 @@ describe("Module 14 Wave 7 Final Acceptance", () => {
       ),
     ).toBe(true);
 
-    const facts = await ctx.db
-      .select()
-      .from(schema.userStatFacts)
-      .where(eq(schema.userStatFacts.userId, userId));
-    expect(facts.some((f) => f.subjectId === bookId)).toBe(true);
-    expect(facts.some((f) => f.subjectId === abId)).toBe(true);
-    expect(facts.some((f) => f.subjectId === movieId)).toBe(true);
+    const stats = await ctx.stats.getForUser(
+      userId,
+      userId,
+      "2000-01-01",
+      "2100-12-31",
+    );
+    expect(stats.headline.readingSeconds).toBeGreaterThanOrEqual(60);
+    expect(stats.media.some((m) => m.mediaType === "books")).toBe(true);
+    expect(stats.media.some((m) => m.mediaType === "audiobooks")).toBe(true);
+    expect(stats.media.some((m) => m.mediaType === "movies")).toBe(true);
   });
 
   it("meets < 200ms p95 interactive target on 10,000-session & 5,000-entry 5-year workload", async () => {

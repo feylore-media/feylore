@@ -11,7 +11,7 @@ import { StorageMaintenance } from "../storage/maintenance.js";
 import { LibraryMaintenance } from "./library-maintenance.js";
 import { MetadataMaintenance } from "../metadata/maintenance.js";
 import { DatabaseBackups } from "./backups.js";
-import { runStatsBackfill } from "../stats/backfill.js";
+import { reconcileCanonicalStats } from "../stats/reconcile.js";
 import { retainTaskHistory } from "./retention.js";
 
 export class MaintenanceService {
@@ -148,9 +148,8 @@ export class MaintenanceService {
             if (!users.rowCount) break;
             for (const user of users.rows) {
               signal.throwIfAborted();
-              const result = await runStatsBackfill(
+              const result = await reconcileCanonicalStats(
                 this.ctx.db,
-                this.ctx.statsRecorder,
                 user.id,
                 signal,
               );
@@ -158,11 +157,7 @@ export class MaintenanceService {
               cp = { user: cursor };
               await this.reports.save(cp, {
                 examined: result.users,
-                updated:
-                  result.ratings +
-                  result.completions +
-                  result.sessions +
-                  result.plays,
+                updated: result.completions + result.normalizedRatings,
               });
             }
           }

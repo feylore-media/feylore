@@ -12,17 +12,13 @@ import {
   toStoredReadingLocator,
 } from "../../../shared/progress-locator.js";
 import { fromLegacyLocatorJson } from "../../../shared/locator/index.js";
-import type { StatsFactRecorder } from "../stats/facts.js";
 
 // The row identity changes on recreation and xmin changes on every committed
 // update, including two seeks made within one millisecond.
 const progressRevision = sql<string>`md5(representation_progress.id::text || ':' || representation_progress.xmin::text)`;
 
 export class UserStateService {
-  constructor(
-    private readonly db: Database,
-    private readonly statsRecorder?: StatsFactRecorder,
-  ) {}
+  constructor(private readonly db: Database) {}
 
   async favoriteIds(userId: string, subjectType: string) {
     const rows = await this.db.query.userFavorites.findMany({
@@ -71,10 +67,11 @@ export class UserStateService {
   }
 
   async getRating(userId: string, subjectType: string, subjectId: string) {
+    const canonicalType = subjectType === "show" ? "tv_show" : subjectType;
     const row = await this.db.query.userRatings.findFirst({
       where: and(
         eq(schema.userRatings.userId, userId),
-        eq(schema.userRatings.subjectType, subjectType),
+        eq(schema.userRatings.subjectType, canonicalType),
         eq(schema.userRatings.subjectId, subjectId),
       ),
     });
@@ -93,17 +90,17 @@ export class UserStateService {
       preserveMorePreciseLocal?: boolean;
     },
   ) {
+    const canonicalType = subjectType === "show" ? "tv_show" : subjectType;
     if (rating === null) {
       await this.db
         .delete(schema.userRatings)
         .where(
           and(
             eq(schema.userRatings.userId, userId),
-            eq(schema.userRatings.subjectType, subjectType),
+            eq(schema.userRatings.subjectType, canonicalType),
             eq(schema.userRatings.subjectId, subjectId),
           ),
         );
-      await this.statsRecorder?.deleteRated(userId, subjectType, subjectId);
       return;
     }
 
@@ -119,7 +116,7 @@ export class UserStateService {
       const existing = await this.db.query.userRatings.findFirst({
         where: and(
           eq(schema.userRatings.userId, userId),
-          eq(schema.userRatings.subjectType, subjectType),
+          eq(schema.userRatings.subjectType, canonicalType),
           eq(schema.userRatings.subjectId, subjectId),
         ),
       });
@@ -150,7 +147,7 @@ export class UserStateService {
       .insert(schema.userRatings)
       .values({
         userId,
-        subjectType,
+        subjectType: canonicalType,
         subjectId,
         rating: starValue,
         canonicalScore,
@@ -174,18 +171,6 @@ export class UserStateService {
           updatedAt: now,
         },
       });
-    await this.statsRecorder?.recordRated({
-      userId,
-      kind: "rated",
-      subjectType,
-      subjectId,
-      occurredAt: now,
-      value: starValue,
-      unit: "stars",
-      ratingScale: 5,
-      source: "user_rating",
-      sourceKey: `${subjectType}:${subjectId}`,
-    });
   }
 
   async getProgress(userId: string, subjectType: string, subjectId: string) {

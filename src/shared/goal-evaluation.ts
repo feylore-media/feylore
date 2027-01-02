@@ -52,15 +52,19 @@ function asDate(value: Date | string): Date {
 function candidateDomains(workType: string): string[] {
   const aliases: Record<string, string> = {
     book: "books",
+    comic: "comics",
     audiobook: "audiobooks",
     movie: "movies",
     show: "tv",
+    tv_show: "tv",
     episode: "tv",
+    tv_episode: "tv",
     track: "music",
     album: "music",
     podcast: "podcasts",
     podcast_episode: "podcasts",
     live_tv_channel: "live_tv",
+    feylore_channel: "live_tv",
     live_tv: "live_tv",
   };
   return [workType, aliases[workType] ?? workType];
@@ -166,9 +170,13 @@ export function aggregateGoalCandidates(
       referenceDate,
     );
     const current =
-      goal.metric === "streak_days" ? streaks.currentStreak : streaks.activeDays;
+      goal.metric === "streak_days"
+        ? streaks.currentStreak
+        : streaks.activeDays;
     const percentage =
-      goal.target > 0 ? Math.min(100, Math.round((current / goal.target) * 100)) : 0;
+      goal.target > 0
+        ? Math.min(100, Math.round((current / goal.target) * 100))
+        : 0;
     return {
       current,
       target: goal.target,
@@ -189,10 +197,12 @@ export function aggregateGoalCandidates(
     const candidate = qualifying[i]!;
     const key =
       countMode === "occurrences"
-        ? (candidate.distinctKey ?? `${candidate.workType}:${candidate.workId}:${i}`)
+        ? (candidate.distinctKey ??
+          `${candidate.workType}:${candidate.workId}:${i}`)
         : goal.metric === "works"
           ? `${candidate.workType}:${candidate.workId}`
-          : (candidate.distinctKey ?? `${candidate.workType}:${candidate.workId}`);
+          : (candidate.distinctKey ??
+            `${candidate.workType}:${candidate.workId}`);
     if (!distinct.has(key)) distinct.set(key, candidate);
   }
 

@@ -98,6 +98,7 @@ describe("Overlap-safe duration calculation", () => {
     scrobbleStateJson: null,
     provenance: "observed",
     originalValuesJson: null,
+    domainMetadataJson: null,
     notes: null,
     visibility: "private",
     federateEnabled: false,

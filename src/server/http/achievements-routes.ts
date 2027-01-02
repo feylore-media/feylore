@@ -158,17 +158,17 @@ export async function registerAchievementsRoutes(
   });
 
   app.get(
-    "/api/v1/profiles/:username/achievements/definitions/:definitionId",
+    "/api/v1/users/:userId/achievements/definitions/:definitionId",
     async (request) => {
       const viewer = requireAuth(request);
       await requireAchievementsEnabled(ctx);
-      const { username, definitionId } = z
+      const { userId, definitionId } = z
         .object({
-          username: z.string().min(1),
+          userId: z.string().uuid(),
           definitionId: z.string().uuid(),
         })
         .parse(request.params);
-      const target = await resolveProfileTarget(username, viewer.id);
+      const target = await resolveProfileTarget(userId, viewer.id);
       const grant = await ctx.achievements.getUserGrantForDefinition({
         viewer,
         ownerId: target.id,

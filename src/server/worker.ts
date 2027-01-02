@@ -123,7 +123,6 @@ async function main() {
     ctx.metadataPersistenceSync,
     ctx.mail,
     config.APP_URL,
-    ctx.statsRecorder,
   );
 
   await registerMaintenanceHandlers(ctx);

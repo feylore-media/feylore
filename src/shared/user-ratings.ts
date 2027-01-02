@@ -96,12 +96,49 @@ export type ExternalRatingProvenance = z.infer<
   typeof externalRatingProvenanceSchema
 >;
 
-export const upsertSimpleRatingSchema = z.object({
-  mode: z.literal("simple").default("simple"),
-  scale: z.enum(SIMPLE_RATING_SCALES).default("5_star_half"),
-  value: z.number().min(0.5).max(10),
-  externalProvenance: externalRatingProvenanceSchema.optional(),
-});
+export const upsertSimpleRatingSchema = z
+  .object({
+    mode: z.literal("simple").default("simple"),
+    scale: z.enum(SIMPLE_RATING_SCALES).default("5_star_half"),
+    value: z.number().min(0.5).max(10),
+    externalProvenance: externalRatingProvenanceSchema.optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.scale === "5_star_whole") {
+      if (data.value < 1 || data.value > 5 || !Number.isInteger(data.value)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["value"],
+          message: "5-star whole ratings must be an integer between 1 and 5",
+        });
+      }
+    } else if (data.scale === "5_star_half") {
+      if (
+        data.value < 0.5 ||
+        data.value > 5 ||
+        !Number.isInteger(data.value * 2)
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["value"],
+          message: "5-star ratings must be between 0.5 and 5 in 0.5 increments",
+        });
+      }
+    } else if (data.scale === "10_point") {
+      if (
+        data.value < 0.5 ||
+        data.value > 10 ||
+        !Number.isInteger(data.value * 2)
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["value"],
+          message:
+            "10-point ratings must be between 0.5 and 10 in 0.5 increments",
+        });
+      }
+    }
+  });
 
 export const upsertAdvancedRatingSchema = z.object({
   mode: z.literal("advanced"),
@@ -220,7 +257,7 @@ export function displayOnSimpleScale(
 export function calculateWeightedCanonicalScore(
   criteria: readonly RatingCriterion[],
   scores: Record<string, number>,
-): number {
+): number | null {
   let weightedSum = 0;
   let totalWeight = 0;
   for (const c of criteria) {
@@ -232,7 +269,7 @@ export function calculateWeightedCanonicalScore(
     weightedSum += normalized * c.weight;
     totalWeight += c.weight;
   }
-  if (totalWeight <= 0) return 0;
+  if (totalWeight <= 0) return null;
   return Math.round((weightedSum / totalWeight) * 100) / 100;
 }
 

@@ -1937,7 +1937,7 @@ export class LiveTvService {
       clientId: input.clientSessionId ?? null,
       externalRecordId: input.clientSessionId ?? null,
       provenance: "observed",
-      originalValuesJson: {
+      domainMetadataJson: {
         mediaKind: input.mediaKind,
         underlyingWorkType: input.underlyingWorkType ?? null,
         underlyingWorkId: input.underlyingWorkId ?? null,

@@ -1,13 +1,15 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import type { MotionProfile } from "./registry";
+import { AnimationPolicyContext } from "../animation/animation-policy-context";
 
 /**
  * Bounded animated statistic number (Motion Primitives pattern).
- * Animates only under MotionProfile "full"; renders instantaneously under "reduced" / "off".
+ * Reads the active MotionProfile from AnimationPolicyContext by default
+ * (overridable via prop) and animates only under MotionProfile "full".
  */
 export function AnimatedNumber({
   value,
-  motionProfile = "full",
+  motionProfile,
   durationMs = 360,
   className = "",
 }: {
@@ -16,11 +18,13 @@ export function AnimatedNumber({
   durationMs?: number;
   className?: string;
 }) {
+  const policy = useContext(AnimationPolicyContext);
+  const effectiveProfile = motionProfile ?? policy?.motionProfile ?? "full";
   const [display, setDisplay] = useState(value);
 
   useEffect(() => {
     if (
-      motionProfile !== "full" ||
+      effectiveProfile !== "full" ||
       typeof requestAnimationFrame !== "function"
     ) {
       setDisplay(value);
@@ -37,7 +41,7 @@ export function AnimatedNumber({
     };
     frameId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frameId);
-  }, [value, motionProfile, durationMs]);
+  }, [value, effectiveProfile, durationMs]);
 
   return (
     <span className={className} style={{ fontVariantNumeric: "tabular-nums" }}>

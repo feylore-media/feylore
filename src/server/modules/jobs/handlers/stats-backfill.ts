@@ -1,7 +1,6 @@
 import type { JobService } from "../service.js";
 import type { Database } from "../../../db/client.js";
-import type { StatsFactRecorder } from "../../stats/facts.js";
-import { runStatsBackfill } from "../../stats/backfill.js";
+import { reconcileCanonicalStats } from "../../stats/reconcile.js";
 
 export interface StatsBackfillPayload {
   userId?: string;
@@ -11,7 +10,6 @@ export interface StatsBackfillPayload {
 export async function runStatsBackfillJob(
   jobService: JobService,
   db: Database,
-  recorder: StatsFactRecorder,
   payload: StatsBackfillPayload,
 ) {
   const { userId, feyloreJobId } = payload;
@@ -19,11 +17,11 @@ export async function runStatsBackfillJob(
 
   try {
     await jobService.updateStatus(feyloreJobId, "running");
-    const counts = await runStatsBackfill(db, recorder, userId ?? null);
+    const counts = await reconcileCanonicalStats(db, userId ?? null, signal);
     await jobService.updateStatus(feyloreJobId, "completed", {
-      logExcerpt: `Backfilled stats for ${counts.users} user${
+      logExcerpt: `Reconciled canonical stats for ${counts.users} user${
         counts.users === 1 ? "" : "s"
-      } (${counts.ratings} ratings, ${counts.completions} completions, ${counts.sessions} sessions, ${counts.plays} plays)`,
+      } (${counts.completions} occurrences reconciled, ${counts.normalizedRatings} ratings normalized)`,
     });
   } catch (err) {
     if (jobService.isCancelled(signal)) {

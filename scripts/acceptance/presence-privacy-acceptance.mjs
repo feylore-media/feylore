@@ -55,9 +55,6 @@ for (const email of [ALICE_EMAIL, BOB_EMAIL]) {
   });
   if (existing) {
     await db
-      .delete(schema.userStatFacts)
-      .where(eq(schema.userStatFacts.userId, existing.id));
-    await db
       .delete(schema.userRatings)
       .where(eq(schema.userRatings.userId, existing.id));
     await db
@@ -136,25 +133,10 @@ await ctx.libraryMembership.add(aliceId, "book", bookId);
 await ctx.libraryMembership.add(bobId, "book", bookId);
 
 await db.insert(schema.userRatings).values({
-  id: generateId(),
   userId: aliceId,
   subjectType: "book",
   subjectId: bookId,
   rating: 10,
-});
-await db.insert(schema.userStatFacts).values({
-  id: generateId(),
-  userId: aliceId,
-  kind: "rated",
-  mediaType: "books",
-  subjectType: "book",
-  subjectId: bookId,
-  value: 10,
-  ratingScale: 5,
-  visibility: "public",
-  source: "user_rating",
-  sourceKey: `book:${bookId}:rated`,
-  occurredAt: new Date(),
 });
 for (const artifact of [
   { artifactType: "recent-five-star", config: {} },

@@ -20,7 +20,6 @@ import {
   type WorkReadingHistoryPublic,
 } from "../../../shared/reading-history.js";
 import type { ReadingLocator } from "../../../shared/reading-progress.js";
-import type { StatsFactRecorder } from "../stats/facts.js";
 
 type ReadingDb = Pick<
   Database,
@@ -150,10 +149,7 @@ function normalizeAnchor(
 }
 
 export class ReadingHistoryService {
-  constructor(
-    private readonly db: Database,
-    private readonly statsRecorder?: StatsFactRecorder,
-  ) {}
+  constructor(private readonly db: Database) {}
 
   private async validateWorkReference(
     db: ReadingDb,
@@ -543,8 +539,8 @@ export class ReadingHistoryService {
     source?: { type: string; recordId?: string | null },
   ): Promise<WorkReadingHistoryPublic> {
     const parsed = readingOccurrenceCreateSchema.parse(input);
-    const occurrence = await this.db.transaction(async (tx) => {
-      return await this.createOccurrenceInTransaction(
+    await this.db.transaction(async (tx) => {
+      await this.createOccurrenceInTransaction(
         tx,
         userId,
         work,
@@ -552,14 +548,6 @@ export class ReadingHistoryService {
         source,
       );
     });
-    if (parsed.status === "completed") {
-      await this.recordComicCompletion(
-        userId,
-        work,
-        occurrence.id,
-        occurrence.completedAt ?? new Date(),
-      );
-    }
     return this.getHistory(userId, work.workType, work.workId);
   }
 
@@ -648,14 +636,6 @@ export class ReadingHistoryService {
           .where(eq(schema.workConsumptionRecords.id, previousRecord.id));
       }
     });
-    for (const occurrence of completedOccurrences) {
-      await this.recordComicCompletion(
-        userId,
-        work,
-        occurrence.id,
-        occurrence.completedAt,
-      );
-    }
     return this.getHistory(userId, work.workType, work.workId);
   }
 
@@ -665,7 +645,6 @@ export class ReadingHistoryService {
     rawStatus: ReadingStatus,
   ): Promise<WorkReadingHistoryPublic> {
     const status = readingStatusSchema.parse(rawStatus);
-    const completedOccurrences: Array<{ id: string; completedAt: Date }> = [];
     await this.db.transaction(async (tx) => {
       const [record] = await tx
         .select()
@@ -786,54 +765,8 @@ export class ReadingHistoryService {
         })
         .returning();
       if (!updatedRecord) throw new Error("Reading status could not be saved");
-      if (status === "finished" && currentOccurrenceId) {
-        const [occurrence] = await tx
-          .select()
-          .from(schema.consumptionOccurrences)
-          .where(
-            and(
-              eq(schema.consumptionOccurrences.id, currentOccurrenceId),
-              eq(schema.consumptionOccurrences.userId, userId),
-            ),
-          )
-          .limit(1);
-        if (occurrence?.completedAt)
-          completedOccurrences.push({
-            id: occurrence.id,
-            completedAt: occurrence.completedAt,
-          });
-      }
     });
-    const completedOccurrence = completedOccurrences[0];
-    if (completedOccurrence) {
-      await this.recordComicCompletion(
-        userId,
-        work,
-        completedOccurrence.id,
-        completedOccurrence.completedAt,
-      );
-    }
     return this.getHistory(userId, work.workType, work.workId);
-  }
-
-  private async recordComicCompletion(
-    userId: string,
-    work: WorkRef,
-    occurrenceId: string,
-    completedAt: Date,
-  ) {
-    if (work.workType !== "comic") return;
-    await this.statsRecorder?.record({
-      userId,
-      kind: "completed",
-      subjectType: work.workType,
-      subjectId: work.workId,
-      occurredAt: completedAt,
-      value: 1,
-      unit: "count",
-      source: "consumption_occurrences",
-      sourceKey: occurrenceId,
-    });
   }
 
   async recordManualPosition(
@@ -1068,7 +1001,6 @@ export class ReadingHistoryService {
       representationId,
     );
     const now = options.observedAt ?? new Date();
-    let completedOccurrenceId: string | null = null;
     await this.db.transaction(async (tx) => {
       const [record] = await tx
         .select()
@@ -1215,22 +1147,6 @@ export class ReadingHistoryService {
             updatedAt: now,
           },
         });
-      if (work.workType === "comic" && options.completed && !options.replay) {
-        completedOccurrenceId = occurrence.id;
-      }
     });
-    if (completedOccurrenceId) {
-      await this.statsRecorder?.record({
-        userId,
-        kind: "completed",
-        subjectType: work.workType,
-        subjectId: work.workId,
-        occurredAt: now,
-        value: 1,
-        unit: "count",
-        source: "consumption_occurrences",
-        sourceKey: completedOccurrenceId,
-      });
-    }
   }
 }

@@ -9,14 +9,14 @@ import { groupPermissions } from "../../src/web/app/pages/admin/permission-group
 it("keeps system and unclassified permissions in one stable group without duplicate headings", () => {
   const groups = groupPermissions([
     { key: "system.settings.read", description: null },
-    { key: "goals.read", description: null },
+    { key: "custom.unclassified", description: null },
     { key: "audit.read", description: null },
   ]);
   expect(groups).toHaveLength(1);
   expect(groups[0].items.map((p) => p.key)).toEqual([
     "system.settings.read",
     "audit.read",
-    "goals.read",
+    "custom.unclassified",
   ]);
 });
 export const release = (tag: string, extra: Record<string, unknown> = {}) => ({

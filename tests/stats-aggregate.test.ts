@@ -198,14 +198,14 @@ describe("aggregateFacts time series", () => {
 });
 
 describe("aggregateFacts rating", () => {
-  it("averages mixed-scale ratings with the smallest bucket size", () => {
+  it("normalizes mixed-scale ratings onto the target bucket size", () => {
     const result = aggregateFacts(fixtureRows(), RANGE);
     expect(result.rating.count).toBe(2);
-    expect(result.rating.avg).toBe(6.5);
+    expect(result.rating.avg).toBe(4.5);
     expect(result.rating.bucketSize).toBe(5);
     expect(result.rating.distribution).toEqual([
+      { value: 4, count: 1 },
       { value: 5, count: 1 },
-      { value: 8, count: 1 },
     ]);
   });
 

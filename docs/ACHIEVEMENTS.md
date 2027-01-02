@@ -38,7 +38,7 @@ and § "Achievements". Read endpoints: [API.md](API.md) § "Achievements".
 - Unique `(user_id, achievement_definition_id)`: default is one grant per
   user per definition. No repeatable achievements in 1.0.
 
-Migration: `drizzle/0051_achievements.sql`.
+Schema tables live in `src/server/db/schema.ts` (`achievement_definitions`, `user_achievements`) and were established in the initial baseline migration (`drizzle/0000_ambiguous_gambit.sql`).
 
 ## Service boundary
 
@@ -80,13 +80,16 @@ Each source type registers an `AchievementSourceGuard`:
   never expose membership in a private Club" is enforced once Clubs own
   achievements.
 
-Registered today: `system` (administered, instance-visible) and `goal`
-(owner-managed; visible to the owner, or to `goals.read` holders when the
-goal is public). Grant issuance itself is trusted server-side feature code:
-the calling module owns its issuance rules and passes a source/reason
-reference — never arbitrary UI-authored achievement state. The guard lookup
-(`getSourceGuard`) is exposed so future grant surfaces can apply issuance
-checks before calling the service.
+Registered today: `system` (administered, instance-visible), `goal`
+(owner-managed; visible to the owner, participants, or `goals.read` holders
+according to goal visibility and `user_blocks`), `challenge` (creator/club-moderator
+managed; visible to participants and authorized viewers under `challenges.read`
+and `user_blocks`), and `club` (club-moderator managed via `clubs.canModerate`;
+visible to members or public-club viewers under `user_blocks`). Grant issuance
+itself is trusted server-side feature code: the calling module owns its issuance
+rules and passes a source/reason reference — never arbitrary UI-authored
+achievement state. The guard lookup (`getSourceGuard`) is exposed so feature
+grant surfaces can apply issuance checks before calling the service.
 
 ## Provenance
 
@@ -165,10 +168,11 @@ deadlines, objectives, participation) stay out of this module.
 ## Profile and API foundation
 
 Profile Experience consumes `recentAchievements` on the viewer profile view
-plus the `/achievements/me*` and `/profiles/:username/achievements*`
-endpoints (recent, paginated all, count, single grant of a definition).
-Dedicated history/showcase UI comes later; the profile shows a simple
-Recent Achievements section.
+plus the `/api/v1/achievements/me*` and `/api/v1/users/:userId/achievements*`
+endpoints (recent, paginated all, count, and single grant of a definition with
+UUID validation). Dedicated collectible Achievements UI, revision pinning,
+soft revocation on invalidated evidence (D-2), tiers, and showcases are planned
+in Module 18.
 
 ## Explicitly deferred
 

@@ -757,9 +757,6 @@ export function registerCanonicalJournalRoutes(
       await assertWorkAccessible(user.id, body.workType, body.workId);
     }
     const session = await sessionService.recordHeartbeat(user.id, body);
-    if (session) {
-      await sessionService.syncSessionStatFact(user.id, session.id);
-    }
     return { data: session };
   });
 
@@ -769,7 +766,6 @@ export function registerCanonicalJournalRoutes(
     const body = manualSessionInputSchema.parse(request.body ?? {});
     await assertWorkAccessible(user.id, body.workType, body.workId);
     const session = await sessionService.createManualSession(user.id, body);
-    await sessionService.syncSessionStatFact(user.id, session.id);
     return reply.code(201).send({ data: session });
   });
 
@@ -784,7 +780,6 @@ export function registerCanonicalJournalRoutes(
         request.params.sessionId,
         body,
       );
-      await sessionService.syncSessionStatFact(user.id, updated.id);
       return { data: updated };
     },
   );
@@ -802,7 +797,6 @@ export function registerCanonicalJournalRoutes(
         request.params.sessionId,
         body.reason,
       );
-      await sessionService.syncSessionStatFact(user.id, updated.id);
       if (updated.externalRecordId) {
         await syncEngine.recordTombstone({
           userId: user.id,
@@ -825,7 +819,6 @@ export function registerCanonicalJournalRoutes(
         user.id,
         request.params.sessionId,
       );
-      await sessionService.syncSessionStatFact(user.id, updated.id);
       return { data: updated };
     },
   );
@@ -854,7 +847,6 @@ export function registerCanonicalJournalRoutes(
       .object({ sessionIds: z.array(z.uuid()).min(2).max(20) })
       .parse(request.body ?? {});
     const merged = await sessionService.mergeSessions(user.id, body.sessionIds);
-    await sessionService.syncSessionStatFact(user.id, merged.id);
     return { data: merged };
   });
 
@@ -871,8 +863,6 @@ export function registerCanonicalJournalRoutes(
         request.params.sessionId,
         body.splitAt,
       );
-      await sessionService.syncSessionStatFact(user.id, res.first.id);
-      await sessionService.syncSessionStatFact(user.id, res.second.id);
       return { data: res };
     },
   );

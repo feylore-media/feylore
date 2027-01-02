@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { ForbiddenError, NotFoundError } from "../../../shared/errors.js";
@@ -21,9 +21,7 @@ import type { UserStateService } from "../user-state/service.js";
 import type { ActivityService } from "../activity/service.js";
 import { ACTIVITY_TYPES } from "../../../shared/activity.js";
 import { titleFromPath } from "../../../shared/subject.js";
-import type { StatsFactRecorder } from "../stats/facts.js";
 import { ConsumptionSessionService } from "../consumption-sessions/service.js";
-import { randomUUID } from "node:crypto";
 
 function canonicalMediaTypeForSubject(subjectType: string) {
   switch (subjectType) {
@@ -83,7 +81,6 @@ export class PlaybackService {
     private readonly files: FileService,
     private readonly userState: UserStateService,
     private readonly activity: ActivityService,
-    private readonly statsRecorder?: StatsFactRecorder,
   ) {}
 
   async resolveWorkFromRepresentation(
@@ -493,8 +490,34 @@ export class PlaybackService {
     const sessionStart = new Date(
       now.getTime() - Math.max(1, activeSeconds) * 1000,
     );
+    const recentCutoff = new Date(now.getTime() - 5 * 60 * 1000);
+    const [recentSession] = await this.db
+      .select({ id: schema.consumptionSessions.id })
+      .from(schema.consumptionSessions)
+      .where(
+        and(
+          eq(schema.consumptionSessions.userId, userId),
+          eq(schema.consumptionSessions.workType, subjectType),
+          eq(schema.consumptionSessions.workId, subjectId),
+          eq(schema.consumptionSessions.sourceApp, "feylore-web"),
+          isNull(schema.consumptionSessions.dismissedAt),
+          isNull(schema.consumptionSessions.mergedIntoSessionId),
+          gte(schema.consumptionSessions.updatedAt, recentCutoff),
+        ),
+      )
+      .orderBy(desc(schema.consumptionSessions.updatedAt))
+      .limit(1);
+
+    const rawSpeed = (locator as unknown as { playbackSpeed?: unknown })
+      .playbackSpeed;
+    const speed =
+      typeof rawSpeed === "number" && rawSpeed >= 0.25 && rawSpeed <= 4
+        ? rawSpeed
+        : 1;
+    const wasCompleted = previous?.locator.completed === true;
     const sessionService = new ConsumptionSessionService(this.db);
     await sessionService.recordHeartbeat(userId, {
+      sessionId: recentSession?.id,
       mediaType: canonicalMediaTypeForSubject(subjectType),
       workType: subjectType,
       workId: subjectId,
@@ -502,7 +525,8 @@ export class PlaybackService {
       startedAt: sessionStart.toISOString(),
       endedAt: now.toISOString(),
       activeSeconds,
-      playbackSpeed: 1,
+      playbackSpeed: speed,
+      completedDuringSession: completed && !wasCompleted,
       isSeekOrBuffer: isSeek,
       sourceApp: "feylore-web",
     });
@@ -514,39 +538,14 @@ export class PlaybackService {
         subjectId,
         payload: activityPayload,
       });
-      await this.statsRecorder?.record({
-        userId,
-        kind: "play",
-        subjectType,
-        subjectId,
-        occurredAt: new Date(),
-        value: 1,
-        unit: "plays",
-        source: "playback",
-        sourceKey: randomUUID(),
-      });
     }
 
-    const wasCompleted = previous?.locator.completed === true;
     if (completed) {
       await this.activity.record(userId, ACTIVITY_TYPES.LISTENING_FINISHED, {
         subjectType,
         subjectId,
         payload: activityPayload,
       });
-      if (!wasCompleted) {
-        await this.statsRecorder?.record({
-          userId,
-          kind: "completed",
-          subjectType,
-          subjectId,
-          occurredAt: new Date(),
-          value: 1,
-          unit: "count",
-          source: "playback",
-          sourceKey: randomUUID(),
-        });
-      }
     } else {
       await this.activity.record(
         userId,

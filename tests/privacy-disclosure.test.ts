@@ -81,9 +81,6 @@ describe("Privacy Disclosure Enforcement", () => {
       });
       if (existing) {
         await db
-          .delete(schema.userStatFacts)
-          .where(eq(schema.userStatFacts.userId, existing.id));
-        await db
           .delete(schema.userRatings)
           .where(eq(schema.userRatings.userId, existing.id));
         await db
@@ -235,10 +232,6 @@ describe("Privacy Disclosure Enforcement", () => {
         .update(schema.userRatings)
         .set({ rating: 10 })
         .where(eq(schema.userRatings.userId, ownerId));
-      await db
-        .update(schema.userStatFacts)
-        .set({ visibility: "public" })
-        .where(eq(schema.userStatFacts.userId, ownerId));
 
       const repId = generateId();
       await db.insert(schema.representations).values({

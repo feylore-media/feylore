@@ -29,7 +29,12 @@ export const GOAL_METRICS = [
     applicableDomains: ["comics"],
   },
   { id: "items", label: "Items", unit: "items", applicableDomains: ["global"] },
-  { id: "pages", label: "Pages", unit: "pages", applicableDomains: ["books", "comics"] },
+  {
+    id: "pages",
+    label: "Pages",
+    unit: "pages",
+    applicableDomains: ["books", "comics"],
+  },
   {
     id: "listening_time",
     label: "Listening time",
@@ -40,7 +45,15 @@ export const GOAL_METRICS = [
     id: "minutes",
     label: "Minutes",
     unit: "minutes",
-    applicableDomains: ["audiobooks", "podcasts", "music", "movies", "tv", "live_tv", "global"],
+    applicableDomains: [
+      "audiobooks",
+      "podcasts",
+      "music",
+      "movies",
+      "tv",
+      "live_tv",
+      "global",
+    ],
   },
   {
     id: "hours",
@@ -430,7 +443,14 @@ export const goalAggregationSchema: z.ZodType<GoalAggregation> = z.union([
   z.object({ kind: z.literal("count") }),
   z.object({
     kind: z.literal("sum"),
-    field: z.enum(["pages", "minutes", "hours", "episodes", "tracks"]),
+    field: z.enum([
+      "pages",
+      "minutes",
+      "hours",
+      "listening_time",
+      "episodes",
+      "tracks",
+    ]),
   }),
   z.object({
     kind: z.literal("count_distinct"),

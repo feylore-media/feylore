@@ -24,7 +24,10 @@ import {
   type GoalProgress,
 } from "../../../shared/goal-evaluation.js";
 import { formatGoalPresentation } from "../../../shared/goal-presentation.js";
-import { getGoalMetricDefinition } from "../../../shared/goal-registry.js";
+import {
+  getGoalDimensionDefinition,
+  getGoalMetricDefinition,
+} from "../../../shared/goal-registry.js";
 import {
   isValidIanaTimezone,
   listHistoricalGoalPeriods,
@@ -318,14 +321,54 @@ export class GoalService {
 
   async listEvaluatedCandidates(user: AuthUser, goalId: string) {
     const goal = await this.requireView(user, goalId);
+    const isOwner = goal.userId === user.id;
+    if (!isOwner) {
+      const participant = await this.db.query.goalParticipants.findFirst({
+        where: and(
+          eq(schema.goalParticipants.goalId, goal.id),
+          eq(schema.goalParticipants.userId, user.id),
+        ),
+        columns: { id: true },
+      });
+      if (!participant) {
+        throw new ForbiddenError(
+          "Only the goal owner or participants can inspect their own evaluated candidates",
+        );
+      }
+    }
     const publicGoal = this.toPublic(goal);
-    const candidates = await this.listCandidates(publicGoal);
+    const window = resolveGoalPeriodWindow(
+      {
+        startsAt: publicGoal.startsAt,
+        endsAt: publicGoal.endsAt,
+        recurrenceKind: publicGoal.recurrenceKind ?? "none",
+        recurrenceInterval: publicGoal.recurrenceInterval,
+        timezone: publicGoal.timezone,
+      },
+      new Date(),
+    );
+    // Always scope candidate drill-down strictly to the requesting user's own
+    // consumption records so another user's private library titles never leak.
+    const candidates = await this.candidates.getCandidates({
+      userId: user.id,
+      domains: publicGoal.domains,
+      activity: publicGoal.basis,
+      period: { startsAt: window.startsAt, endsAt: window.endsAt },
+    });
     return candidates.map((candidate) => ({
       workType: candidate.workType,
       workId: candidate.workId,
       title: String(candidate.attributes.title ?? "Untitled work"),
       occurredAt: new Date(candidate.occurredAt).toISOString(),
-      evaluation: evaluateCandidate(publicGoal, candidate),
+      evaluation: evaluateCandidate(
+        {
+          domains: publicGoal.domains,
+          startsAt: window.startsAt,
+          endsAt: window.endsAt,
+          rule: publicGoal.rule,
+        },
+        candidate,
+      ),
     }));
   }
 
@@ -593,7 +636,12 @@ export class GoalService {
   }) {
     const definition = getGoalMetricDefinition(input.metric);
     if (!definition) throw new ValidationError("Goal metric is not registered");
-    if (definition.aggregation !== input.aggregation.kind) {
+    if (input.aggregation.kind === "count_distinct") {
+      const dim = getGoalDimensionDefinition(input.aggregation.field);
+      if (!dim) {
+        throw new ValidationError("Goal distinct dimension is not registered");
+      }
+    } else if (definition.aggregation !== input.aggregation.kind) {
       throw new ValidationError("Goal aggregation is incompatible with metric");
     }
     if (!definition.supportedActivities.includes(input.basis)) {
@@ -743,9 +791,9 @@ export class GoalService {
       countMode: (parsed.countMode ??
         goal.countMode ??
         "distinct_works") as NonNullable<GoalRecord["countMode"]>,
-      goalMode: (parsed.goalMode ??
-        goal.goalMode ??
-        "personal") as NonNullable<GoalRecord["goalMode"]>,
+      goalMode: (parsed.goalMode ?? goal.goalMode ?? "personal") as NonNullable<
+        GoalRecord["goalMode"]
+      >,
       domains: parsed.domains ?? goal.domains ?? [],
       rule: parsed.rule ?? goal.rule ?? null,
       updatedAt: new Date(),

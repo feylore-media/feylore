@@ -7,7 +7,6 @@ import { ClubSelectionService } from "./modules/clubs/selection.js";
 import { ClubReadsService } from "./modules/clubs/reads.js";
 import type { AppConfig } from "./config.js";
 import type { Database } from "./db/client.js";
-import { StatsFactRecorder } from "./modules/stats/facts.js";
 import { StatsService } from "./modules/stats/service.js";
 import { AuthService } from "./modules/auth/service.js";
 import { AuthPolicyService } from "./modules/auth/auth-policy.js";
@@ -150,6 +149,7 @@ import {
 import { AchievementService } from "./modules/achievements/service.js";
 import {
   createChallengeAchievementGuard,
+  createClubAchievementGuard,
   createGoalAchievementGuard,
   createSystemAchievementGuard,
 } from "./modules/achievements/source-guards.js";
@@ -282,7 +282,6 @@ export interface AppContext {
   domainEvents: DomainEventBus;
   notifications: NotificationService;
   stats: StatsService;
-  statsRecorder: StatsFactRecorder;
   fonts: FontRegistryService;
   readerTypography: ReaderTypographyService;
   videoTranscode: VideoTranscodeService;
@@ -367,8 +366,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const representations = new RepresentationService(db);
   const libraryMembership = new LibraryMembershipService(db);
   const physicalHoldings = new PhysicalHoldingService(db);
-  const statsRecorder = new StatsFactRecorder(db);
-  const userState = new UserStateService(db, statsRecorder);
+  const userState = new UserStateService(db);
   const relationships = new RelationshipService(db, authz);
   const people = new PeopleService(db);
   const personCanonical = new PersonCanonicalService(
@@ -666,7 +664,11 @@ export function createContext(config: AppConfig, db: Database): AppContext {
 
   const achievements = new AchievementService(db, systemSettings);
   achievements.registerSourceGuard("system", createSystemAchievementGuard());
-  achievements.registerSourceGuard("goal", createGoalAchievementGuard(db));
+  achievements.registerSourceGuard(
+    "goal",
+    createGoalAchievementGuard(db, audience),
+  );
+  achievements.registerSourceGuard("club", createClubAchievementGuard(db));
   achievements.registerSourceGuard(
     "challenge",
     createChallengeAchievementGuard(db),
@@ -685,7 +687,6 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     files,
     userState,
     activity,
-    statsRecorder,
   );
   const playbackPartyRealtime = new PlaybackPartyRealtimeHub();
   const playbackParties = new PlaybackPartyService(
@@ -702,13 +703,12 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   });
 
   const readingSessionPolicy = getReadingSessionPolicy(config);
-  const readingHistory = new ReadingHistoryService(db, statsRecorder);
+  const readingHistory = new ReadingHistoryService(db);
   const readingJournal = new ReadingJournalService(db);
   const readingProgress = new ReadingProgressService(
     db,
     libraryMembership,
     representations,
-    statsRecorder,
   );
   readingProgress.setReadingHistoryService(readingHistory);
   const readingSessions = new ReadingSessionService(db, readingSessionPolicy);
@@ -717,7 +717,6 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     readingProgress,
     readingSessions,
     readingSessionPolicy,
-    statsRecorder,
   );
   books.setReadingProgressService(readingProgress);
   books.setReadingHistoryService(readingHistory);
@@ -768,7 +767,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const intakeWatcher = new IntakeWatcher(db, files, intake);
 
   const ratingsConfig = new RatingConfigService(db);
-  const userRatings = new UserRatingService(db, statsRecorder);
+  const userRatings = new UserRatingService(db);
   const clubUpcoming = new ClubUpcomingService(db, clubs);
   const calendar = new CalendarService(db, clubUpcoming, goals);
   const clubExperience = new ClubExperienceService(
@@ -1017,7 +1016,6 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     domainEvents,
     notifications,
     stats,
-    statsRecorder,
     fonts,
     readerTypography,
     videoTranscode,

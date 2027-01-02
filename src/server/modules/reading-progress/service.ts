@@ -20,7 +20,6 @@ import type { LibraryMembershipService } from "../library-membership/service.js"
 import type { RepresentationService } from "../representations/service.js";
 import { resolveWorkFromRepresentation } from "./resolve-work.js";
 import { resolveProgressConflict } from "./conflict.js";
-import type { StatsFactRecorder } from "../stats/facts.js";
 import type { ReadingHistoryService } from "../reading-history/service.js";
 
 function extractReadingLocator(
@@ -60,7 +59,6 @@ export class ReadingProgressService {
     private readonly db: Database,
     private readonly libraryMembership: LibraryMembershipService,
     private readonly representations: RepresentationService,
-    private readonly statsRecorder?: StatsFactRecorder,
   ) {}
 
   setReadingHistoryService(service: ReadingHistoryService) {
@@ -297,24 +295,6 @@ export class ReadingProgressService {
         ? (completion.source ?? "feylore")
         : "feylore";
 
-      if (
-        work.workType !== "comic" &&
-        eventType === "completed" &&
-        completedAt
-      ) {
-        await this.statsRecorder?.record({
-          userId,
-          kind: "completed",
-          subjectType: work.workType,
-          subjectId: work.workId,
-          occurredAt: completedAt,
-          value: 1,
-          unit: "count",
-          source: "reading",
-          sourceKey: `${work.workType}:${work.workId}`,
-        });
-      }
-
       const stored = toStoredReadingLocator(mergedLocator) as Record<
         string,
         unknown
@@ -387,20 +367,6 @@ export class ReadingProgressService {
       (fromLegacyLocatorJson(stored) as Record<string, unknown> | null) ??
       stored;
     const now = new Date();
-
-    if (completion.completed && work.workType !== "comic") {
-      await this.statsRecorder?.record({
-        userId,
-        kind: "completed",
-        subjectType: work.workType,
-        subjectId: work.workId,
-        occurredAt: now,
-        value: 1,
-        unit: "count",
-        source: "reading",
-        sourceKey: `${work.workType}:${work.workId}`,
-      });
-    }
 
     await this.db.insert(schema.representationProgress).values({
       id,

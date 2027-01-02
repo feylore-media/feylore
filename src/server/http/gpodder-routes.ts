@@ -277,7 +277,7 @@ export function registerGpodderRoutes(app: FastifyInstance, ctx: AppContext) {
 
     return {
       actions: rows.map(({ event, episode, feed }) => {
-        const orig = (event.originalValuesJson ?? {}) as {
+        const orig = (event.domainMetadataJson ?? {}) as {
           mediaPositionSeconds?: number;
           durationSeconds?: number | null;
         };

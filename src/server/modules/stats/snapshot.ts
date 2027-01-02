@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 
@@ -36,462 +36,823 @@ interface SnapshotRow {
   mediaType: string;
 }
 
+export function normalizeSubjectType(subjectType: string): string {
+  if (subjectType === "show") return "tv_show";
+  if (subjectType === "episode") return "tv_episode";
+  return subjectType;
+}
+
 /**
- * Resolves a display snapshot for a subject from live library tables.
- * Unknown subjects return a minimal snapshot so writers never fail hard.
+ * Resolves display snapshots for subjects from live canonical library tables.
+ * Provides both single-subject and batched resolution so Stats never executes
+ * N+1 per-item queries.
  */
 export class SnapshotResolver {
   constructor(private readonly db: Database) {}
 
   async resolve(subjectType: string, subjectId: string): Promise<SnapshotRow> {
-    const mediaType = mediaTypeForSubjectType(subjectType);
-    const snapshot = await this.resolveSnapshot(subjectType, subjectId);
-    const fallback: StatSnapshot = {
-      snapshotVersion: 1,
-      title: "",
-      creators: [],
-      genres: [],
-    };
-    return {
-      snapshot: (snapshot ?? fallback) as unknown as Record<string, unknown>,
-      mediaType,
-    };
+    const map = await this.resolveBatch([{ subjectType, subjectId }]);
+    const canonicalType = normalizeSubjectType(subjectType);
+    return (
+      map.get(`${canonicalType}:${subjectId}`) ?? {
+        snapshot: {
+          snapshotVersion: 1,
+          title: "",
+          creators: [],
+          genres: [],
+        },
+        mediaType: mediaTypeForSubjectType(canonicalType),
+      }
+    );
   }
 
-  private resolveSnapshot(
-    subjectType: string,
-    subjectId: string,
-  ): Promise<StatSnapshot | null> {
-    switch (subjectType) {
-      case "book":
-        return this.resolveBook(subjectId);
-      case "comic":
-        return this.resolveComic(subjectId);
-      case "audiobook":
-        return this.resolveAudiobook(subjectId);
-      case "album":
-        return this.resolveAlbum(subjectId);
-      case "track":
-        return this.resolveTrack(subjectId);
-      case "movie":
-        return this.resolveMovie(subjectId);
-      case "tv_show":
-        return this.resolveTvShow(subjectId);
-      case "tv_episode":
-        return this.resolveTvEpisode(subjectId);
-      case "podcast_episode":
-        return this.resolvePodcastEpisode(subjectId);
-      default:
-        return Promise.resolve(null);
+  async resolveBatch(
+    subjects: readonly SnapshotSubject[],
+  ): Promise<Map<string, SnapshotRow>> {
+    const result = new Map<string, SnapshotRow>();
+    if (subjects.length === 0) return result;
+
+    const bookIds = new Set<string>();
+    const comicIds = new Set<string>();
+    const audiobookIds = new Set<string>();
+    const albumIds = new Set<string>();
+    const trackIds = new Set<string>();
+    const movieIds = new Set<string>();
+    const tvShowIds = new Set<string>();
+    const tvEpisodeIds = new Set<string>();
+    const podcastEpisodeIds = new Set<string>();
+    const podcastShowIds = new Set<string>();
+
+    for (const s of subjects) {
+      const t = normalizeSubjectType(s.subjectType);
+      if (t === "book") bookIds.add(s.subjectId);
+      else if (t === "comic") comicIds.add(s.subjectId);
+      else if (t === "audiobook") audiobookIds.add(s.subjectId);
+      else if (t === "album") albumIds.add(s.subjectId);
+      else if (t === "track") trackIds.add(s.subjectId);
+      else if (t === "movie") movieIds.add(s.subjectId);
+      else if (t === "tv_show") tvShowIds.add(s.subjectId);
+      else if (t === "tv_episode") tvEpisodeIds.add(s.subjectId);
+      else if (t === "podcast_episode") podcastEpisodeIds.add(s.subjectId);
+      else if (t === "podcast" || t === "podcast_show")
+        podcastShowIds.add(s.subjectId);
     }
-  }
 
-  private async resolveBook(bookId: string): Promise<StatSnapshot | null> {
-    const [book] = await this.db
-      .select()
-      .from(schema.books)
-      .where(eq(schema.books.id, bookId as never))
-      .limit(1);
-    if (!book) return null;
-    const [authors, genres] = await Promise.all([
-      this.db
-        .select({
-          name: schema.bookAuthors.name,
-          peopleId: schema.bookAuthors.peopleId,
-        })
-        .from(schema.bookAuthors)
-        .where(eq(schema.bookAuthors.bookId, bookId as never))
-        .orderBy(schema.bookAuthors.sortOrder),
-      this.db
-        .select({ name: schema.bookGenres.name })
-        .from(schema.bookGenres)
-        .where(eq(schema.bookGenres.bookId, bookId as never)),
+    const [
+      booksRows,
+      bookAuthorRows,
+      bookGenreRows,
+      bookMetaRows,
+      bookOverrideRows,
+      comicsRows,
+      comicCreditRows,
+      comicGenreRows,
+      abRows,
+      abAuthorRows,
+      abNarratorRows,
+      abGenreRows,
+      abMetaRows,
+      albumRows,
+      trackRows,
+      trackArtistRows,
+      movieRows,
+      movieCreditRows,
+      movieGenreRows,
+      epRows,
+      podEpRows,
+    ] = await Promise.all([
+      bookIds.size > 0
+        ? this.db
+            .select()
+            .from(schema.books)
+            .where(inArray(schema.books.id, [...bookIds]))
+        : Promise.resolve([]),
+      bookIds.size > 0
+        ? this.db
+            .select({
+              bookId: schema.bookAuthors.bookId,
+              name: schema.bookAuthors.name,
+              peopleId: schema.bookAuthors.peopleId,
+            })
+            .from(schema.bookAuthors)
+            .where(inArray(schema.bookAuthors.bookId, [...bookIds]))
+            .orderBy(schema.bookAuthors.sortOrder)
+        : Promise.resolve([]),
+      bookIds.size > 0
+        ? this.db
+            .select({
+              bookId: schema.bookGenres.bookId,
+              name: schema.bookGenres.name,
+            })
+            .from(schema.bookGenres)
+            .where(inArray(schema.bookGenres.bookId, [...bookIds]))
+        : Promise.resolve([]),
+      bookIds.size > 0
+        ? this.db
+            .select({
+              subjectId: schema.metadataRecords.subjectId,
+              payload: schema.metadataRecords.payload,
+            })
+            .from(schema.metadataRecords)
+            .where(
+              and(
+                eq(schema.metadataRecords.subjectType, "book"),
+                inArray(schema.metadataRecords.subjectId, [...bookIds]),
+              ),
+            )
+        : Promise.resolve([]),
+      bookIds.size > 0
+        ? this.db
+            .select({
+              subjectId: schema.fieldOverrides.subjectId,
+              field: schema.fieldOverrides.field,
+              value: schema.fieldOverrides.value,
+            })
+            .from(schema.fieldOverrides)
+            .where(
+              and(
+                eq(schema.fieldOverrides.subjectType, "book"),
+                inArray(schema.fieldOverrides.subjectId, [...bookIds]),
+                inArray(schema.fieldOverrides.field, [
+                  "pageCount",
+                  "publicationDate",
+                  "originalPublicationDate",
+                ]),
+              ),
+            )
+        : Promise.resolve([]),
+      comicIds.size > 0
+        ? this.db
+            .select()
+            .from(schema.comics)
+            .where(inArray(schema.comics.id, [...comicIds]))
+        : Promise.resolve([]),
+      comicIds.size > 0
+        ? this.db
+            .select({
+              targetId: schema.personCredits.targetId,
+              role: schema.personCredits.role,
+              name: schema.people.name,
+              peopleId: schema.personCredits.peopleId,
+            })
+            .from(schema.personCredits)
+            .innerJoin(
+              schema.people,
+              eq(schema.people.id, schema.personCredits.peopleId),
+            )
+            .where(
+              and(
+                eq(schema.personCredits.targetType, "comic"),
+                inArray(schema.personCredits.targetId, [...comicIds]),
+              ),
+            )
+            .orderBy(schema.personCredits.sortOrder)
+        : Promise.resolve([]),
+      comicIds.size > 0
+        ? this.db
+            .select({
+              comicId: schema.comicGenres.comicId,
+              name: schema.comicGenres.name,
+            })
+            .from(schema.comicGenres)
+            .where(inArray(schema.comicGenres.comicId, [...comicIds]))
+        : Promise.resolve([]),
+      audiobookIds.size > 0
+        ? this.db
+            .select()
+            .from(schema.audiobooks)
+            .where(inArray(schema.audiobooks.id, [...audiobookIds]))
+        : Promise.resolve([]),
+      audiobookIds.size > 0
+        ? this.db
+            .select({
+              audiobookId: schema.audiobookAuthors.audiobookId,
+              name: schema.audiobookAuthors.name,
+              peopleId: schema.audiobookAuthors.peopleId,
+            })
+            .from(schema.audiobookAuthors)
+            .where(
+              inArray(schema.audiobookAuthors.audiobookId, [...audiobookIds]),
+            )
+            .orderBy(schema.audiobookAuthors.sortOrder)
+        : Promise.resolve([]),
+      audiobookIds.size > 0
+        ? this.db
+            .select({
+              audiobookId: schema.audiobookNarrators.audiobookId,
+              name: schema.audiobookNarrators.name,
+              peopleId: schema.audiobookNarrators.peopleId,
+            })
+            .from(schema.audiobookNarrators)
+            .where(
+              inArray(schema.audiobookNarrators.audiobookId, [...audiobookIds]),
+            )
+            .orderBy(schema.audiobookNarrators.sortOrder)
+        : Promise.resolve([]),
+      audiobookIds.size > 0
+        ? this.db
+            .select({
+              audiobookId: schema.audiobookGenres.audiobookId,
+              name: schema.audiobookGenres.name,
+            })
+            .from(schema.audiobookGenres)
+            .where(
+              inArray(schema.audiobookGenres.audiobookId, [...audiobookIds]),
+            )
+        : Promise.resolve([]),
+      audiobookIds.size > 0
+        ? this.db
+            .select({
+              subjectId: schema.metadataRecords.subjectId,
+              payload: schema.metadataRecords.payload,
+            })
+            .from(schema.metadataRecords)
+            .where(
+              and(
+                eq(schema.metadataRecords.subjectType, "audiobook"),
+                inArray(schema.metadataRecords.subjectId, [...audiobookIds]),
+              ),
+            )
+        : Promise.resolve([]),
+      albumIds.size > 0
+        ? this.db
+            .select()
+            .from(schema.albums)
+            .where(inArray(schema.albums.id, [...albumIds]))
+        : Promise.resolve([]),
+      trackIds.size > 0
+        ? this.db
+            .select()
+            .from(schema.musicTracks)
+            .where(inArray(schema.musicTracks.id, [...trackIds]))
+        : Promise.resolve([]),
+      trackIds.size > 0
+        ? this.db
+            .select({
+              trackId: schema.trackArtists.trackId,
+              name: schema.musicArtists.name,
+              peopleId: schema.musicArtists.peopleId,
+            })
+            .from(schema.trackArtists)
+            .innerJoin(
+              schema.musicArtists,
+              eq(schema.trackArtists.artistId, schema.musicArtists.id),
+            )
+            .where(inArray(schema.trackArtists.trackId, [...trackIds]))
+            .orderBy(schema.trackArtists.sortOrder)
+        : Promise.resolve([]),
+      movieIds.size > 0
+        ? this.db
+            .select()
+            .from(schema.movies)
+            .where(inArray(schema.movies.id, [...movieIds]))
+        : Promise.resolve([]),
+      movieIds.size > 0
+        ? this.db
+            .select({
+              targetId: schema.personCredits.targetId,
+              role: schema.personCredits.role,
+              name: schema.people.name,
+              peopleId: schema.personCredits.peopleId,
+            })
+            .from(schema.personCredits)
+            .innerJoin(
+              schema.people,
+              eq(schema.personCredits.peopleId, schema.people.id),
+            )
+            .where(
+              and(
+                eq(schema.personCredits.targetType, "movie"),
+                inArray(schema.personCredits.targetId, [...movieIds]),
+              ),
+            )
+            .orderBy(schema.personCredits.sortOrder)
+        : Promise.resolve([]),
+      movieIds.size > 0
+        ? this.db
+            .select({
+              movieId: schema.movieGenres.movieId,
+              name: schema.movieGenres.name,
+            })
+            .from(schema.movieGenres)
+            .where(inArray(schema.movieGenres.movieId, [...movieIds]))
+        : Promise.resolve([]),
+      tvEpisodeIds.size > 0
+        ? this.db
+            .select()
+            .from(schema.tvEpisodes)
+            .where(inArray(schema.tvEpisodes.id, [...tvEpisodeIds]))
+        : Promise.resolve([]),
+      podcastEpisodeIds.size > 0
+        ? this.db
+            .select()
+            .from(schema.podcastEpisodes)
+            .where(inArray(schema.podcastEpisodes.id, [...podcastEpisodeIds]))
+        : Promise.resolve([]),
     ]);
-    return {
-      snapshotVersion: 1,
-      title: book.title,
-      subtitle: book.subtitle,
-      href: `/books/${book.slug}`,
-      creators: authors.map((a) => ({
-        role: "author",
-        name: a.name,
-        peopleId: a.peopleId,
-      })),
-      genres: genres.map((g) => ({ name: g.name, termId: null })),
-      releaseYear: null,
-      pages: null,
-      durationSeconds: null,
-      coverFileId: book.coverFileId,
+
+    // Parent IDs for tracks -> albums, episodes -> shows, podcast episodes -> shows
+    const allAlbumIds = new Set<string>(albumIds);
+    for (const t of trackRows) {
+      if (t.albumId) allAlbumIds.add(t.albumId);
+    }
+    const allTvShowIds = new Set<string>(tvShowIds);
+    for (const ep of epRows) allTvShowIds.add(ep.showId);
+    const allPodcastShowIds = new Set<string>(podcastShowIds);
+    for (const pe of podEpRows) allPodcastShowIds.add(pe.showId);
+
+    const [
+      allAlbumRows,
+      albumArtistRows,
+      albumGenreRows,
+      albumTrackDurationRows,
+      tvShowRows,
+      tvCreditRows,
+      tvGenreRows,
+      podShowRows,
+    ] = await Promise.all([
+      allAlbumIds.size > 0
+        ? this.db
+            .select()
+            .from(schema.albums)
+            .where(inArray(schema.albums.id, [...allAlbumIds]))
+        : Promise.resolve([]),
+      allAlbumIds.size > 0
+        ? this.db
+            .select({
+              albumId: schema.albumArtists.albumId,
+              name: schema.musicArtists.name,
+              peopleId: schema.musicArtists.peopleId,
+            })
+            .from(schema.albumArtists)
+            .innerJoin(
+              schema.musicArtists,
+              eq(schema.albumArtists.artistId, schema.musicArtists.id),
+            )
+            .where(inArray(schema.albumArtists.albumId, [...allAlbumIds]))
+            .orderBy(schema.albumArtists.sortOrder)
+        : Promise.resolve([]),
+      allAlbumIds.size > 0
+        ? this.db
+            .select({
+              albumId: schema.albumGenres.albumId,
+              name: schema.albumGenres.name,
+            })
+            .from(schema.albumGenres)
+            .where(inArray(schema.albumGenres.albumId, [...allAlbumIds]))
+        : Promise.resolve([]),
+      albumIds.size > 0
+        ? this.db
+            .select({
+              albumId: schema.musicTracks.albumId,
+              durationSeconds: schema.musicTracks.durationSeconds,
+            })
+            .from(schema.musicTracks)
+            .where(inArray(schema.musicTracks.albumId, [...albumIds]))
+        : Promise.resolve([]),
+      allTvShowIds.size > 0
+        ? this.db
+            .select()
+            .from(schema.tvShows)
+            .where(inArray(schema.tvShows.id, [...allTvShowIds]))
+        : Promise.resolve([]),
+      allTvShowIds.size > 0
+        ? this.db
+            .select({
+              targetId: schema.personCredits.targetId,
+              role: schema.personCredits.role,
+              name: schema.people.name,
+              peopleId: schema.personCredits.peopleId,
+            })
+            .from(schema.personCredits)
+            .innerJoin(
+              schema.people,
+              eq(schema.personCredits.peopleId, schema.people.id),
+            )
+            .where(
+              and(
+                eq(schema.personCredits.targetType, "tvShow"),
+                inArray(schema.personCredits.targetId, [...allTvShowIds]),
+              ),
+            )
+            .orderBy(schema.personCredits.sortOrder)
+        : Promise.resolve([]),
+      allTvShowIds.size > 0
+        ? this.db
+            .select({
+              showId: schema.tvGenres.showId,
+              name: schema.tvGenres.name,
+            })
+            .from(schema.tvGenres)
+            .where(inArray(schema.tvGenres.showId, [...allTvShowIds]))
+        : Promise.resolve([]),
+      allPodcastShowIds.size > 0
+        ? this.db
+            .select()
+            .from(schema.podcastShows)
+            .where(inArray(schema.podcastShows.id, [...allPodcastShowIds]))
+        : Promise.resolve([]),
+    ]);
+
+    // Group helpers
+    const groupBy = <T>(rows: T[], keyFn: (r: T) => string) => {
+      const m = new Map<string, T[]>();
+      for (const r of rows) {
+        const k = keyFn(r);
+        const list = m.get(k) ?? [];
+        list.push(r);
+        m.set(k, list);
+      }
+      return m;
     };
-  }
 
-  private async resolveComic(comicId: string): Promise<StatSnapshot | null> {
-    const [comic] = await this.db
-      .select()
-      .from(schema.comics)
-      .where(eq(schema.comics.id, comicId))
-      .limit(1);
-    if (!comic) return null;
-
-    const [creators, genres] = await Promise.all([
-      this.db
-        .select({
-          role: schema.personCredits.role,
-          name: schema.people.name,
-          peopleId: schema.personCredits.peopleId,
-        })
-        .from(schema.personCredits)
-        .innerJoin(
-          schema.people,
-          eq(schema.people.id, schema.personCredits.peopleId),
-        )
-        .where(
-          and(
-            eq(schema.personCredits.targetType, "comic"),
-            eq(schema.personCredits.targetId, comicId),
-          ),
-        )
-        .orderBy(schema.personCredits.sortOrder),
-      this.db
-        .select({ name: schema.comicGenres.name })
-        .from(schema.comicGenres)
-        .where(eq(schema.comicGenres.comicId, comicId)),
-    ]);
-    const releaseDate = comic.releaseDate ?? comic.coverDate;
-    return {
-      snapshotVersion: 1,
-      title: comic.title,
-      subtitle: comic.issueNumberText,
-      href: `/comics/${comic.slug}`,
-      creators: creators.map((creator) => ({
-        ...creator,
-        peopleId: creator.peopleId ?? null,
-      })),
-      genres: genres.map((genre) => ({ name: genre.name, termId: null })),
-      releaseYear: releaseDate ? Number(releaseDate.slice(0, 4)) : null,
-      coverFileId: comic.coverFileId,
-    };
-  }
-
-  private async resolveAudiobook(id: string): Promise<StatSnapshot | null> {
-    const [row] = await this.db
-      .select()
-      .from(schema.audiobooks)
-      .where(eq(schema.audiobooks.id, id as never))
-      .limit(1);
-    if (!row) return null;
-    const [authors, narrators, genres] = await Promise.all([
-      this.db
-        .select({
-          name: schema.audiobookAuthors.name,
-          peopleId: schema.audiobookAuthors.peopleId,
-        })
-        .from(schema.audiobookAuthors)
-        .where(eq(schema.audiobookAuthors.audiobookId, id as never))
-        .orderBy(schema.audiobookAuthors.sortOrder),
-      this.db
-        .select({
-          name: schema.audiobookNarrators.name,
-          peopleId: schema.audiobookNarrators.peopleId,
-        })
-        .from(schema.audiobookNarrators)
-        .where(eq(schema.audiobookNarrators.audiobookId, id as never))
-        .orderBy(schema.audiobookNarrators.sortOrder),
-      this.db
-        .select({ name: schema.audiobookGenres.name })
-        .from(schema.audiobookGenres)
-        .where(eq(schema.audiobookGenres.audiobookId, id as never)),
-    ]);
-    return {
-      snapshotVersion: 1,
-      title: row.title,
-      subtitle: row.subtitle,
-      href: `/audiobooks/${row.slug}`,
-      creators: [
-        ...authors.map((a) => ({
+    // Books
+    const bAuthors = groupBy(bookAuthorRows, (r) => r.bookId);
+    const bGenres = groupBy(bookGenreRows, (r) => r.bookId);
+    const bMeta = groupBy(bookMetaRows, (r) => r.subjectId ?? "");
+    const bOverrides = groupBy(bookOverrideRows, (r) => r.subjectId);
+    for (const book of booksRows) {
+      let releaseYear: number | null = null;
+      let pages: number | null = null;
+      for (const rec of bMeta.get(book.id) ?? []) {
+        const p = rec.payload as Record<string, unknown> | null;
+        if (!p) continue;
+        if (
+          pages === null &&
+          typeof p.pageCount === "number" &&
+          p.pageCount > 0
+        ) {
+          pages = Math.round(p.pageCount);
+        }
+        if (releaseYear === null) {
+          releaseYear =
+            parseYear(
+              typeof p.originalPublicationDate === "string"
+                ? p.originalPublicationDate
+                : null,
+            ) ??
+            parseYear(
+              typeof p.publicationDate === "string" ? p.publicationDate : null,
+            );
+        }
+      }
+      for (const ov of bOverrides.get(book.id) ?? []) {
+        if (
+          ov.field === "pageCount" &&
+          typeof ov.value === "number" &&
+          ov.value > 0
+        ) {
+          pages = Math.round(ov.value);
+        } else if (
+          (ov.field === "originalPublicationDate" ||
+            ov.field === "publicationDate") &&
+          typeof ov.value === "string"
+        ) {
+          releaseYear = parseYear(ov.value) ?? releaseYear;
+        }
+      }
+      const snap: StatSnapshot = {
+        snapshotVersion: 1,
+        title: book.title,
+        subtitle: book.subtitle,
+        href: `/books/${book.slug}`,
+        creators: (bAuthors.get(book.id) ?? []).map((a) => ({
           role: "author",
           name: a.name,
           peopleId: a.peopleId,
         })),
-        ...narrators.map((n) => ({
-          role: "narrator",
-          name: n.name,
-          peopleId: n.peopleId,
+        genres: (bGenres.get(book.id) ?? []).map((g) => ({
+          name: g.name,
+          termId: null,
         })),
-      ],
-      genres: genres.map((g) => ({ name: g.name, termId: null })),
-      releaseYear: null,
-      pages: null,
-      durationSeconds: null,
-      coverFileId: row.coverFileId,
-    };
-  }
+        releaseYear,
+        pages,
+        durationSeconds: null,
+        coverFileId: book.coverFileId,
+      };
+      result.set(`book:${book.id}`, {
+        snapshot: snap as unknown as Record<string, unknown>,
+        mediaType: "books",
+      });
+    }
 
-  private async resolveAlbum(id: string): Promise<StatSnapshot | null> {
-    const [row] = await this.db
-      .select()
-      .from(schema.albums)
-      .where(eq(schema.albums.id, id as never))
-      .limit(1);
-    if (!row) return null;
-    const [artistRows, genres, tracks] = await Promise.all([
-      this.db
-        .select({
-          artistId: schema.albumArtists.artistId,
-          name: schema.musicArtists.name,
-          peopleId: schema.musicArtists.peopleId,
-        })
-        .from(schema.albumArtists)
-        .innerJoin(
-          schema.musicArtists,
-          eq(schema.albumArtists.artistId, schema.musicArtists.id),
-        )
-        .where(eq(schema.albumArtists.albumId, id as never))
-        .orderBy(schema.albumArtists.sortOrder),
-      this.db
-        .select({ name: schema.albumGenres.name })
-        .from(schema.albumGenres)
-        .where(eq(schema.albumGenres.albumId, id as never)),
-      this.db
-        .select({ durationSeconds: schema.musicTracks.durationSeconds })
-        .from(schema.musicTracks)
-        .where(eq(schema.musicTracks.albumId, id as never)),
-    ]);
-    const totalSeconds = tracks.reduce(
-      (sum, t) => sum + (t.durationSeconds ?? 0),
-      0,
-    );
-    return {
-      snapshotVersion: 1,
-      title: row.title,
-      subtitle: row.subtitle,
-      href: `/music/albums/${row.slug}`,
-      creators: artistRows.map((a) => ({
+    // Comics
+    const cCredits = groupBy(comicCreditRows, (r) => r.targetId);
+    const cGenres = groupBy(comicGenreRows, (r) => r.comicId);
+    for (const comic of comicsRows) {
+      const releaseDate = comic.releaseDate ?? comic.coverDate;
+      const snap: StatSnapshot = {
+        snapshotVersion: 1,
+        title: comic.title,
+        subtitle: comic.issueNumberText,
+        href: `/comics/${comic.slug}`,
+        creators: (cCredits.get(comic.id) ?? []).map((c) => ({
+          role: c.role,
+          name: c.name,
+          peopleId: c.peopleId ?? null,
+        })),
+        genres: (cGenres.get(comic.id) ?? []).map((g) => ({
+          name: g.name,
+          termId: null,
+        })),
+        releaseYear: parseYear(releaseDate),
+        coverFileId: comic.coverFileId,
+      };
+      result.set(`comic:${comic.id}`, {
+        snapshot: snap as unknown as Record<string, unknown>,
+        mediaType: "comics",
+      });
+    }
+
+    // Audiobooks
+    const aAuthors = groupBy(abAuthorRows, (r) => r.audiobookId);
+    const aNarrators = groupBy(abNarratorRows, (r) => r.audiobookId);
+    const aGenres = groupBy(abGenreRows, (r) => r.audiobookId);
+    const aMeta = groupBy(abMetaRows, (r) => r.subjectId ?? "");
+    for (const row of abRows) {
+      let releaseYear: number | null = null;
+      let durationSeconds: number | null = null;
+      for (const rec of aMeta.get(row.id) ?? []) {
+        const p = rec.payload as Record<string, unknown> | null;
+        if (!p) continue;
+        if (releaseYear === null) {
+          releaseYear = parseYear(
+            typeof p.publicationDate === "string"
+              ? p.publicationDate
+              : typeof p.releaseDate === "string"
+                ? p.releaseDate
+                : null,
+          );
+        }
+        if (durationSeconds === null) {
+          if (typeof p.durationSeconds === "number" && p.durationSeconds > 0) {
+            durationSeconds = Math.round(p.durationSeconds);
+          } else if (typeof p.runtime === "number" && p.runtime > 0) {
+            durationSeconds = Math.round(p.runtime * 60);
+          }
+        }
+      }
+      const snap: StatSnapshot = {
+        snapshotVersion: 1,
+        title: row.title,
+        subtitle: row.subtitle,
+        href: `/audiobooks/${row.slug}`,
+        creators: [
+          ...(aAuthors.get(row.id) ?? []).map((a) => ({
+            role: "author",
+            name: a.name,
+            peopleId: a.peopleId,
+          })),
+          ...(aNarrators.get(row.id) ?? []).map((n) => ({
+            role: "narrator",
+            name: n.name,
+            peopleId: n.peopleId,
+          })),
+        ],
+        genres: (aGenres.get(row.id) ?? []).map((g) => ({
+          name: g.name,
+          termId: null,
+        })),
+        releaseYear,
+        pages: null,
+        durationSeconds,
+        coverFileId: row.coverFileId,
+      };
+      result.set(`audiobook:${row.id}`, {
+        snapshot: snap as unknown as Record<string, unknown>,
+        mediaType: "audiobooks",
+      });
+    }
+
+    // Music Albums & Tracks
+    const albumById = new Map(allAlbumRows.map((a) => [a.id, a]));
+    for (const a of albumRows) albumById.set(a.id, a);
+    const alArtists = groupBy(albumArtistRows, (r) => r.albumId);
+    const alGenres = groupBy(albumGenreRows, (r) => r.albumId);
+    const alTrackDur = groupBy(albumTrackDurationRows, (r) => r.albumId);
+    for (const row of albumRows) {
+      const totalSeconds = (alTrackDur.get(row.id) ?? []).reduce(
+        (sum, t) => sum + (t.durationSeconds ?? 0),
+        0,
+      );
+      const snap: StatSnapshot = {
+        snapshotVersion: 1,
+        title: row.title,
+        subtitle: row.subtitle,
+        href: `/music/albums/${row.slug}`,
+        creators: (alArtists.get(row.id) ?? []).map((a) => ({
+          role: "artist",
+          name: a.name,
+          peopleId: a.peopleId,
+        })),
+        genres: (alGenres.get(row.id) ?? []).map((g) => ({
+          name: g.name,
+          termId: null,
+        })),
+        releaseYear: parseYear(row.releaseDate),
+        pages: null,
+        durationSeconds: totalSeconds > 0 ? totalSeconds : null,
+        coverFileId: row.coverFileId,
+      };
+      result.set(`album:${row.id}`, {
+        snapshot: snap as unknown as Record<string, unknown>,
+        mediaType: "music",
+      });
+    }
+
+    const trArtists = groupBy(trackArtistRows, (r) => r.trackId);
+    for (const row of trackRows) {
+      const album = row.albumId ? albumById.get(row.albumId) : undefined;
+      const creators = (trArtists.get(row.id) ?? []).map((a) => ({
         role: "artist",
         name: a.name,
         peopleId: a.peopleId,
-      })),
-      genres: genres.map((g) => ({ name: g.name, termId: null })),
-      releaseYear: parseYear(row.releaseDate),
-      pages: null,
-      durationSeconds: totalSeconds > 0 ? totalSeconds : null,
-      coverFileId: row.coverFileId,
-    };
-  }
+      }));
+      const snap: StatSnapshot = {
+        snapshotVersion: 1,
+        title: row.title,
+        subtitle: album?.title ?? row.slug,
+        href: album ? `/music/albums/${album.slug}` : null,
+        creators:
+          creators.length > 0
+            ? creators
+            : (row.albumId ? (alArtists.get(row.albumId) ?? []) : []).map(
+                (a) => ({
+                  role: "artist",
+                  name: a.name,
+                  peopleId: a.peopleId,
+                }),
+              ),
+        genres: (row.albumId ? (alGenres.get(row.albumId) ?? []) : []).map(
+          (g) => ({
+            name: g.name,
+            termId: null,
+          }),
+        ),
+        releaseYear: album ? parseYear(album.releaseDate) : null,
+        pages: null,
+        durationSeconds: row.durationSeconds,
+        coverFileId: album?.coverFileId ?? null,
+      };
+      result.set(`track:${row.id}`, {
+        snapshot: snap as unknown as Record<string, unknown>,
+        mediaType: "music",
+      });
+    }
 
-  private async resolveTrack(id: string): Promise<StatSnapshot | null> {
-    const [row] = await this.db
-      .select()
-      .from(schema.musicTracks)
-      .where(eq(schema.musicTracks.id, id))
-      .limit(1);
-    if (!row) return null;
-    const [artistRows, album] = await Promise.all([
-      this.db
-        .select({
-          artistId: schema.trackArtists.artistId,
-          name: schema.musicArtists.name,
-          peopleId: schema.musicArtists.peopleId,
-        })
-        .from(schema.trackArtists)
-        .innerJoin(
-          schema.musicArtists,
-          eq(schema.trackArtists.artistId, schema.musicArtists.id),
-        )
-        .where(eq(schema.trackArtists.trackId, id))
-        .orderBy(schema.trackArtists.sortOrder),
-      this.db
-        .select()
-        .from(schema.albums)
-        .where(eq(schema.albums.id, row.albumId as never))
-        .limit(1),
-    ]);
-    const coverFileId = album[0]?.coverFileId ?? null;
-    return {
-      snapshotVersion: 1,
-      title: row.title,
-      subtitle: album[0]?.title ?? row.slug,
-      href: null,
-      creators: artistRows.map((a) => ({
-        role: "artist",
-        name: a.name,
-        peopleId: a.peopleId,
-      })),
-      genres: [],
-      releaseYear: album[0] ? parseYear(album[0].releaseDate) : null,
-      pages: null,
-      durationSeconds: row.durationSeconds,
-      coverFileId,
-    };
-  }
+    // Movies
+    const mCredits = groupBy(movieCreditRows, (r) => r.targetId);
+    const mGenres = groupBy(movieGenreRows, (r) => r.movieId);
+    for (const row of movieRows) {
+      const snap: StatSnapshot = {
+        snapshotVersion: 1,
+        title: row.title,
+        subtitle: row.subtitle,
+        href: `/movies/${row.slug}`,
+        creators: (mCredits.get(row.id) ?? []).map((c) => ({
+          role: c.role,
+          name: c.name,
+          peopleId: c.peopleId,
+        })),
+        genres: (mGenres.get(row.id) ?? []).map((g) => ({
+          name: g.name,
+          termId: null,
+        })),
+        releaseYear: parseYear(row.releaseDate),
+        pages: null,
+        durationSeconds: row.runtimeSeconds,
+        coverFileId: row.coverFileId,
+      };
+      result.set(`movie:${row.id}`, {
+        snapshot: snap as unknown as Record<string, unknown>,
+        mediaType: "movies",
+      });
+    }
 
-  private async resolveMovie(id: string): Promise<StatSnapshot | null> {
-    const [row] = await this.db
-      .select()
-      .from(schema.movies)
-      .where(eq(schema.movies.id, id as never))
-      .limit(1);
-    if (!row) return null;
-    const [creditRows, genres] = await Promise.all([
-      this.db
-        .select({
-          role: schema.personCredits.role,
-          name: schema.people.name,
-          peopleId: schema.personCredits.peopleId,
-        })
-        .from(schema.personCredits)
-        .innerJoin(
-          schema.people,
-          eq(schema.personCredits.peopleId, schema.people.id),
-        )
-        .where(
-          and(
-            eq(schema.personCredits.targetType, "movie"),
-            eq(schema.personCredits.targetId, id as never),
-          ),
-        )
-        .orderBy(schema.personCredits.sortOrder),
-      this.db
-        .select({ name: schema.movieGenres.name })
-        .from(schema.movieGenres)
-        .where(eq(schema.movieGenres.movieId, id as never)),
-    ]);
-    return {
-      snapshotVersion: 1,
-      title: row.title,
-      subtitle: row.subtitle,
-      href: `/movies/${row.slug}`,
-      creators: creditRows.map((c) => ({
-        role: c.role,
-        name: c.name,
-        peopleId: c.peopleId,
-      })),
-      genres: genres.map((g) => ({ name: g.name, termId: null })),
-      releaseYear: parseYear(row.releaseDate),
-      pages: null,
-      durationSeconds: row.runtimeSeconds,
-      coverFileId: row.coverFileId,
-    };
-  }
+    // TV Shows & Episodes
+    const tvById = new Map(tvShowRows.map((s) => [s.id, s]));
+    const tvCredits = groupBy(tvCreditRows, (r) => r.targetId);
+    const tvGenres = groupBy(tvGenreRows, (r) => r.showId);
+    for (const row of tvShowRows) {
+      if (tvShowIds.has(row.id)) {
+        const snap: StatSnapshot = {
+          snapshotVersion: 1,
+          title: row.title,
+          subtitle: row.subtitle,
+          href: `/tv/${row.slug}`,
+          creators: (tvCredits.get(row.id) ?? []).map((c) => ({
+            role: c.role,
+            name: c.name,
+            peopleId: c.peopleId,
+          })),
+          genres: (tvGenres.get(row.id) ?? []).map((g) => ({
+            name: g.name,
+            termId: null,
+          })),
+          releaseYear: parseYear(row.premiereDate),
+          pages: null,
+          durationSeconds: null,
+          coverFileId: row.coverFileId,
+        };
+        result.set(`tv_show:${row.id}`, {
+          snapshot: snap as unknown as Record<string, unknown>,
+          mediaType: "tv",
+        });
+      }
+    }
+    for (const row of epRows) {
+      const show = tvById.get(row.showId);
+      const snap: StatSnapshot = {
+        snapshotVersion: 1,
+        title: row.title,
+        subtitle: show?.title ?? row.showId,
+        href: show ? `/tv/${show.slug}` : null,
+        creators: (tvCredits.get(row.showId) ?? []).map((c) => ({
+          role: c.role,
+          name: c.name,
+          peopleId: c.peopleId,
+        })),
+        genres: (tvGenres.get(row.showId) ?? []).map((g) => ({
+          name: g.name,
+          termId: null,
+        })),
+        releaseYear: parseYear(row.airDate) ?? parseYear(show?.premiereDate),
+        pages: null,
+        durationSeconds: row.runtimeSeconds,
+        coverFileId: row.coverFileId ?? show?.coverFileId ?? null,
+      };
+      result.set(`tv_episode:${row.id}`, {
+        snapshot: snap as unknown as Record<string, unknown>,
+        mediaType: "tv",
+      });
+    }
 
-  private async resolveTvShow(id: string): Promise<StatSnapshot | null> {
-    const [row] = await this.db
-      .select()
-      .from(schema.tvShows)
-      .where(eq(schema.tvShows.id, id as never))
-      .limit(1);
-    if (!row) return null;
-    const [creditRows, genres] = await Promise.all([
-      this.db
-        .select({
-          role: schema.personCredits.role,
-          name: schema.people.name,
-          peopleId: schema.personCredits.peopleId,
-        })
-        .from(schema.personCredits)
-        .innerJoin(
-          schema.people,
-          eq(schema.personCredits.peopleId, schema.people.id),
-        )
-        .where(
-          and(
-            eq(schema.personCredits.targetType, "tvShow"),
-            eq(schema.personCredits.targetId, id as never),
-          ),
-        )
-        .orderBy(schema.personCredits.sortOrder),
-      this.db
-        .select({ name: schema.tvGenres.name })
-        .from(schema.tvGenres)
-        .where(eq(schema.tvGenres.showId, id as never)),
-    ]);
-    return {
-      snapshotVersion: 1,
-      title: row.title,
-      subtitle: row.subtitle,
-      href: `/tv/${row.slug}`,
-      creators: creditRows.map((c) => ({
-        role: c.role,
-        name: c.name,
-        peopleId: null,
-      })),
-      genres: genres.map((g) => ({ name: g.name, termId: null })),
-      releaseYear: parseYear(row.premiereDate),
-      pages: null,
-      durationSeconds: null,
-      coverFileId: row.coverFileId,
-    };
-  }
+    // Podcasts
+    const podById = new Map(podShowRows.map((p) => [p.id, p]));
+    for (const show of podShowRows) {
+      if (podcastShowIds.has(show.id)) {
+        const categories = Array.isArray(show.categoriesJson)
+          ? show.categoriesJson
+              .filter((c): c is string => typeof c === "string")
+              .map((name) => ({ name, termId: null }))
+          : [];
+        const snap: StatSnapshot = {
+          snapshotVersion: 1,
+          title: show.title,
+          subtitle: show.author ?? null,
+          href: `/podcasts/${show.slug}`,
+          creators: show.author
+            ? [{ role: "author", name: show.author, peopleId: null }]
+            : [],
+          genres: categories,
+          releaseYear: null,
+          pages: null,
+          durationSeconds: null,
+          coverFileId: show.coverFileId,
+        };
+        result.set(`podcast:${show.id}`, {
+          snapshot: snap as unknown as Record<string, unknown>,
+          mediaType: "podcasts",
+        });
+        result.set(`podcast_show:${show.id}`, {
+          snapshot: snap as unknown as Record<string, unknown>,
+          mediaType: "podcasts",
+        });
+      }
+    }
+    for (const row of podEpRows) {
+      const show = podById.get(row.showId);
+      const categories = Array.isArray(show?.categoriesJson)
+        ? show.categoriesJson
+            .filter((c): c is string => typeof c === "string")
+            .map((name) => ({ name, termId: null }))
+        : [];
+      const snap: StatSnapshot = {
+        snapshotVersion: 1,
+        title: row.title,
+        subtitle: show?.title ?? row.showId,
+        href: show ? `/podcasts/${show.slug}` : null,
+        creators: show?.author
+          ? [{ role: "author", name: show.author, peopleId: null }]
+          : [],
+        genres: categories,
+        releaseYear: row.publishedAt ? row.publishedAt.getUTCFullYear() : null,
+        pages: null,
+        durationSeconds: row.durationSeconds,
+        coverFileId: show?.coverFileId ?? null,
+      };
+      result.set(`podcast_episode:${row.id}`, {
+        snapshot: snap as unknown as Record<string, unknown>,
+        mediaType: "podcasts",
+      });
+    }
 
-  private async resolveTvEpisode(id: string): Promise<StatSnapshot | null> {
-    const [row] = await this.db
-      .select()
-      .from(schema.tvEpisodes)
-      .where(eq(schema.tvEpisodes.id, id as never))
-      .limit(1);
-    if (!row) return null;
-    const [show, genres] = await Promise.all([
-      this.db
-        .select({
-          title: schema.tvShows.title,
-          slug: schema.tvShows.slug,
-          coverFileId: schema.tvShows.coverFileId,
-        })
-        .from(schema.tvShows)
-        .where(eq(schema.tvShows.id, row.showId as never))
-        .limit(1),
-      this.db
-        .select({ name: schema.tvGenres.name })
-        .from(schema.tvGenres)
-        .where(eq(schema.tvGenres.showId, row.showId as never)),
-    ]);
-    return {
-      snapshotVersion: 1,
-      title: row.title,
-      subtitle: show[0]?.title ?? row.showId,
-      href: null,
-      creators: [],
-      genres: genres.map((g) => ({ name: g.name, termId: null })),
-      releaseYear: parseYear(row.airDate),
-      pages: null,
-      durationSeconds: row.runtimeSeconds,
-      coverFileId: row.coverFileId ?? show[0]?.coverFileId ?? null,
-    };
-  }
-
-  private async resolvePodcastEpisode(
-    id: string,
-  ): Promise<StatSnapshot | null> {
-    const [row] = await this.db
-      .select()
-      .from(schema.podcastEpisodes)
-      .where(eq(schema.podcastEpisodes.id, id))
-      .limit(1);
-    if (!row) return null;
-    const [show] = await this.db
-      .select()
-      .from(schema.podcastShows)
-      .where(eq(schema.podcastShows.id, row.showId as never))
-      .limit(1);
-    return {
-      snapshotVersion: 1,
-      title: row.title,
-      subtitle: show?.title ?? row.showId,
-      href: null,
-      creators: show?.author
-        ? [{ role: "author", name: show.author, peopleId: null }]
-        : [],
-      genres: [],
-      releaseYear: row.publishedAt ? row.publishedAt.getUTCFullYear() : null,
-      pages: null,
-      durationSeconds: row.durationSeconds,
-      coverFileId: show?.coverFileId ?? null,
-    };
+    return result;
   }
 }
 
 export function mediaTypeForSubjectType(subjectType: string): string {
-  switch (subjectType) {
+  switch (normalizeSubjectType(subjectType)) {
     case "book":
       return "books";
     case "comic":
@@ -506,6 +867,8 @@ export function mediaTypeForSubjectType(subjectType: string): string {
     case "tv_show":
     case "tv_episode":
       return "tv";
+    case "podcast":
+    case "podcast_show":
     case "podcast_episode":
       return "podcasts";
     default:

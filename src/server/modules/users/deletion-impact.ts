@@ -27,7 +27,6 @@ const personalTables = new Set([
   "user_blocks",
   "user_presence_state",
   "presence_sessions",
-  "user_stat_facts",
   "user_planned_items",
   "user_release_tracks",
   "user_achievements",

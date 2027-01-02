@@ -22,7 +22,7 @@ export async function registerChallengesRoutes(
 ) {
   app.get("/api/v1/challenges", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.GOALS_READ);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
     await requireChallengesEnabled(ctx);
     const query = challengeListQuerySchema.parse(request.query);
     const items = await ctx.challenges.listAccessible(user, {
@@ -39,7 +39,7 @@ export async function registerChallengesRoutes(
 
   app.post("/api/v1/challenges", async (request, reply) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.GOALS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_WRITE);
     await requireChallengesEnabled(ctx);
     const created = await ctx.challenges.create(user, request.body);
     reply.status(201);
@@ -49,7 +49,7 @@ export async function registerChallengesRoutes(
   // Personal hub: yours · invited · discoverable · completed.
   app.get("/api/v1/challenges/hub", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.GOALS_READ);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
     await requireChallengesEnabled(ctx);
     return { data: await ctx.challenges.getHub(user) };
   });
@@ -57,14 +57,14 @@ export async function registerChallengesRoutes(
   // Pending invites for the viewer (the hub's Invited section).
   app.get("/api/v1/challenges/invites/mine", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.GOALS_READ);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
     await requireChallengesEnabled(ctx);
     return { data: await ctx.challenges.listMyInvites(user) };
   });
 
   app.post("/api/v1/challenges/invites/:inviteId/accept", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.GOALS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
     await requireChallengesEnabled(ctx);
     const { inviteId } = z
       .object({ inviteId: z.string().uuid() })
@@ -74,7 +74,7 @@ export async function registerChallengesRoutes(
 
   app.post("/api/v1/challenges/invites/:inviteId/decline", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.GOALS_READ);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
     await requireChallengesEnabled(ctx);
     const { inviteId } = z
       .object({ inviteId: z.string().uuid() })
@@ -100,7 +100,7 @@ export async function registerChallengesRoutes(
 
   app.get("/api/v1/challenges/:id", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.GOALS_READ);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
     await requireChallengesEnabled(ctx);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     return { data: await ctx.challenges.getDetail(user, id) };
@@ -108,7 +108,7 @@ export async function registerChallengesRoutes(
 
   app.patch("/api/v1/challenges/:id", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.GOALS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_WRITE);
     await requireChallengesEnabled(ctx);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     return { data: await ctx.challenges.update(user, id, request.body) };
@@ -116,7 +116,7 @@ export async function registerChallengesRoutes(
 
   app.delete("/api/v1/challenges/:id", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.GOALS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_WRITE);
     await requireChallengesEnabled(ctx);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     await ctx.challenges.remove(user, id);
@@ -125,7 +125,7 @@ export async function registerChallengesRoutes(
 
   app.post("/api/v1/challenges/:id/join", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.GOALS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
     await requireChallengesEnabled(ctx);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     return { data: await ctx.challenges.join(user, id) };
@@ -133,7 +133,7 @@ export async function registerChallengesRoutes(
 
   app.post("/api/v1/challenges/:id/leave", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.GOALS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
     await requireChallengesEnabled(ctx);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     await ctx.challenges.leave(user, id);
@@ -142,7 +142,7 @@ export async function registerChallengesRoutes(
 
   app.get("/api/v1/challenges/:id/participants", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.GOALS_READ);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
     await requireChallengesEnabled(ctx);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     return { data: await ctx.challenges.listParticipants(user, id) };
@@ -152,7 +152,7 @@ export async function registerChallengesRoutes(
   // states only — counted items stay gated to self-or-manager).
   app.get("/api/v1/challenges/:id/participants/summaries", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.GOALS_READ);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
     await requireChallengesEnabled(ctx);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     return { data: await ctx.challenges.listParticipantSummaries(user, id) };
@@ -160,7 +160,7 @@ export async function registerChallengesRoutes(
 
   app.get("/api/v1/challenges/:id/invites", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.GOALS_READ);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
     await requireChallengesEnabled(ctx);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     return { data: await ctx.challenges.listChallengeInvites(user, id) };
@@ -168,7 +168,7 @@ export async function registerChallengesRoutes(
 
   app.post("/api/v1/challenges/:id/invites", async (request, reply) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.GOALS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_WRITE);
     await requireChallengesEnabled(ctx);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     const { userId } = z
@@ -184,7 +184,7 @@ export async function registerChallengesRoutes(
   // achievement exactly once (idempotent).
   app.get("/api/v1/challenges/:id/progress", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.GOALS_READ);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
     await requireChallengesEnabled(ctx);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     return { data: await ctx.challenges.evaluateViewerProgress(user, id) };
@@ -192,17 +192,20 @@ export async function registerChallengesRoutes(
 
   app.get("/api/v1/challenges/:id/candidates", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.GOALS_READ);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
     await requireChallengesEnabled(ctx);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
-    const { objectiveId } = z
-      .object({ objectiveId: z.string().uuid().optional() })
+    const { objectiveId, userId } = z
+      .object({
+        objectiveId: z.string().uuid().optional(),
+        userId: z.string().uuid().optional(),
+      })
       .parse(request.query);
     return {
       data: await ctx.challenges.listEvaluatedCandidates(
         user,
         id,
-        undefined,
+        userId,
         objectiveId,
       ),
     };
@@ -212,7 +215,7 @@ export async function registerChallengesRoutes(
   // Evaluating may complete the participation (idempotent, as with progress).
   app.get("/api/v1/challenges/:id/board", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.GOALS_READ);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
     await requireChallengesEnabled(ctx);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     return { data: await ctx.challenges.getBoardView(user, id) };
@@ -222,7 +225,7 @@ export async function registerChallengesRoutes(
   // Evaluating may complete the participation (idempotent, as with progress).
   app.get("/api/v1/challenges/:id/quest", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.GOALS_READ);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
     await requireChallengesEnabled(ctx);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     return { data: await ctx.challenges.getQuestView(user, id) };
@@ -230,7 +233,7 @@ export async function registerChallengesRoutes(
 
   app.get("/api/v1/challenges/:id/achievements", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.GOALS_READ);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
     await requireChallengesEnabled(ctx);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     await ctx.challenges.requireView(user, id);
@@ -245,7 +248,7 @@ export async function registerChallengesRoutes(
     const viewer = requireAuth(request);
     await requireChallengesEnabled(ctx);
     const { userId } = z
-      .object({ userId: z.string().min(1) })
+      .object({ userId: z.string().uuid() })
       .parse(request.params);
     const target = await ctx.profiles.findById(userId);
     if (!target) throw new NotFoundError("Profile not found");

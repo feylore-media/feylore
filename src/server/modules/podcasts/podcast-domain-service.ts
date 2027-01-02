@@ -354,7 +354,7 @@ export class PodcastDomainService {
         ),
       });
       if (dup) {
-        const orig = (dup.originalValuesJson ?? {}) as {
+        const orig = (dup.domainMetadataJson ?? {}) as {
           showId?: string;
           mediaPositionSeconds?: number;
         };
@@ -403,7 +403,7 @@ export class PodcastDomainService {
       sourceType: input.source ?? "web",
       externalRecordId: input.clientActionId ?? null,
       provenance: "observed",
-      originalValuesJson: {
+      domainMetadataJson: {
         showId: episode.showId,
         mediaPositionSeconds: mediaPos,
         durationSeconds: episode.durationSeconds,
@@ -1114,7 +1114,7 @@ export class PodcastDomainService {
       .limit(limit);
 
     return rows.map(({ event, episode, show }) => {
-      const orig = (event.originalValuesJson ?? {}) as {
+      const orig = (event.domainMetadataJson ?? {}) as {
         mediaPositionSeconds?: number;
         durationSeconds?: number | null;
         actionType?: string;

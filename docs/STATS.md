@@ -45,15 +45,9 @@ Stats does **not** answer questions such as:
 
 | Route | Meaning |
 | --- | --- |
-| `/users/:username/stats` | Cross-media overview for the user. |
-| `/users/:username/stats/books` | Per-domain page. |
-| `/users/:username/stats/audiobooks` | Per-domain page. |
-| `/users/:username/stats/podcasts` | Per-domain page. |
-| `/users/:username/stats/music` | Per-domain page. |
-| `/users/:username/stats/movies` | Per-domain page. |
-| `/users/:username/stats/tv` | Per-domain page. |
-| `/users/:username/stats/ttrpg` | Per-domain page. |
-| `/stats` | Redirects to `/users/{currentUser}/stats` for the signed-in user. |
+| `/u/:handle/stats` | Cross-media overview for the user (canonical handle route; API `/api/v1/u/:handle/stats` and `/api/v1/users/:userId/stats`). |
+| `/u/:handle/stats/:domain` | Per-domain page (`books`, `comics`, `audiobooks`, `podcasts`, `music`, `movies`, `tv`, `ttrpg`). |
+| `/stats` | Redirects to `/u/{currentUserHandle}/stats` for the signed-in user. |
 
 The main navigation `Stats` item links to `/stats`.
 
@@ -106,21 +100,24 @@ Picker controls:
 
 ---
 
-## 3. Fact store
+## 3. Canonical Data Source (Wave 0 — `user_stat_facts` Retired)
 
-All Stats data is derived from an append-oriented, user-scoped fact table,
-`user_stat_facts`. Facts are written by domain services when real, measurable
-events happen. Facts are never computed lazily from live library state at page
-render time, because the live state does not always survive deletions
-(reading history currently cascade-deletes with representations, for example).
-One explicit exception is Comics' derived unique-publication count: an owner-only
-query projects reliable full collected-edition coverage from the current
-user-accessible mapping and the source edition's actual completion. It is not a
-fact and is never persisted. Mapping changes immediately alter that projection.
+> **Wave 0 Update (D-1):** The separate `user_stat_facts` table and `StatsFactRecorder` dual-writer were retired and dropped in migration `0035_wave0_consumption_stats_and_indexes.sql` after migrating any unique legacy completions/plays into canonical tables. See [EVALUATION-CONTRACT.md](EVALUATION-CONTRACT.md) for the authoritative metric and evaluation rules shared across Goals, Challenges, Achievements, and Stats.
 
-### 3.1 Fact semantics
+Stats queries canonical tables directly:
 
-A fact column definition, from `src/server/db/schema.ts`:
+- `consumption_occurrences` (`status = 'completed'`, `dismissed_at IS NULL`) with orphaned fallback to `representation_progress` (`completed_at IS NOT NULL`)
+- `consumption_sessions` (`dismissed_at IS NULL`, `merged_into_session_id IS NULL`) + `consumption_session_intervals` (for overlap-safe `uniqueElapsedSeconds` via `computeOverlapSafeDuration`)
+- `user_ratings` (with canonical `'tv_show'`, normalized via `canonicalScore` when mixed 5-star and 10-point scales are present)
+- Owner-only derived Comics full collected-edition coverage from `comic_collection_entries` (bounded by the query date range `<= toDate`; never persisted as synthetic reading facts)
+
+All day, month, year, and streak buckets are computed in the owner's configured IANA timezone (`user_preferences.timezone`, defaulting to `"UTC"`). All-Time monthly series clamp cleanly to the user's actual first active month rather than emitting decades of empty buckets since 1970. Non-owner reads enforce `user_blocks`, `canViewProfileAsync`, owner disclosure preferences (`statsVisibility`, `ratingsVisibility`, `historyVisibility`), per-row `visibility`, and per-subject `isSubjectDisclosedToViewer` before aggregation.
+
+*Note: Full Module 19 Stats UX (current-month default with streak hero, expanded domain-specific charts, drill-downs, recaps, and shared 4-tab navigation shell) is planned in the Module 19 implementation waves and is not yet marked accepted.*
+
+### 3.1 Canonical Event Projection Semantics
+
+Internally, `StatsService` projects canonical rows into typed `FactRow` entries for aggregation:
 
 | Column | Meaning |
 | --- | --- |

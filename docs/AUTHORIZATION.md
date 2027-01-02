@@ -212,3 +212,15 @@ Comic reading state on a shared Order is resolved for the viewing user and only 
 ## Adding media and following existing sources
 
 Introducing new media through feed subscription, feedless Podcast creation, OPML subscription import, or fileless Comic creation requires the existing Add Media capability (`ingest.write`) in addition to the owning domain's write permission. Following or unfollowing an already accessible Podcast source and changing personal playback/reading state do not require `ingest.write`. Copy ownership and permitted organization remain under their existing permissions. Backend checks are authoritative; UI controls mirror them.
+
+## Challenges & Achievements boundaries (Wave 0)
+
+| Permission | Description | Default Roles |
+| --- | --- | --- |
+| `challenges.read` | View accessible challenges and participate (join, leave, accept/decline invites, track own progress) | Admin, Curator, Member |
+| `challenges.write` | Create, edit, and manage own challenges and invites | Admin, Curator, Member |
+
+- **Personal participation vs. creation:** Joining/leaving accessible challenges and accepting/declining invitations require `challenges.read` (not `challenges.write`, `goals.write`, or admin privileges).
+- **Club challenges & Club achievements:** Creating or managing a Club-scoped challenge or Club achievement definition requires Club moderator/owner status (`clubs.canModerate(clubId, userId)`), never global `clubs.write` alone.
+- **Private challenge visibility:** Private challenges are visible only to their creator, active participants, and users with a `pending` invite (declining an invite revokes access immediately). `system.settings.write` does **not** grant silent read access to another user's private challenges. Bidirectional `user_blocks` block visibility, invites, and participation.
+- **Goal candidate drill-down:** `GET /api/v1/goals/:id/candidates` is restricted to the goal owner or an active participant (scoped strictly to the requester's own records).

@@ -686,15 +686,15 @@ it("runs idempotent statistics and goal reconciliation with private facts and no
     domains: ["movies"],
   });
   await test.pool.query(
-    "INSERT INTO user_progress(id,user_id,subject_type,subject_id,locator_json) VALUES(gen_random_uuid(),$1,'movie',$2,'{\"completed\":true}')",
+    "INSERT INTO representation_progress(id,user_id,work_type,work_id,is_fileless_manual,locator_json,completed_at) VALUES(gen_random_uuid(),$1,'movie',$2,true,'{\"completed\":true}',now())",
     [test.userId, randomUUID()],
   );
 
   await run("maintenance.statistics", { userId: test.userId });
   await run("maintenance.users", { userId: test.userId });
-  const facts = (
+  const occs = (
     await test.pool.query(
-      "SELECT count(*) count FROM user_stat_facts WHERE user_id=$1",
+      "SELECT count(*) count FROM consumption_occurrences WHERE user_id=$1 AND status='completed'",
       [test.userId],
     )
   ).rows[0].count;
@@ -704,7 +704,7 @@ it("runs idempotent statistics and goal reconciliation with private facts and no
       [test.userId],
     )
   ).rows[0].count;
-  expect(Number(facts)).toBeGreaterThan(0);
+  expect(Number(occs)).toBeGreaterThan(0);
   expect(Number(grants)).toBeGreaterThan(0);
   const events = (
     await test.pool.query(
@@ -717,11 +717,11 @@ it("runs idempotent statistics and goal reconciliation with private facts and no
   expect(
     (
       await test.pool.query(
-        "SELECT count(*) count FROM user_stat_facts WHERE user_id=$1",
+        "SELECT count(*) count FROM consumption_occurrences WHERE user_id=$1 AND status='completed'",
         [test.userId],
       )
     ).rows[0].count,
-  ).toBe(facts);
+  ).toBe(occs);
   expect(
     (
       await test.pool.query(
@@ -730,14 +730,6 @@ it("runs idempotent statistics and goal reconciliation with private facts and no
       )
     ).rows[0].count,
   ).toBe(grants);
-  expect(
-    (
-      await test.pool.query(
-        "SELECT 1 FROM user_stat_facts WHERE user_id=$1 AND visibility<>'private'",
-        [test.userId],
-      )
-    ).rowCount,
-  ).toBe(0);
   expect(
     (
       await test.pool.query(

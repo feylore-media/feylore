@@ -1,5 +1,5 @@
 import { campaignResourceChange } from "../../shared/ttrpg.js";
-import { ForbiddenError } from "../../shared/errors.js";
+import { ForbiddenError, ModuleDisabledError } from "../../shared/errors.js";
 import { z } from "zod";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { AppContext } from "../context.js";
@@ -563,6 +563,10 @@ export async function registerClubsRoutes(
   app.get("/api/v1/clubs/:id/challenges", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.CLUBS_READ);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
+    if (!(await ctx.challenges.isEnabled())) {
+      throw new ModuleDisabledError("challenges", "Challenges are disabled");
+    }
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     return { data: await ctx.challenges.listForClub(user, id) };
   });
@@ -573,6 +577,10 @@ export async function registerClubsRoutes(
   app.get("/api/v1/clubs/:id/challenges/activity", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.CLUBS_READ);
+    ctx.authz.require(user, PERMISSIONS.CHALLENGES_READ);
+    if (!(await ctx.challenges.isEnabled())) {
+      throw new ModuleDisabledError("challenges", "Challenges are disabled");
+    }
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     const { limit } = z
       .object({ limit: z.coerce.number().int().min(1).max(50).optional() })

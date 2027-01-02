@@ -2,14 +2,60 @@ import { z } from "zod";
 
 export const DEFAULT_TIMEZONE = "UTC";
 
+const validTzCache = new Map<string, boolean>();
+const dayFormatterCache = new Map<string, Intl.DateTimeFormat>();
+const offsetFormatterCache = new Map<string, Intl.DateTimeFormat>();
+
 export function isValidIanaTimeZone(tz: string): boolean {
-  if (!tz || typeof tz !== "string" || tz.trim().length === 0) return false;
+  if (!tz || typeof tz !== "string") return false;
+  const trimmed = tz.trim();
+  if (trimmed.length === 0) return false;
+  const cached = validTzCache.get(trimmed);
+  if (cached !== undefined) return cached;
   try {
-    Intl.DateTimeFormat(undefined, { timeZone: tz.trim() });
+    Intl.DateTimeFormat(undefined, { timeZone: trimmed });
+    if (validTzCache.size < 512) validTzCache.set(trimmed, true);
     return true;
   } catch {
+    if (validTzCache.size < 512) validTzCache.set(trimmed, false);
     return false;
   }
+}
+
+function getDayFormatter(timeZone: string): Intl.DateTimeFormat {
+  const safeTz = isValidIanaTimeZone(timeZone)
+    ? timeZone.trim()
+    : DEFAULT_TIMEZONE;
+  let fmt = dayFormatterCache.get(safeTz);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat("en-CA", {
+      timeZone: safeTz,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    if (dayFormatterCache.size < 128) dayFormatterCache.set(safeTz, fmt);
+  }
+  return fmt;
+}
+
+function getOffsetFormatter(timeZone: string): Intl.DateTimeFormat {
+  let fmt = offsetFormatterCache.get(timeZone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hour12: false,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+    if (offsetFormatterCache.size < 128)
+      offsetFormatterCache.set(timeZone, fmt);
+  }
+  return fmt;
 }
 
 export const ianaTimezoneSchema = z
@@ -26,16 +72,18 @@ export function localDayKey(
   date: Date,
   timeZone: string = DEFAULT_TIMEZONE,
 ): string {
-  const safeTz = isValidIanaTimeZone(timeZone) ? timeZone : DEFAULT_TIMEZONE;
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: safeTz,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
-  const year = parts.find((p) => p.type === "year")?.value ?? "1970";
-  const month = parts.find((p) => p.type === "month")?.value ?? "01";
-  const day = parts.find((p) => p.type === "day")?.value ?? "01";
+  if (timeZone === DEFAULT_TIMEZONE || timeZone === "Etc/UTC") {
+    return date.toISOString().slice(0, 10);
+  }
+  const parts = getDayFormatter(timeZone).formatToParts(date);
+  let year = "1970";
+  let month = "01";
+  let day = "01";
+  for (const p of parts) {
+    if (p.type === "year") year = p.value;
+    else if (p.type === "month") month = p.value;
+    else if (p.type === "day") day = p.value;
+  }
   return `${year}-${month}-${day}`;
 }
 
@@ -92,16 +140,7 @@ function zonedLocalMidnightUtc(
 }
 
 function getTimeZoneOffsetMs(date: Date, timeZone: string): number {
-  const dtf = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    hour12: false,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
+  const dtf = getOffsetFormatter(timeZone);
   const parts = dtf.formatToParts(date);
   const val = (type: string) =>
     Number.parseInt(parts.find((p) => p.type === type)?.value ?? "0", 10);

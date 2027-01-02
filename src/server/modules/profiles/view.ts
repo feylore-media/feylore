@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import type { ProfileService } from "../users/profile-service.js";
@@ -1141,59 +1141,71 @@ async function resolveStats(
     sharedClubCache,
     db,
   );
-  const [favorites, ratings, shelves, obsessions, statFacts] = await Promise.all([
-    db
-      .select()
-      .from(schema.userFavorites)
-      .where(eq(schema.userFavorites.userId, ownerId))
-      .limit(1000),
-    canSeeRatings
-      ? db
-          .select()
-          .from(schema.userRatings)
-          .where(eq(schema.userRatings.userId, ownerId))
-          .limit(1000)
-      : Promise.resolve([]),
-    db
-      .select()
-      .from(schema.shelves)
-      .where(eq(schema.shelves.ownerUserId, ownerId))
-      .limit(100),
-    db
-      .select()
-      .from(schema.profileObsessions)
-      .where(eq(schema.profileObsessions.userId, ownerId))
-      .limit(10),
-    canSeeHistory
-      ? db
-          .select({
-            kind: schema.userStatFacts.kind,
-            mediaType: schema.userStatFacts.mediaType,
-            value: schema.userStatFacts.value,
-            unit: schema.userStatFacts.unit,
-            visibility: schema.userStatFacts.visibility,
-          })
-          .from(schema.userStatFacts)
-          .where(eq(schema.userStatFacts.userId, ownerId))
-          .limit(2000)
-      : Promise.resolve([]),
-  ]);
+  const [favorites, ratings, shelves, obsessions, occCounts, sessionTotals] =
+    await Promise.all([
+      db
+        .select()
+        .from(schema.userFavorites)
+        .where(eq(schema.userFavorites.userId, ownerId))
+        .limit(1000),
+      canSeeRatings
+        ? db
+            .select()
+            .from(schema.userRatings)
+            .where(eq(schema.userRatings.userId, ownerId))
+            .limit(1000)
+        : Promise.resolve([]),
+      db
+        .select()
+        .from(schema.shelves)
+        .where(eq(schema.shelves.ownerUserId, ownerId))
+        .limit(100),
+      db
+        .select()
+        .from(schema.profileObsessions)
+        .where(eq(schema.profileObsessions.userId, ownerId))
+        .limit(10),
+      canSeeHistory
+        ? db
+            .select({
+              count: sql<number>`count(*)::int`,
+            })
+            .from(schema.consumptionOccurrences)
+            .where(
+              and(
+                eq(schema.consumptionOccurrences.userId, ownerId),
+                eq(schema.consumptionOccurrences.status, "completed"),
+                isNull(schema.consumptionOccurrences.dismissedAt),
+              ),
+            )
+        : Promise.resolve([{ count: 0 }]),
+      canSeeHistory
+        ? db
+            .select({
+              totalSeconds: sql<number>`coalesce(sum(${schema.consumptionSessions.activeDurationSeconds}), 0)::int`,
+            })
+            .from(schema.consumptionSessions)
+            .where(
+              isOwner
+                ? and(
+                    eq(schema.consumptionSessions.userId, ownerId),
+                    isNull(schema.consumptionSessions.dismissedAt),
+                    isNull(schema.consumptionSessions.mergedIntoSessionId),
+                  )
+                : and(
+                    eq(schema.consumptionSessions.userId, ownerId),
+                    isNull(schema.consumptionSessions.dismissedAt),
+                    isNull(schema.consumptionSessions.mergedIntoSessionId),
+                    sql`${schema.consumptionSessions.visibility} != 'private'`,
+                  ),
+            )
+        : Promise.resolve([{ totalSeconds: 0 }]),
+    ]);
   const visibleShelves = isOwner
     ? shelves
     : shelves.filter((s) => s.visibility !== "private");
-  const visibleFacts = isOwner
-    ? statFacts
-    : statFacts.filter((f) => f.visibility !== "private");
-  let completedCount = 0;
-  let totalMinutes = 0;
-  for (const f of visibleFacts) {
-    if (f.kind === "completed") completedCount += 1;
-    if (f.unit === "seconds" && Number.isFinite(f.value)) {
-      totalMinutes += Math.round(f.value / 60);
-    } else if (f.unit === "minutes" && Number.isFinite(f.value)) {
-      totalMinutes += Math.round(f.value);
-    }
-  }
+  const completedCount = occCounts[0]?.count ?? 0;
+  const totalMinutes = Math.round((sessionTotals[0]?.totalSeconds ?? 0) / 60);
   return {
     favorites: favorites.length,
     ratings: ratings.length,
@@ -1438,9 +1450,7 @@ async function resolveSharedInterests(
   const ownerDomains = new Set(ownerFavs.map((f) => f.subjectType));
   const sharedDomains = [
     ...new Set(
-      viewerFavs
-        .map((f) => f.subjectType)
-        .filter((d) => ownerDomains.has(d)),
+      viewerFavs.map((f) => f.subjectType).filter((d) => ownerDomains.has(d)),
     ),
   ].slice(0, 6);
 
@@ -1468,22 +1478,42 @@ async function resolveMediaPreferences(
   const isOwner = viewerId === ownerId;
   const domainCounts = new Map<string, number>();
 
-  const [factRows, favRows] = await Promise.all([
+  const [occRows, sessRows, favRows] = await Promise.all([
     db
       .select({
-        mediaType: schema.userStatFacts.mediaType,
+        workType: schema.consumptionOccurrences.workType,
         count: sql<number>`count(*)::int`,
       })
-      .from(schema.userStatFacts)
+      .from(schema.consumptionOccurrences)
+      .where(
+        and(
+          eq(schema.consumptionOccurrences.userId, ownerId),
+          eq(schema.consumptionOccurrences.status, "completed"),
+          isNull(schema.consumptionOccurrences.dismissedAt),
+        ),
+      )
+      .groupBy(schema.consumptionOccurrences.workType),
+    db
+      .select({
+        mediaType: schema.consumptionSessions.mediaType,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(schema.consumptionSessions)
       .where(
         isOwner
-          ? eq(schema.userStatFacts.userId, ownerId)
+          ? and(
+              eq(schema.consumptionSessions.userId, ownerId),
+              isNull(schema.consumptionSessions.dismissedAt),
+              isNull(schema.consumptionSessions.mergedIntoSessionId),
+            )
           : and(
-              eq(schema.userStatFacts.userId, ownerId),
-              sql`${schema.userStatFacts.visibility} != 'private'`,
+              eq(schema.consumptionSessions.userId, ownerId),
+              isNull(schema.consumptionSessions.dismissedAt),
+              isNull(schema.consumptionSessions.mergedIntoSessionId),
+              sql`${schema.consumptionSessions.visibility} != 'private'`,
             ),
       )
-      .groupBy(schema.userStatFacts.mediaType),
+      .groupBy(schema.consumptionSessions.mediaType),
     db
       .select({
         subjectType: schema.userFavorites.subjectType,
@@ -1494,8 +1524,14 @@ async function resolveMediaPreferences(
       .groupBy(schema.userFavorites.subjectType),
   ]);
 
-  for (const r of factRows) {
-    domainCounts.set(r.mediaType, (domainCounts.get(r.mediaType) ?? 0) + r.count);
+  for (const r of occRows) {
+    domainCounts.set(r.workType, (domainCounts.get(r.workType) ?? 0) + r.count);
+  }
+  for (const r of sessRows) {
+    domainCounts.set(
+      r.mediaType,
+      (domainCounts.get(r.mediaType) ?? 0) + r.count,
+    );
   }
   for (const r of favRows) {
     domainCounts.set(
@@ -1594,7 +1630,9 @@ async function resolveFeaturedFriends(
   config: Record<string, unknown>,
 ) {
   const configuredIds = Array.isArray(config.userIds)
-    ? config.userIds.filter((id): id is string => typeof id === "string" && id.length > 0).slice(0, 8)
+    ? config.userIds
+        .filter((id): id is string => typeof id === "string" && id.length > 0)
+        .slice(0, 8)
     : [];
   const limit =
     typeof config.limit === "number"

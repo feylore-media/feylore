@@ -307,14 +307,14 @@ export const BINGO_STYLE_REGISTRY: readonly BingoStyleDefinition[] = [
     name: "Default",
     description: "The standard Feylore bingo board.",
     tokens: {
-      frame: "var(--bingo-frame, #2a2a35)",
-      background: "var(--bingo-background, transparent)",
-      cell: "var(--bingo-cell, #1c1c24)",
-      cellText: "var(--bingo-cell-text, inherit)",
-      freeSpace: "var(--bingo-free, #2e2a1e)",
-      completed: "var(--bingo-completed, #27402c)",
-      completedText: "var(--bingo-completed-text, inherit)",
-      line: "var(--bingo-line, #7fb887)",
+      frame: "var(--color-border-subtle)",
+      background: "transparent",
+      cell: "var(--color-surface)",
+      cellText: "var(--color-text)",
+      freeSpace: "var(--color-tonal-bg)",
+      completed: "var(--color-success-subtle)",
+      completedText: "var(--color-text)",
+      line: "var(--color-status-completed)",
     },
   },
 ] as const;
@@ -836,18 +836,18 @@ export const QUEST_STYLE_REGISTRY: readonly QuestStyleDefinition[] = [
     name: "Default",
     description: "The standard Feylore quest map.",
     tokens: {
-      mapBackground: "var(--quest-map-background, transparent)",
-      path: "var(--quest-path, #3a3a48)",
-      pathUnlocked: "var(--quest-path-unlocked, #7fb887)",
-      node: "var(--quest-node, #1c1c24)",
-      nodeText: "var(--quest-node-text, inherit)",
-      locked: "var(--quest-locked, #26262e)",
-      available: "var(--quest-available, #2e3a4a)",
-      completed: "var(--quest-completed, #27402c)",
-      completedText: "var(--quest-completed-text, inherit)",
-      start: "var(--quest-start, #2e4a3a)",
-      finish: "var(--quest-finish, #4a2e3a)",
-      optional: "var(--quest-optional, #3a3423)",
+      mapBackground: "var(--color-surface-recessed)",
+      path: "var(--color-border-strong)",
+      pathUnlocked: "var(--color-status-completed)",
+      node: "var(--color-surface)",
+      nodeText: "var(--color-text)",
+      locked: "var(--color-surface-muted)",
+      available: "var(--color-tonal-bg)",
+      completed: "var(--color-success-subtle)",
+      completedText: "var(--color-text)",
+      start: "var(--color-info-subtle)",
+      finish: "var(--color-accent-subtle)",
+      optional: "var(--color-warning-subtle)",
     },
   },
 ] as const;
@@ -992,7 +992,7 @@ export interface ChallengeRecord {
   title: string;
   description: string | null;
   format: ChallengeFormat;
-  creatorUserId: string;
+  creatorUserId: string | null;
   clubId: string | null;
   visibility: ChallengeVisibility;
   joinPolicy: ChallengeJoinPolicy;

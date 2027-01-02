@@ -1,7 +1,7 @@
 import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
@@ -12,7 +12,7 @@ import * as schema from "../src/server/db/schema.js";
 import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
-import { runStatsBackfill } from "../src/server/modules/stats/backfill.js";
+import { reconcileCanonicalStats } from "../src/server/modules/stats/reconcile.js";
 
 const DATABASE_URL = testDatabaseUrl();
 
@@ -64,9 +64,6 @@ describe("Stats API", () => {
         where: eq(schema.users.email, email),
       });
       if (existing) {
-        await db
-          .delete(schema.userStatFacts)
-          .where(eq(schema.userStatFacts.userId, existing.id));
         await db
           .delete(schema.userRatings)
           .where(eq(schema.userRatings.userId, existing.id));
@@ -246,32 +243,31 @@ describe("Stats API", () => {
     }
   });
 
-  it("backfill never duplicates facts", async () => {
-    async function factCount(): Promise<number> {
-      const rows = await ctx.db
-        .select({ id: schema.userStatFacts.id })
-        .from(schema.userStatFacts)
-        .where(
-          and(
-            eq(schema.userStatFacts.userId, ownerId),
-            eq(schema.userStatFacts.kind, "rated"),
-          ),
-        );
-      return rows.length;
-    }
+  it("resolves canonical /api/v1/u/:handle/stats and /domain routes", async () => {
+    const res = await app.inject({
+      method: "GET",
+      url: `/api/v1/u/${OWNER_USERNAME}/stats${RANGE_QUERY}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.rating.count).toBe(1);
 
-    const before = await factCount();
-    expect(before).toBe(1);
+    const books = await app.inject({
+      method: "GET",
+      url: `/api/v1/u/${OWNER_USERNAME}/stats/books${RANGE_QUERY}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(books.statusCode).toBe(200);
+    expect(books.json().data.rating.count).toBe(1);
+  });
 
-    await runStatsBackfill(ctx.db, ctx.statsRecorder, ownerId);
-    const afterFirst = await factCount();
-    expect(afterFirst).toBe(1);
+  it("canonical stats reconciliation is idempotent", async () => {
+    const first = await reconcileCanonicalStats(ctx.db, ownerId);
+    expect(first.users).toBe(1);
 
-    const second = await runStatsBackfill(ctx.db, ctx.statsRecorder, ownerId);
+    const second = await reconcileCanonicalStats(ctx.db, ownerId);
     expect(second.completions).toBe(0);
-    expect(second.sessions).toBe(0);
-    expect(second.plays).toBe(0);
-    expect(await factCount()).toBe(1);
+    expect(second.normalizedRatings).toBe(0);
   });
 
   it("clearing a rating removes its stats fact", async () => {

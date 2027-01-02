@@ -56,7 +56,6 @@ import { runPodcastEnclosureFetchJob } from "./handlers/podcast-enclosure-fetch.
 import { runMediaProcess } from "./handlers/media-process.js";
 import { runNotificationEmail } from "./handlers/notification-email.js";
 import { runStatsBackfillJob } from "./handlers/stats-backfill.js";
-import type { StatsFactRecorder } from "../stats/facts.js";
 import type { MailService } from "../mail/service.js";
 
 export { JOB_TYPES, type JobType } from "./types.js";
@@ -723,7 +722,6 @@ export async function registerJobHandlers(
   metadataPersistenceSync?: MetadataPersistenceSyncService,
   mail?: MailService,
   appUrl?: string,
-  statsRecorder?: StatsFactRecorder,
 ) {
   await jobService.start();
   await jobService.execution.register(
@@ -1107,17 +1105,14 @@ export async function registerJobHandlers(
     );
   }
 
-  if (statsRecorder) {
-    await jobService.execution.register(
-      JOB_TYPES.STATS_BACKFILL,
-      async (payload) => {
-        await runStatsBackfillJob(
-          jobService,
-          db,
-          statsRecorder,
-          payload as { userId?: string; feyloreJobId: string },
-        );
-      },
-    );
-  }
+  await jobService.execution.register(
+    JOB_TYPES.STATS_BACKFILL,
+    async (payload) => {
+      await runStatsBackfillJob(
+        jobService,
+        db,
+        payload as { userId?: string; feyloreJobId: string },
+      );
+    },
+  );
 }

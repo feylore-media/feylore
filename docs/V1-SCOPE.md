@@ -1133,16 +1133,16 @@ Achievements 1.0 is complete when Feylore can programmatically define an achieve
 V1 includes:
 
 - `achievement_definitions` (stable key, name, description, optional Solar icon, optional presentation metadata, generic `sourceType`/`sourceId`, creator, timestamps, `active`/`archived` lifecycle)
-- `user_achievements` grants (recipient, definition, `earnedAt`, provenance/source context, compact immutable snapshot, optional metadata) with one grant per user per definition and idempotent granting
-- an Achievement service boundary (`defineAchievement`, `updateAchievementDefinition`, `archiveAchievement`, `grantAchievement`, `hasAchievement`, `getUserAchievements`, `getAchievement`, `getSourceAchievements`) with feature ownership enforced per source
+- `user_achievements` grants (recipient, definition, `earnedAt`, provenance/source context, compact immutable snapshot, optional metadata) with idempotent granting
+- an Achievement service boundary (`defineAchievement`, `updateAchievementDefinition`, `archiveAchievement`, `grantAchievement`, `hasAchievement`, `getUserAchievements`, `getAchievement`, `getSourceAchievements`) with feature ownership enforced per source (`system`, `goal`, `challenge`, `club`)
 - first-class provenance: a grant stays understandable after the source is renamed or deleted; archived definitions/sources are retained over destructive deletion
-- privacy: define/grant authority from the source feature, view authority from profile/privacy rules with source-visibility filtering (a private source's achievements never leak to viewers who cannot see that source)
-- profile/API read foundation: recent achievements, paginated all earned, count, and a user's grant of a definition; profiles show a simple Recent Achievements section
+- privacy: define/grant authority from the source feature, view authority from profile/privacy rules with source-visibility filtering and bidirectional `user_blocks` (a private source's achievements never leak to viewers who cannot see that source)
+- profile/API read foundation: recent achievements, paginated all earned, count, and a user's grant of a definition (`/api/v1/users/:userId/achievements/*`); profiles show a simple Recent Achievements section
 - canonical `achievement.earned` activity/domain event carrying IDs and structured context as the integration point for activity and notifications
 - Achievements and Challenges registered as instance feature modules under Admin → Library → Modules with enable/disable; disabling stops processing and hides surfaces while retaining stored data
-- Goals as the first owning feature: each goal defines a `completed` achievement on creation and grants it exactly once on completion
+- Shared evaluation foundation established in Wave 0 ([EVALUATION-CONTRACT.md](EVALUATION-CONTRACT.md)). Full **Module 18 (Challenges & Achievements)** — including Bingo/Quest/Checklist/Sequential/Club/Cross-media challenges, portable YAML/JSON definitions, collectible tiered/repeatable/seasonal achievements, revision-pinned soft revocation (D-2), optional opt-in leaderboards (D-6), and dedicated Achievements UI — is planned for the Module 18 V1 maturity cycle (pending Wave 0 review). Full **Module 19 (Personal Stats)** — current-month default with streaks, domain-specific visualizations, drill-downs, recaps, unified user-owned ratings (D-3/D-4), and shared 4-tab Stats/Goals/Challenges/Achievements navigation shell (D-9) — is planned for the Module 19 V1 maturity cycle.
 
-V1 explicitly excludes: achievement points/gamerscore, rarity, tiers, a global achievement catalog, an admin achievement creator, manual granting UI, leaderboards, repeatable achievements, trading, badge cosmetics, and challenge-specific mechanics (bingo, blackout, deadlines, objectives, participation). Dedicated achievement history/showcase UI comes later.
+Excluded from V1: achievement points/gamerscore, trading, mandatory competition, and arbitrary global badge cosmetics unrelated to meaningful personal activity.
 
 ---
 
@@ -1152,7 +1152,7 @@ V2 primarily expands the social, personalization, integration, and library-manag
 
 ### Social, profiles, and community
 
-- **Challenges** — shared or curated challenges built on the Goals/rules engine, including Bingo-style challenge boards, completion history, and profile display.
+- **Challenges (V1 Module 18 — Reconciled from V2)** — shared, personal, collaborative, and Club challenges built on `ConsumptionCandidateService` and the shared evaluation contract ([EVALUATION-CONTRACT.md](EVALUATION-CONTRACT.md)), including Bingo boards, Quest maps, checklists, sequential Order challenges, portable definitions, and Profile/Home/Calendar/Club integration. Wave 0 shared foundation corrections are complete; full Module 18 implementation and acceptance remain pending. Cross-instance federated challenge transport remains V2.
 - **Buddy Reads / Watches / Listens** — lightweight temporary shared-consumption spaces for small groups that do not require creating a permanent Club. Shared progress, spoiler-safe discussion, and a completed-history artifact.
 - **Advanced Clubs**
 

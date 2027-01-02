@@ -36,6 +36,12 @@ export const PERMISSION_GROUPS: {
   },
   { key: "shelves", labelKey: "permissionsGroupShelves", prefix: "shelves." },
   { key: "shelf", labelKey: "permissionsGroupShelves", prefix: "shelf." },
+  { key: "goals", labelKey: "permissionsGroupGoals", prefix: "goals." },
+  {
+    key: "challenges",
+    labelKey: "permissionsGroupGoals",
+    prefix: "challenges.",
+  },
   { key: "clubs", labelKey: "permissionsGroupClubs", prefix: "clubs." },
   { key: "club", labelKey: "permissionsGroupClubs", prefix: "club." },
   {

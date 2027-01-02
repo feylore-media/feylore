@@ -313,7 +313,7 @@ export class MusicDomainService {
         sourceType: input.source,
         deviceId: input.deviceId ?? null,
         provenance: "observed",
-        originalValuesJson: {
+        domainMetadataJson: {
           trackId: track.id,
           recordingId: track.recordingId,
           albumId: track.albumId,
@@ -385,7 +385,7 @@ export class MusicDomainService {
       .limit(Math.min(200, Math.max(1, limit)));
 
     return rows.map((r) => {
-      const orig = (r.event.originalValuesJson ?? {}) as {
+      const orig = (r.event.domainMetadataJson ?? {}) as {
         trackId?: string | null;
         recordingId?: string | null;
         albumId?: string | null;

@@ -32,7 +32,6 @@ import {
   setUserPreferenceJsonKey,
   userPreferenceJsonKeyExists,
 } from "../settings/user-preference-json.js";
-import type { StatsFactRecorder } from "../stats/facts.js";
 import type { z } from "zod";
 import type {
   createRatingTemplateSchema,
@@ -44,10 +43,7 @@ import type {
 export class UserRatingService {
   private builtinsEnsured = false;
 
-  constructor(
-    private readonly db: Database,
-    private readonly statsRecorder?: StatsFactRecorder,
-  ) {}
+  constructor(private readonly db: Database) {}
 
   // --- Instance Defaults for New Users (Admin-configured, never overrides user preferences) ---
 
@@ -406,6 +402,12 @@ export class UserRatingService {
         ),
     ]);
 
+    const followRows = await this.db
+      .select({ followedId: schema.userFollows.followedUserId })
+      .from(schema.userFollows)
+      .where(eq(schema.userFollows.followerUserId, userId));
+    const followedSet = new Set(followRows.map((f) => f.followedId));
+
     const blockedSet = new Set<string>();
     for (const b of blockRows) {
       if (b.blocker !== userId) blockedSet.add(b.blocker);
@@ -417,7 +419,9 @@ export class UserRatingService {
       if (r.userId === userId) return !r.disabledAt;
       if (r.disabledAt) return false;
       if (blockedSet.has(r.userId)) return false;
-      return r.visibility !== "private";
+      if (r.visibility === "private") return false;
+      if (r.visibility === "followers") return followedSet.has(r.userId);
+      return true;
     });
 
     const count = visibleRows.length;
@@ -551,18 +555,6 @@ export class UserRatingService {
         },
       });
 
-    await this.statsRecorder?.recordRated({
-      userId,
-      kind: "rated",
-      subjectType,
-      subjectId,
-      occurredAt: now,
-      value: starValue,
-      unit: "stars",
-      source: "user_rating",
-      sourceKey: `${subjectType}:${subjectId}`,
-    });
-
     return {
       saved: true,
       summary: await this.getSubjectRatingSummary(
@@ -596,10 +588,18 @@ export class UserRatingService {
     if (!revision) throw new NotFoundError("Template revision not found");
 
     const criteria = revision.criteriaJson as RatingCriterion[];
-    const calculatedCanonicalScore = calculateWeightedCanonicalScore(
+    const calculatedRaw = calculateWeightedCanonicalScore(
       criteria,
       input.criteriaScores,
     );
+    if (calculatedRaw === null && input.manualOverrideCanonicalScore == null) {
+      throw new ValidationError(
+        "Score at least one rating criterion or provide a manual override",
+      );
+    }
+    const calculatedCanonicalScore =
+      calculatedRaw ??
+      Math.round((input.manualOverrideCanonicalScore ?? 0) * 100) / 100;
     const effectiveCanonical =
       input.manualOverrideCanonicalScore != null
         ? Math.round(input.manualOverrideCanonicalScore * 100) / 100
@@ -670,18 +670,6 @@ export class UserRatingService {
         });
     });
 
-    await this.statsRecorder?.recordRated({
-      userId,
-      kind: "rated",
-      subjectType,
-      subjectId,
-      occurredAt: now,
-      value: starValue,
-      unit: "stars",
-      source: "user_rating",
-      sourceKey: `${subjectType}:${subjectId}`,
-    });
-
     return this.getSubjectRatingSummary(userId, subjectType, subjectId);
   }
 
@@ -710,7 +698,6 @@ export class UserRatingService {
           ),
         );
     });
-    await this.statsRecorder?.deleteRated(userId, subjectType, subjectId);
   }
 }
 

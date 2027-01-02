@@ -110,7 +110,7 @@ export function registerMusicDomainRoutes(
       completedDuringSession: true,
       sourceType: body.source,
       provenance: "observed",
-      originalValuesJson: {
+      domainMetadataJson: {
         albumId: album.id,
         trackId: null,
         recordingId: null,

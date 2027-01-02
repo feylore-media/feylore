@@ -12,7 +12,7 @@
 - **Journal, Quotes & Notebook**: `journal_entries` (`JournalService` + `ContentAudiencePolicyService`) is canonical. Profiles integrates via the `journal-highlights` showcase and optional `journalEntryId`-backed `favorite-quote` without duplicating journal storage.
 - **Ratings & Reviews**: `user_ratings` and `user_reviews` remain canonical; Profiles resolves multi-domain favorites, five-star ratings, and reading progress across Books, Comics, Audiobooks, Podcasts, Movies, TV, and Music with per-viewer `isSubjectDisclosedToViewer` filtering.
 - **Social Relationships, Activity, Comments, Presence & Federation**: `SocialRelationshipService`, `UserBlockService`, `SocialCommentService`, `PresenceService`/`PresenceRealtimeHub`, and `FederationPolicyService` are reused directly. `canAccessAudience()` enforces bidirectional blocks (`isBlockedBetween`) and honors both `user_follows` and shared club membership for `followers` visibility.
-- **Goals, Challenges, Achievements & Personal Stats**: Profiles consumes `GoalService.listForProfile()`, `ChallengeProfileSection`, `AchievementService.recentUserGrants()`, and canonical `user_stat_facts` consumption summaries (`completed`, `totalMinutes`) gated by `statsVisibility` + `historyVisibility`.
+- **Goals, Challenges, Achievements & Personal Stats**: Profiles consumes `GoalService.listForProfile()`, `ChallengeProfileSection`, `AchievementService.recentUserGrants()`, and canonical `consumption_occurrences` / `consumption_sessions` SQL aggregates (`completed`, `totalMinutes`) gated by `statsVisibility` + `historyVisibility` (replacing retired `user_stat_facts` in Wave 0).
 - **Calendar, Upcoming & Wishlist**: Kept owned by `CalendarService` and `UserStateService`; any future profile wishlist/upcoming showcases remain tracked in those owning module passes rather than duplicating aggregation in Profiles.
 
 ### 1.2 Home Widget Infrastructure vs. Profile Showcases
@@ -39,7 +39,7 @@
 | 8 | `club` ("Club") | **Implemented** | Featured club or member clubs; hides private clubs from non-members |
 | 9 | `recent-activity` ("Recent activity") | **Implemented** | Viewer-filtered activity stream; gated by `activityVisibility` |
 | 10 | `journal-highlights` ("Shared journal & quotes") | **Implemented** | Public/followers journal quotes, highlights & notes via `ContentAudiencePolicyService` |
-| 11 | `stats` ("Stats") | **Implemented** | Consumption summary (`completed`, `totalMinutes`, `favorites`, `ratings`, `shelves`) via `user_stat_facts` |
+| 11 | `stats` ("Stats") | **Implemented** | Consumption summary (`completed`, `totalMinutes`, `favorites`, `ratings`, `shelves`) via canonical `consumption_occurrences` / `consumption_sessions` SQL aggregates |
 | 12 | `featured-friends` ("Featured friends" / Top 8) | **Implemented** | Up to 8 chosen or mutual friends; enforces `isBlockedBetween` & `canViewProfileAsync` |
 | 13 | `soundtrack` ("Profile soundtrack") | **Implemented** | Visitor-initiated Music track preview (`preload="none"`, **never autoplay**); gated by `LibraryMembershipService` |
 | 14 | `custom-note` ("Editorial note") | **Implemented** | Bounded plain-text reading note/manifesto; supports multiple instances |

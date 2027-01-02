@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import Fastify from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -245,7 +245,6 @@ describe("Module 14 Wave 5 — Canonical Progress, Sessions, Journal, Audience &
       playbackSpeed: 2,
       isSeekOrBuffer: true,
     });
-    await sessions.syncSessionStatFact(ownerId, s1!.id);
 
     const listed = await sessions.listSessions(ownerId, {
       workType: "audiobook",
@@ -268,22 +267,20 @@ describe("Module 14 Wave 5 — Canonical Progress, Sessions, Journal, Audience &
     expect(edited.provenance).toBe("corrected");
     expect(edited.originalValuesJson).not.toBeNull();
 
-    // Dismiss removes stats fact; restore recreates it
+    // Dismiss excludes session from active list; restore brings it back
     await sessions.dismissSession(ownerId, s1!.id, "dup");
-    await sessions.syncSessionStatFact(ownerId, s1!.id);
-    const dismissedFacts = await db
-      .select()
-      .from(schema.userStatFacts)
-      .where(
-        and(
-          eq(schema.userStatFacts.userId, ownerId),
-          eq(schema.userStatFacts.sourceKey, s1!.id),
-        ),
-      );
-    expect(dismissedFacts).toHaveLength(0);
+    const activeAfterDismiss = await sessions.listSessions(ownerId, {
+      workType: "audiobook",
+      workId: audioId,
+    });
+    expect(activeAfterDismiss).toHaveLength(0);
 
     await sessions.restoreSession(ownerId, s1!.id);
-    await sessions.syncSessionStatFact(ownerId, s1!.id);
+    const activeAfterRestore = await sessions.listSessions(ownerId, {
+      workType: "audiobook",
+      workId: audioId,
+    });
+    expect(activeAfterRestore).toHaveLength(1);
 
     // Split + merge
     const split = await sessions.splitSession(

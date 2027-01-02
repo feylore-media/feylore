@@ -7,7 +7,7 @@ V2 primarily expands the social, personalization, integration, and library-manag
 
 ### Social, profiles, and community
 
-- [ ] **Challenges** — shared or curated challenges built on the Goals/rules engine, including Bingo-style challenge boards, completion history, and profile display.
+- [ ] **Federated Challenges & Cross-Instance Leaderboards** — Core Challenges & Achievements were reconciled into V1 Module 18 (see [V1-SCOPE.md](./V1-SCOPE.md) and [EVALUATION-CONTRACT.md](./EVALUATION-CONTRACT.md)); cross-instance federated challenge participation/transport remains V2.
 - [ ] **Buddy Reads / Watches / Listens** — lightweight temporary shared-consumption spaces for small groups that do not require creating a permanent Club. Shared progress, spoiler-safe discussion, and a completed-history artifact.
 - [ ] **Advanced Clubs**
 
